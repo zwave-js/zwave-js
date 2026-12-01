@@ -1964,16 +1964,25 @@ export class Driver
 	private async initNetworkCache(homeId: number): Promise<void> {
 		const options = this.getJsonlDBOptions();
 
+		// A database that is still open holds the lock for its file. Opening the
+		// file again would fail and the old instance would be unreachable, but
+		// would keep the lock until the process exits. So close it first.
+		await this.closeNetworkCache();
+
 		const networkCacheFile = path.join(
 			this.cacheDir,
 			`${homeId.toString(16)}.jsonl`,
 		);
-		this._networkCache = this.bindings.db.createInstance(networkCacheFile, {
+		const networkCache = this.bindings.db.createInstance(networkCacheFile, {
 			...options,
 			serializer: serializeNetworkCacheValue,
 			reviver: deserializeNetworkCacheValue,
 		});
-		await this._networkCache.open();
+		// Only remember the instance once it is open. A database that is not
+		// open cannot be closed, so the lock acquired by a failed `open` would
+		// never be released.
+		await networkCache.open();
+		this._networkCache = networkCache;
 
 		if (getenv("NO_CACHE") === "true") {
 			// Since the network cache is append-only, we need to
@@ -1985,27 +1994,33 @@ export class Driver
 	private async initValueDBs(homeId: number): Promise<void> {
 		const options = this.getJsonlDBOptions();
 
+		// See `initNetworkCache` for why the databases are closed first and only
+		// remembered once they are open.
+		await this.closeValueDBs();
+
 		const valueDBFile = path.join(
 			this.cacheDir,
 			`${homeId.toString(16)}.values.jsonl`,
 		);
-		this._valueDB = this.bindings.db.createInstance(valueDBFile, {
+		const valueDB = this.bindings.db.createInstance(valueDBFile, {
 			...options,
 			enableTimestamps: true,
 			reviver: (_key, value) => deserializeCacheValue(value),
 			serializer: (_key, value) => serializeCacheValue(value),
 		});
-		await this._valueDB.open();
+		await valueDB.open();
+		this._valueDB = valueDB;
 
 		const metadataDBFile = path.join(
 			this.cacheDir,
 			`${homeId.toString(16)}.metadata.jsonl`,
 		);
-		this._metadataDB = this.bindings.db.createInstance(
+		const metadataDB = this.bindings.db.createInstance(
 			metadataDBFile,
 			options,
 		);
-		await this._metadataDB.open();
+		await metadataDB.open();
+		this._metadataDB = metadataDB;
 
 		if (getenv("NO_CACHE") === "true") {
 			// Since value/metadata DBs are append-only, we need to
@@ -4028,6 +4043,11 @@ export class Driver
 	}
 
 	private async closeDatabases(): Promise<void> {
+		await this.closeValueDBs();
+		await this.closeNetworkCache();
+	}
+
+	private async closeValueDBs(): Promise<void> {
 		try {
 			await this._valueDB?.close();
 		} catch (e) {
@@ -4044,6 +4064,9 @@ export class Driver
 				"error",
 			);
 		}
+	}
+
+	private async closeNetworkCache(): Promise<void> {
 		try {
 			await this._networkCache?.close();
 		} catch (e) {
