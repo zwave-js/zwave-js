@@ -4510,6 +4510,26 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 				return abortUser();
 			}
 
+			// Register the waiter before sending the KEXSet. The joining node
+			// may send its public key before the SendDataBridge callback for
+			// the KEXSet arrives. `waitForCommand` does not buffer commands
+			// received before the waiter was registered, so waiting afterwards
+			// can lose the report and the secure inclusion timer expires.
+			// The extended timeout keeps at least TA2 available after the
+			// (possibly slow) send.
+			// See https://github.com/zwave-js/zwave-js/issues/9447
+			const pubKeyPromise = this.driver
+				.waitForCommand<
+					Security2CCPublicKeyReport | Security2CCKEXFail
+				>(
+					(cc) =>
+						cc.nodeId === node.id
+						&& (cc instanceof Security2CCPublicKeyReport
+							|| cc instanceof Security2CCKEXFail),
+					inclusionTimeouts.TA2 + 15000,
+				)
+				.catch(() => "timeout" as const);
+
 			// Tell the node how we want the inclusion to go and grant it the keys
 			// It will send its public key in response
 			await api.grantKeys({
@@ -4519,17 +4539,7 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 				selectedKEXScheme: KEXSchemes.KEXScheme1,
 			});
 
-			const pubKeyResponse = await this.driver
-				.waitForCommand<
-					Security2CCPublicKeyReport | Security2CCKEXFail
-				>(
-					(cc) =>
-						cc.nodeId === node.id
-						&& (cc instanceof Security2CCPublicKeyReport
-							|| cc instanceof Security2CCKEXFail),
-					inclusionTimeouts.TA2,
-				)
-				.catch(() => "timeout" as const);
+			const pubKeyResponse = await pubKeyPromise;
 			if (pubKeyResponse === "timeout") return abortTimeout();
 			if (
 				pubKeyResponse instanceof Security2CCKEXFail
