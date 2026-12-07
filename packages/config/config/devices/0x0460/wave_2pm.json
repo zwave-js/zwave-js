@@ -215,6 +215,9 @@
 			"label": "Serial Number: Part 3"
 		}
 	],
+	"compat": {
+		"mapBasicSet": "event"
+	},
 	"metadata": {
 		"$import": "templates/wave_template.json#default_metadata"
 	}
