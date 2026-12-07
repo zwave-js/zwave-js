@@ -1124,8 +1124,8 @@ const handleRemoveNode: MockControllerBehavior = {
 // ProtocolDone (0x05), which the Host API spec does not define
 async function joinNetwork(
 	controller: MockController,
-	callbackId: number,
 	network: MockNetworkToJoin,
+	callbackId: number,
 ): Promise<void> {
 	controller.networkToJoin = undefined;
 
@@ -1155,8 +1155,8 @@ async function joinNetwork(
 	testSpecificSetup?.(includingNode);
 	controller.addNode(includingNode);
 
-	// A controller joining a network with a SIS gets the inclusion controller role,
-	// which the firmware reports as primary
+	// With a SIS in the network, the joined controller becomes an inclusion controller.
+	// The firmware reports that by clearing the secondary controller bit.
 	const isSIS = network.includingNodeIsSIS ?? true;
 	Object.assign(controller.capabilities, {
 		isSecondary: !isSIS,
@@ -1280,7 +1280,7 @@ const handleSetLearnMode: MockControllerBehavior = {
 					// Without a network to join, stay in learn mode
 					const network = controller.networkToJoin;
 					if (network) {
-						void joinNetwork(controller, msg.callbackId!, network);
+						void joinNetwork(controller, network, msg.callbackId!);
 					}
 					break;
 				}
