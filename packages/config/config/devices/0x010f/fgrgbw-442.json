@@ -89,6 +89,13 @@
 		"8": { "label": "Input 3" },
 		"9": { "label": "Input 4" }
 	},
+	"endpointGroups": {
+		"1": {
+			"label": "RGBW Controller",
+			"endpoints": [2, 3, 4, 5, 6, 7, 8, 9],
+			"isMainDevice": true
+		}
+	},
 	"paramInformation": [
 		{
 			"#": "1",
