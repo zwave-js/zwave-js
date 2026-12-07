@@ -1,18 +1,13 @@
-import { setFlagsFromString } from "node:v8";
-import { runInNewContext } from "node:vm";
-
 import { createDeferredPromise } from "alcalzone-shared/deferred-promise";
 import { test } from "vitest";
 
 import { Faucet } from "./Faucet.js";
 
-setFlagsFromString("--expose-gc");
-const gc = runInNewContext("gc") as () => void;
-
 async function settle(): Promise<void> {
 	for (let i = 0; i < 5; i++) {
 		await new Promise((r) => setImmediate(r));
-		gc();
+		// vitest.config.mjs starts the test workers with --expose-gc
+		globalThis.gc!();
 	}
 }
 
