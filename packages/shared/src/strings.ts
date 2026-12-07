@@ -137,11 +137,23 @@ export function stripURLSecrets(str: string): string {
 	try {
 		url = new URL(str);
 	} catch {
-		return str.replace(/[?#].*$/, "").replace(/\/\/[^/]*@/, "//");
+		return stripSecretsFromInvalidURL(str);
 	}
 	url.search = "";
 	url.hash = "";
 	url.username = "";
 	url.password = "";
 	return url.href;
+}
+
+function stripSecretsFromInvalidURL(str: string): string {
+	const queryStart = str.search(/[?#]/);
+	if (queryStart !== -1) str = str.slice(0, queryStart);
+
+	const authorityStart = str.indexOf("://") + 3;
+	let authorityEnd = str.indexOf("/", authorityStart);
+	if (authorityEnd === -1) authorityEnd = str.length;
+	const credentialsEnd = str.lastIndexOf("@", authorityEnd);
+	if (credentialsEnd < authorityStart) return str;
+	return str.slice(0, authorityStart) + str.slice(credentialsEnd + 1);
 }

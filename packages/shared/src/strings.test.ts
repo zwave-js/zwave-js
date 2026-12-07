@@ -133,3 +133,15 @@ test("stripURLSecrets() -> should remove credentials", (t) => {
 		"tcp://host:3333",
 	);
 });
+
+test("stripURLSecrets() -> should strip secrets from invalid URLs", (t) => {
+	t.expect(stripURLSecrets("tcp://user:secret@host:port/path?key=abc")).toBe(
+		"tcp://host:port/path",
+	);
+	t.expect(stripURLSecrets("tcp://host:port#fragment")).toBe(
+		"tcp://host:port",
+	);
+	t.expect(stripURLSecrets("tcp://host:port/a@b")).toBe(
+		"tcp://host:port/a@b",
+	);
+});
