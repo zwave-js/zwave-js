@@ -10,6 +10,7 @@ import {
 import {
 	NodeType,
 	type NodeUpdatePayload,
+	SecurityClass,
 	TransmitOptions,
 	TransmitStatus,
 	ZWaveDataRate,
@@ -75,7 +76,7 @@ import {
 	SetLearnModeResponse,
 	SoftResetRequest,
 } from "@zwave-js/serial/serialapi";
-import { Bytes } from "@zwave-js/shared";
+import { Bytes, type BytesView } from "@zwave-js/shared";
 import {
 	MOCK_FRAME_ACK_TIMEOUT,
 	type MockController,
@@ -88,6 +89,10 @@ import {
 import { wait } from "alcalzone-shared/async";
 
 import { createDefaultMockNodeBehaviors } from "../../Testing.js";
+import {
+	setUpS2IncludingNode,
+	startS2BootstrappingAsIncludingNode,
+} from "../node/mockCCBehaviors/Security2.js";
 
 import {
 	MockControllerCommunicationState,
@@ -1152,6 +1157,22 @@ async function joinNetwork(
 		...nodeOptions,
 	});
 	includingNode.defineBehavior(...createDefaultMockNodeBehaviors());
+
+	const networkKeys = new Map<SecurityClass, BytesView>();
+	for (const [name, key] of Object.entries(network.securityKeys ?? {})) {
+		networkKeys.set(SecurityClass[name as keyof typeof SecurityClass], key);
+	}
+	const startsS2Bootstrapping = [...networkKeys.keys()].some(
+		(k) => k !== SecurityClass.S0_Legacy,
+	);
+	if (startsS2Bootstrapping) {
+		await setUpS2IncludingNode(includingNode, {
+			networkKeys,
+			keysToGrant: network.grantedKeys,
+			requestPIN: network.requestPIN,
+		});
+	}
+
 	testSpecificSetup?.(includingNode);
 	controller.addNode(includingNode);
 
@@ -1176,6 +1197,16 @@ async function joinNetwork(
 		}),
 	);
 
+	// The driver ignores commands from nodes it doesn't know yet. It learns
+	// about the including node from the GetSerialApiInitData response.
+	const nodeListRequested =
+		startsS2Bootstrapping && network.kexGetDelay == undefined
+			? controller.expectHostMessage(
+					(msg) => msg instanceof GetSerialApiInitDataRequest,
+					{ timeout: 10000 },
+				)
+			: undefined;
+
 	await wait(10);
 	await controller.sendMessageToHost(
 		new SetLearnModeCallback({
@@ -1188,6 +1219,16 @@ async function joinNetwork(
 		MockControllerStateKeys.InclusionState,
 		MockControllerInclusionState.Idle,
 	);
+
+	if (!startsS2Bootstrapping) return;
+	if (nodeListRequested) {
+		await nodeListRequested;
+		// Give the driver time to create its nodes from the response
+		await wait(100);
+	} else {
+		await wait(network.kexGetDelay!);
+	}
+	await startS2BootstrappingAsIncludingNode(controller, includingNode);
 }
 
 async function leaveNetwork(

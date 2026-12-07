@@ -72,6 +72,18 @@ export interface MockNetworkToJoin {
 	includingNode: PendingMockNodeOptions;
 	/** Whether the including controller is the SIS of the network. Default: true */
 	includingNodeIsSIS?: boolean;
+
+	/** The network keys. The including controller starts S2 bootstrapping only if this contains an S2 key. */
+	securityKeys?: MockControllerOptions["securityKeys"];
+	/** The security classes the including controller grants. Default: all requested classes with a network key */
+	grantedKeys?: SecurityClass[];
+	/** Returns the PIN the user enters on the including controller. Required when an authenticated security class is granted. */
+	requestPIN?: () => string | Promise<string>;
+	/**
+	 * How many milliseconds after `ProtocolDone` the including controller sends KEX Get.
+	 * By default, it waits until the driver has requested the node list with `GetSerialApiInitData`.
+	 */
+	kexGetDelay?: number;
 }
 
 /** A mock Z-Wave controller which interacts with {@link MockNode}s and can be controlled via a {@link MockSerialPort} */
