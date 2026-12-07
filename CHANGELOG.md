@@ -4,7 +4,7 @@
 <!--
 	Add placeholder for next release with `wip` snippet
 -->
-## __WORK IN PROGRESS__
+## 15.34.0 (2026-12-07)
 ### Features
 * Expose the currently configured serial port path on the driver instance (#9555)
 
