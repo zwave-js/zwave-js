@@ -1,6 +1,7 @@
 import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
 
+import { createDeferredPromise } from "alcalzone-shared/deferred-promise";
 import { test } from "vitest";
 
 import { Faucet } from "./Faucet.js";
@@ -24,10 +25,10 @@ test("Faucet does not retain chunks it has passed on while open", async (t) => {
 		},
 	});
 	let received = 0;
-	const { promise: allReceived, resolve } = Promise.withResolvers<void>();
+	const allReceived = createDeferredPromise<void>();
 	const writable = new WritableStream<object>({
 		write() {
-			if (++received === 11) resolve();
+			if (++received === 11) allReceived.resolve();
 		},
 	});
 	const faucet = new Faucet(readable, writable);
