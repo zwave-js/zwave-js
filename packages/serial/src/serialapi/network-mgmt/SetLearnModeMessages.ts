@@ -2,8 +2,8 @@ import {
 	type MessageOrCCLogEntry,
 	MessagePriority,
 	type MessageRecord,
-	ZWaveError,
-	ZWaveErrorCodes,
+	encodeNodeID,
+	parseNodeID,
 } from "@zwave-js/core";
 import {
 	FunctionType,
@@ -79,15 +79,16 @@ export class SetLearnModeRequest extends SetLearnModeRequestBase {
 	}
 
 	public static from(
-		_raw: MessageRaw,
+		raw: MessageRaw,
 		_ctx: MessageParsingContext,
 	): SetLearnModeRequest {
-		throw new ZWaveError(
-			`${this.name}: deserialization not implemented`,
-			ZWaveErrorCodes.Deserialization_NotImplemented,
-		);
+		const intent: LearnModeIntent = raw.payload[0];
+		const callbackId = raw.payload[1];
 
-		// return new SetLearnModeRequest({});
+		return new this({
+			intent,
+			callbackId,
+		});
 	}
 
 	public intent: LearnModeIntent;
@@ -142,6 +143,11 @@ export class SetLearnModeResponse extends Message implements SuccessIndicator {
 		return this.success;
 	}
 
+	public serialize(ctx: MessageEncodingContext): Promise<Bytes> {
+		this.payload = Bytes.from([this.success ? 0x01 : 0x00]);
+		return super.serialize(ctx);
+	}
+
 	public toLogEntry(): MessageOrCCLogEntry {
 		return {
 			...super.toLogEntry(),
@@ -174,15 +180,20 @@ export class SetLearnModeCallback
 
 	public static from(
 		raw: MessageRaw,
-		_ctx: MessageParsingContext,
+		ctx: MessageParsingContext,
 	): SetLearnModeCallback {
 		const callbackId = raw.payload[0];
 		const status: LearnModeStatus = raw.payload[1];
-		const assignedNodeId = raw.payload[2];
+		const { nodeId: assignedNodeId, bytesRead } = parseNodeID(
+			raw.payload,
+			ctx.nodeIdType,
+			2,
+		);
+		let offset = 2 + bytesRead;
 		let statusMessage: BytesView | undefined;
-		if (raw.payload.length > 3) {
-			const msgLength = raw.payload[3];
-			statusMessage = raw.payload.subarray(4, 4 + msgLength);
+		if (raw.payload.length > offset) {
+			const msgLength = raw.payload[offset++];
+			statusMessage = raw.payload.subarray(offset, offset + msgLength);
 		}
 
 		return new this({
@@ -199,6 +210,18 @@ export class SetLearnModeCallback
 
 	isOK(): boolean {
 		return this.status !== LearnModeStatus.Failed;
+	}
+
+	public serialize(ctx: MessageEncodingContext): Promise<Bytes> {
+		this.assertCallbackId();
+		const statusMessage = this.statusMessage ?? new Uint8Array();
+		this.payload = Bytes.concat([
+			[this.callbackId, this.status],
+			encodeNodeID(this.assignedNodeId, ctx.nodeIdType),
+			[statusMessage.length],
+			statusMessage,
+		]);
+		return super.serialize(ctx);
 	}
 
 	public toLogEntry(): MessageOrCCLogEntry {
