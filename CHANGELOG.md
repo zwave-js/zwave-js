@@ -4,6 +4,21 @@
 <!--
 	Add placeholder for next release with `wip` snippet
 -->
+## __WORK IN PROGRESS__
+### Features
+* Explain Gecko bootloader error codes after a failed OTW update (#9504)
+
+### Bugfixes
+* Fixed an issue where non-ZIP firmware updates could fail (#9519)
+* Keep partial CC sessions of different endpoints apart (#9497)
+
+### Config file changes
+* Allow disabling the temperature threshold of Zooz ZSE11 800LR (#9533)
+* Expose Shelly Wave 1PM Basic Set as events (#9520)
+* Override User Code capabilities for Kaadas locks 0x00c7 and 0x00c8 (#9496)
+* Add water mode, laser resolution and endpoint names to Quby EN00 (#9517)
+* Add McoHome MH-S311-SL touch panel switch (#9514)
+
 ## 15.32.4 (2026-11-19)
 This release comes with improvements to OTW firmware upgrades, including better handling of timeouts and retries. This should make it much less likely to end up "stuck in bootloader".
 
