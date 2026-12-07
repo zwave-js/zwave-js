@@ -4,7 +4,7 @@
 <!--
 	Add placeholder for next release with `wip` snippet
 -->
-## __WORK IN PROGRESS__
+## 15.33.0 (2026-12-07)
 ### Features
 * Explain Gecko bootloader error codes after a failed OTW update (#9504)
 
