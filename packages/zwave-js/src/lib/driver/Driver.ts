@@ -278,6 +278,7 @@ import {
 	type SerialAPICommandMachineInput,
 	createSerialAPICommandMachine,
 } from "./SerialAPICommandMachine.js";
+import { stripSecretsFromPortPath } from "./SerialPortPath.js";
 import {
 	type TransactionReducer,
 	type TransactionReducerResult,
@@ -1168,6 +1169,15 @@ export class Driver
 	private _configManager!: ConfigManager;
 	public get configManager(): ConfigManager {
 		return this._configManager;
+	}
+
+	/**
+	 * The serial port path or URL this driver was created with, or `undefined` if a custom serial port implementation is used.
+	 * Secrets like the encryption key in `esphome://` URLs are removed.
+	 */
+	public get serialPort(): string | undefined {
+		if (typeof this.port !== "string") return;
+		return stripSecretsFromPortPath(this.port);
 	}
 
 	public get configVersion(): string {
