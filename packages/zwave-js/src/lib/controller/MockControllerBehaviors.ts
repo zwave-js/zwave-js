@@ -15,6 +15,7 @@ import {
 	ZWaveDataRate,
 	ZWaveErrorCodes,
 	isZWaveError,
+	randomBytes,
 } from "@zwave-js/core";
 import {
 	AddNodeStatus,
@@ -25,6 +26,7 @@ import {
 	type ApplicationUpdateRequest,
 	ApplicationUpdateRequestNodeInfoReceived,
 	ApplicationUpdateRequestNodeInfoRequestFailed,
+	ApplicationUpdateRequestSUCIdChanged,
 	AssignSUCReturnRouteRequest,
 	AssignSUCReturnRouteRequestTransmitReport,
 	AssignSUCReturnRouteResponse,
@@ -45,6 +47,8 @@ import {
 	GetSerialApiCapabilitiesResponse,
 	GetSerialApiInitDataRequest,
 	GetSerialApiInitDataResponse,
+	LearnModeIntent,
+	LearnModeStatus,
 	RemoveNodeFromNetworkRequest,
 	RemoveNodeFromNetworkRequestStatusReport,
 	RemoveNodeStatus,
@@ -66,12 +70,17 @@ import {
 	SendDataResponse,
 	SerialAPIStartedRequest,
 	SerialAPIWakeUpReason,
+	SetLearnModeCallback,
+	SetLearnModeRequest,
+	SetLearnModeResponse,
 	SoftResetRequest,
 } from "@zwave-js/serial/serialapi";
+import { Bytes } from "@zwave-js/shared";
 import {
 	MOCK_FRAME_ACK_TIMEOUT,
 	type MockController,
 	type MockControllerBehavior,
+	type MockNetworkToJoin,
 	MockNode,
 	MockZWaveFrameType,
 	createMockZWaveRequestFrame,
@@ -1111,6 +1120,184 @@ const handleRemoveNode: MockControllerBehavior = {
 	},
 };
 
+// The callback sequences follow what the 7.23 firmware sends: Started, then
+// ProtocolDone (0x05), which the Host API spec does not define
+async function joinNetwork(
+	controller: MockController,
+	callbackId: number,
+	network: MockNetworkToJoin,
+): Promise<void> {
+	controller.networkToJoin = undefined;
+
+	await wait(10);
+	await controller.sendMessageToHost(
+		new SetLearnModeCallback({
+			callbackId,
+			status: LearnModeStatus.Started,
+			assignedNodeId: network.ownNodeId,
+		}),
+	);
+
+	const { setup: testSpecificSetup, ...nodeOptions } = network.includingNode;
+	const includingNode = await MockNode.create({
+		controller,
+		...nodeOptions,
+	});
+	includingNode.defineBehavior(...createDefaultMockNodeBehaviors());
+	testSpecificSetup?.(includingNode);
+
+	for (const node of controller.nodes.values()) {
+		controller.removeNode(node);
+	}
+	controller.addNode(includingNode);
+	controller.homeId = network.homeId;
+	controller.ownNodeId = network.ownNodeId;
+
+	// A controller joining a network with a SIS gets the inclusion controller role,
+	// which the firmware reports as primary
+	const isSIS = network.includingNodeIsSIS ?? true;
+	Object.assign(controller.capabilities, {
+		isSecondary: !isSIS,
+		isUsingHomeIdFromOtherNetwork: true,
+		isSISPresent: isSIS,
+		wasRealPrimary: false,
+		isStaticUpdateController: false,
+		noNodesIncluded: false,
+		sucNodeId: isSIS ? includingNode.id : 0,
+	});
+
+	// The including controller always transfers the SUC node ID, which the firmware reports to the host
+	await wait(10);
+	await controller.sendMessageToHost(
+		new ApplicationUpdateRequestSUCIdChanged({
+			sucNodeID: controller.capabilities.sucNodeId,
+		}),
+	);
+
+	await wait(10);
+	await controller.sendMessageToHost(
+		new SetLearnModeCallback({
+			callbackId,
+			status: LearnModeStatus.ProtocolDone,
+			assignedNodeId: network.ownNodeId,
+		}),
+	);
+	controller.state.set(
+		MockControllerStateKeys.InclusionState,
+		MockControllerInclusionState.Idle,
+	);
+}
+
+async function leaveNetwork(
+	controller: MockController,
+	callbackId: number,
+): Promise<void> {
+	await wait(10);
+	await controller.sendMessageToHost(
+		new SetLearnModeCallback({
+			callbackId,
+			status: LearnModeStatus.Started,
+			assignedNodeId: controller.ownNodeId,
+		}),
+	);
+
+	// After leaving, the controller starts a new network of its own
+	for (const node of controller.nodes.values()) {
+		controller.removeNode(node);
+	}
+	controller.homeId = Bytes.view(randomBytes(4)).readUInt32BE(0);
+	controller.ownNodeId = 1;
+	Object.assign(controller.capabilities, {
+		isSecondary: false,
+		isUsingHomeIdFromOtherNetwork: false,
+		isSISPresent: true,
+		wasRealPrimary: true,
+		isStaticUpdateController: true,
+		noNodesIncluded: true,
+		sucNodeId: 0,
+	});
+
+	await wait(10);
+	await controller.sendMessageToHost(
+		new SetLearnModeCallback({
+			callbackId,
+			status: LearnModeStatus.ProtocolDone,
+			assignedNodeId: controller.ownNodeId,
+		}),
+	);
+	controller.state.set(
+		MockControllerStateKeys.InclusionState,
+		MockControllerInclusionState.Idle,
+	);
+}
+
+const handleSetLearnMode: MockControllerBehavior = {
+	async onHostMessage(controller, msg) {
+		if (msg instanceof SetLearnModeRequest) {
+			const state = controller.state.get(
+				MockControllerStateKeys.InclusionState,
+			) as MockControllerInclusionState | undefined;
+
+			if (
+				msg.intent === LearnModeIntent.LegacyStop
+				|| msg.intent === LearnModeIntent.Stop
+			) {
+				if (state === MockControllerInclusionState.LearnMode) {
+					controller.state.set(
+						MockControllerStateKeys.InclusionState,
+						MockControllerInclusionState.Idle,
+					);
+				}
+				await controller.sendMessageToHost(
+					new SetLearnModeResponse({ success: true }),
+				);
+				return true;
+			}
+
+			if (
+				state != undefined
+				&& state !== MockControllerInclusionState.Idle
+			) {
+				await controller.sendMessageToHost(
+					new SetLearnModeResponse({ success: false }),
+				);
+				return true;
+			}
+
+			controller.state.set(
+				MockControllerStateKeys.InclusionState,
+				MockControllerInclusionState.LearnMode,
+			);
+			await controller.sendMessageToHost(
+				new SetLearnModeResponse({ success: true }),
+			);
+
+			switch (msg.intent) {
+				case LearnModeIntent.Inclusion:
+				case LearnModeIntent.LegacyNetworkWideInclusion: {
+					// Without a network to join, stay in learn mode
+					const network = controller.networkToJoin;
+					if (network) {
+						void joinNetwork(controller, msg.callbackId!, network);
+					}
+					break;
+				}
+				case LearnModeIntent.DirectExclusion:
+				case LearnModeIntent.NetworkWideExclusion:
+				case LearnModeIntent.LegacyNetworkWideExclusion: {
+					// Only a controller that joined another network can be excluded from it
+					if (controller.capabilities.isUsingHomeIdFromOtherNetwork) {
+						void leaveNetwork(controller, msg.callbackId!);
+					}
+					break;
+				}
+			}
+
+			return true;
+		}
+	},
+};
+
 const forwardCommandClassesToHost: MockControllerBehavior = {
 	async onNodeFrame(controller, node, frame) {
 		if (
@@ -1170,6 +1357,7 @@ export function createDefaultBehaviors(): MockControllerBehavior[] {
 		handleAssignSUCReturnRoute,
 		handleAddNode,
 		handleRemoveNode,
+		handleSetLearnMode,
 		forwardCommandClassesToHost,
 		forwardUnsolicitedNIF,
 	];

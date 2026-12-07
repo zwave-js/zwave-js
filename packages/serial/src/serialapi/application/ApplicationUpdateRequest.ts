@@ -4,6 +4,7 @@ import {
 	type MessageOrCCLogEntry,
 	type MessageRecord,
 	type NodeUpdatePayload,
+	encodeNodeID,
 	encodeNodeUpdatePayload,
 	getCCName,
 	logList,
@@ -316,6 +317,14 @@ export class ApplicationUpdateRequestSUCIdChanged extends ApplicationUpdateReque
 	}
 
 	public sucNodeID: number;
+
+	public serialize(ctx: MessageEncodingContext): Promise<Bytes> {
+		this.payload = Bytes.concat([
+			encodeNodeID(this.sucNodeID, ctx.nodeIdType),
+			[0],
+		]);
+		return super.serialize(ctx);
+	}
 
 	public toLogEntry(): MessageOrCCLogEntry {
 		const message: MessageRecord = {

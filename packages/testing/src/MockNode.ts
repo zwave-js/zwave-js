@@ -178,7 +178,10 @@ export class MockNode {
 
 		const self = this;
 		this.encodingContext = {
-			homeId: this.controller.homeId,
+			// Learn mode changes the controller's home ID
+			get homeId() {
+				return self.controller.homeId;
+			},
 			ownNodeId: this.id,
 			hasSecurityClass(
 				nodeId: number,
