@@ -2106,7 +2106,6 @@ export class Driver
 			.on("node added", this.onNodeAdded.bind(this))
 			.on("node removed", this.onNodeRemoved.bind(this))
 			.on("status changed", this.onControllerStatusChanged.bind(this))
-			.on("network found", this.onNetworkFound.bind(this))
 			.on("network joined", this.onNetworkJoined.bind(this))
 			.on("network left", this.onNetworkLeft.bind(this))
 			// Re-evaluate the send queues, which hold back interview traffic
@@ -3139,10 +3138,12 @@ export class Driver
 		this.triggerQueues();
 	}
 
-	private async onNetworkFound(
-		homeId: number,
-		_ownNodeId: number,
-	): Promise<void> {
+	/**
+	 * Switches to the network cache and value DBs of a newly joined network.
+	 * Must be awaited before creating nodes, because they keep references to these databases.
+	 * @internal
+	 */
+	public async switchToJoinedNetwork(homeId: number): Promise<void> {
 		try {
 			this.driverLog.print(
 				`Joined network with home ID ${num2hex(

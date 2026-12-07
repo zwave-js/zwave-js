@@ -10362,8 +10362,8 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 			// Update own node ID and other controller flags.
 			await this.identify().catch(noop);
 
+			await this.driver.switchToJoinedNetwork(this._homeId!);
 			// Notify applications that we're now part of a new network
-			// The driver will point the databases to the new home ID
 			this.emit("network found", this._homeId!, this._ownNodeId!);
 
 			// Figure out the controller's network role
