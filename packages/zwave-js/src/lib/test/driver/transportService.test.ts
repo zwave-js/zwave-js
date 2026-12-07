@@ -7,6 +7,11 @@ import {
 	TransportServiceCCSubsequentSegment,
 } from "@zwave-js/cc";
 import {
+	CommandClasses,
+	ZWaveErrorCodes,
+	assertZWaveError,
+} from "@zwave-js/core";
+import {
 	MockZWaveFrameType,
 	type MockZWaveRequestFrame,
 	createMockZWaveRequestFrame,
@@ -490,6 +495,40 @@ integrationTest(
 
 			// Wait for 2 seconds to ensure there is no uncaught error
 			await wait(2000);
+		},
+	},
+);
+
+integrationTest(
+	"A failed Transport Service transmission removes its command handler",
+	{
+		// debug: true,
+
+		nodeCapabilities: {
+			commandClasses: [
+				{ ccId: CommandClasses["Transport Service"], version: 2 },
+				CommandClasses.Configuration,
+			],
+		},
+
+		async testBody(t, driver, node, mockController, mockNode) {
+			// This command does not fit into one frame, so it is sent with Transport Service
+			const cc = new ConfigurationCCInfoReport({
+				nodeId: node.id,
+				parameter: 1,
+				reportsToFollow: 0,
+				info: "x".repeat(120),
+			});
+
+			mockNode.autoAckControllerFrames = false;
+			await assertZWaveError(
+				t.expect,
+				() => driver.sendCommand(cc, { maxSendAttempts: 1 }),
+				{ errorCode: ZWaveErrorCodes.Controller_CallbackNOK },
+			);
+			await wait(50);
+
+			t.expect(driver["awaitedCommands"]).toHaveLength(0);
 		},
 	},
 );
