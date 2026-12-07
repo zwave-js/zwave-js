@@ -79,13 +79,13 @@
     },
     "ghcr.io/github/gh-aw-node": {
       "image": "ghcr.io/github/gh-aw-node",
-      "digest": "sha256:7776b61a1c1858fa5c7d7e224c10f4a9c748bb121f59c3196a4fc2d5e869480e",
-      "pinned_image": "ghcr.io/github/gh-aw-node@sha256:7776b61a1c1858fa5c7d7e224c10f4a9c748bb121f59c3196a4fc2d5e869480e"
+      "digest": "sha256:1ee08ba84b321ff231ca905b73e6e7da8f5fd177bcc6433a56631fce2b5a0f2f",
+      "pinned_image": "ghcr.io/github/gh-aw-node@sha256:1ee08ba84b321ff231ca905b73e6e7da8f5fd177bcc6433a56631fce2b5a0f2f"
     },
     "node:lts-alpine": {
       "image": "node:lts-alpine",
-      "digest": "sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5",
-      "pinned_image": "node:lts-alpine@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5"
+      "digest": "sha256:454d0b047f8c94058fee4e5c4c05c6ff84eb61989321c334cbb6f343f295a9eb",
+      "pinned_image": "node:lts-alpine@sha256:454d0b047f8c94058fee4e5c4c05c6ff84eb61989321c334cbb6f343f295a9eb"
     }
   }
 }
