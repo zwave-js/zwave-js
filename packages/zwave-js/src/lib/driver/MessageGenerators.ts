@@ -56,7 +56,7 @@ import {
 	isSendData,
 	isTransmitReport,
 } from "@zwave-js/serial/serialapi";
-import { type BytesView, getErrorMessage } from "@zwave-js/shared";
+import { type BytesView, getErrorMessage, noop } from "@zwave-js/shared";
 import { wait } from "alcalzone-shared/async";
 
 import type { Driver } from "./Driver.js";
@@ -1004,6 +1004,8 @@ export function createMessageGenerator(
 		current: undefined,
 		self: undefined,
 		reset: () => {
+			// Close the abandoned generator, so the implementation's finally blocks run
+			generator.self?.return().catch(noop);
 			generator.current = undefined;
 			generator.self = undefined;
 		},
@@ -1043,38 +1045,43 @@ export function createMessageGenerator(
 				const gen = implementation(driver, ctx, msg, onMessageSent);
 				let sendResult: Message | undefined;
 				let result: Message | undefined;
-				while (true) {
-					// This call passes the previous send result (if it exists already) to the generator and saves the
-					// generated or returned message in `value`. When `done` is true, `value` contains the returned result of the message generator
-					try {
-						const { value, done } = await gen.next(sendResult!);
-						if (done) {
-							result = value;
+				try {
+					while (true) {
+						// This call passes the previous send result (if it exists already) to the generator and saves the
+						// generated or returned message in `value`. When `done` is true, `value` contains the returned result of the message generator
+						try {
+							const { value, done } = await gen.next(sendResult!);
+							if (done) {
+								result = value;
+								break;
+							}
+
+							// Pass the generated message to the driver and remember the result for the next iteration
+							generator.current = value;
+							sendResult = yield generator.current;
+						} catch (e) {
+							if (isNodeBusyError(e)) {
+								// The driver decides whether to send the command again
+								generator.reset();
+								throw e;
+							} else if (e instanceof Error) {
+								// There was an actual error, reject the transaction
+								generator.parent.settleRejected(e);
+							} else if (isTransmitReport(e) && !e.isOK()) {
+								// The generator was prematurely ended by throwing a NOK transmit report.
+								// The driver may want to retry it, so reset the generator
+								generator.reset();
+								return;
+							} else {
+								// The generator was prematurely ended by throwing a Message
+								generator.parent.settleFulfilled(e as Message);
+							}
 							break;
 						}
-
-						// Pass the generated message to the driver and remember the result for the next iteration
-						generator.current = value;
-						sendResult = yield generator.current;
-					} catch (e) {
-						if (isNodeBusyError(e)) {
-							// The driver decides whether to send the command again
-							generator.reset();
-							throw e;
-						} else if (e instanceof Error) {
-							// There was an actual error, reject the transaction
-							generator.parent.settleRejected(e);
-						} else if (isTransmitReport(e) && !e.isOK()) {
-							// The generator was prematurely ended by throwing a NOK transmit report.
-							// The driver may want to retry it, so reset the generator
-							generator.reset();
-							return;
-						} else {
-							// The generator was prematurely ended by throwing a Message
-							generator.parent.settleFulfilled(e as Message);
-						}
-						break;
 					}
+				} finally {
+					// Close the implementation, so its finally blocks also run when the transaction fails or is reset midway
+					await gen.return(undefined as any);
 				}
 
 				generator.parent.settleFulfilled(result);
