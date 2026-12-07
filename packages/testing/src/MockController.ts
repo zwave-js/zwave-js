@@ -32,7 +32,11 @@ import {
 	type MockControllerCapabilities,
 	getDefaultMockControllerCapabilities,
 } from "./MockControllerCapabilities.js";
-import type { MockNode, NodePendingInclusion } from "./MockNode.js";
+import type {
+	MockNode,
+	NodePendingInclusion,
+	PendingMockNodeOptions,
+} from "./MockNode.js";
 import {
 	type LazyMockZWaveFrame,
 	MOCK_FRAME_ACK_TIMEOUT,
@@ -58,6 +62,16 @@ export interface MockControllerOptions {
 		S2_Unauthenticated?: BytesView;
 		S0_Legacy?: BytesView;
 	};
+}
+
+export interface MockNetworkToJoin {
+	homeId: number;
+	/** The node ID the including controller assigns to this controller */
+	assignedNodeId: number;
+	/** The controller that includes this controller */
+	includingNode: PendingMockNodeOptions;
+	/** Whether the including controller is the SIS of the network. Default: true */
+	includingNodeIsSIS?: boolean;
 }
 
 /** A mock Z-Wave controller which interacts with {@link MockNode}s and can be controlled via a {@link MockSerialPort} */
@@ -90,8 +104,13 @@ export class MockController {
 
 		const self = this;
 		this.encodingContext = {
-			homeId: this.homeId,
-			ownNodeId: this.ownNodeId,
+			// Learn mode changes the network identity
+			get homeId() {
+				return self.homeId;
+			},
+			get ownNodeId() {
+				return self.ownNodeId;
+			},
 			// TODO: LR is not supported in mocks
 			nodeIdType: NodeIDType.Short,
 			hasSecurityClass(
@@ -148,6 +167,12 @@ export class MockController {
 		};
 		this.parsingContext = {
 			...this.encodingContext,
+			get homeId() {
+				return self.homeId;
+			},
+			get ownNodeId() {
+				return self.ownNodeId;
+			},
 			// FIXME: Take from the controller capabilities
 			sdkVersion: undefined,
 			requestStorage,
@@ -273,6 +298,9 @@ export class MockController {
 
 	/** Node info for the node that is pending inclusion. Set this before starting inclusion to simulate a node joining. */
 	public nodePendingInclusion: NodePendingInclusion | undefined;
+
+	/** The network this controller joins in learn mode. Set this before starting learn mode to simulate joining another network. */
+	public networkToJoin: MockNetworkToJoin | undefined;
 
 	/** Controls whether the controller automatically ACKs messages from the host before handling them */
 	public autoAckHostMessages: boolean = true;

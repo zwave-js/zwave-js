@@ -48,6 +48,7 @@ export function getDefaultSupportedFunctionTypes(): FunctionType[] {
 		FunctionType.DeleteSUCReturnRoute,
 		FunctionType.AddNodeToNetwork,
 		FunctionType.RemoveNodeFromNetwork,
+		FunctionType.SetLearnMode,
 	];
 }
 

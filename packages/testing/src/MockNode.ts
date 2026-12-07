@@ -65,10 +65,13 @@ export interface MockEndpointOptions {
 	};
 }
 
-export type NodePendingInclusion = Omit<MockNodeOptions, "controller"> & {
-	/** Optional callback that is called when the node is created during inclusion */
+/** Options for a mock node that the mock controller creates later */
+export type PendingMockNodeOptions = Omit<MockNodeOptions, "controller"> & {
+	/** Optional callback that is called when the node is created */
 	setup?: (node: MockNode) => void;
 };
+
+export type NodePendingInclusion = PendingMockNodeOptions;
 
 export class MockEndpoint {
 	public constructor(options: MockEndpointOptions) {
@@ -178,7 +181,10 @@ export class MockNode {
 
 		const self = this;
 		this.encodingContext = {
-			homeId: this.controller.homeId,
+			// Learn mode changes the controller's home ID
+			get homeId() {
+				return self.controller.homeId;
+			},
 			ownNodeId: this.id,
 			hasSecurityClass(
 				nodeId: number,

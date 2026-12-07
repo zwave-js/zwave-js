@@ -13,4 +13,5 @@ export enum MockControllerInclusionState {
 	Idle,
 	AddingNode,
 	RemovingNode,
+	LearnMode,
 }
