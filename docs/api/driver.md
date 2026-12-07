@@ -399,6 +399,17 @@ readonly cacheDir: string
 
 This property returns absolute path of the directory where information about the Z-Wave network is cached.
 
+### `serialPort`
+
+```ts
+readonly serialPort: string | undefined
+```
+
+Returns the serial port path or URL the driver was created with, e.g. `/dev/serial/by-id/usb-...` or `tcp://192.168.1.2:3333`. If the driver was created with a custom serial port implementation, this is `undefined`.
+
+> [!NOTE]
+> Secrets in the path are removed. For URLs, this means the query string (e.g. the encryption key in `esphome://host:6053?key=...`) and any credentials.
+
 ### `controller`
 
 ```ts
