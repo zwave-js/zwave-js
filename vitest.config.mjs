@@ -2,6 +2,8 @@ import { defaultExclude, defineConfig } from "vitest/config";
 
 export default defineConfig({
 	test: {
+		// Expose gc() so tests can check that objects get garbage collected
+		execArgv: ["--expose-gc"],
 		exclude: [
 			...defaultExclude,
 			"build/**",

@@ -41,19 +41,16 @@ export class Faucet<T> {
 		const reader = this.#readable.getReader();
 		const abort = new AbortController();
 		this.#abort = abort;
+		// Release the lock on close() so the pending read rejects and the loop ends.
+		// The read must not be raced against a promise that stays pending until close(),
+		// because every race adds a reaction to that promise and retains the chunk.
+		abort.signal.addEventListener("abort", () => reader.releaseLock(), {
+			once: true,
+		});
 
 		try {
-			const abortPromise = new Promise<void>((resolve) => {
-				abort.signal.addEventListener("abort", () => {
-					resolve();
-				});
-			});
-
-			while (true) {
-				const result = await Promise.race([
-					reader.read(),
-					abortPromise.then(() => ({ done: true, value: undefined })),
-				]);
+			while (!abort.signal.aborted) {
+				const result = await reader.read();
 				if (result.done || result.value == undefined) break;
 
 				let writer;
@@ -66,6 +63,8 @@ export class Faucet<T> {
 					writer?.releaseLock();
 				}
 			}
+		} catch (e) {
+			if (!abort.signal.aborted) throw e;
 		} finally {
 			reader.releaseLock();
 		}
