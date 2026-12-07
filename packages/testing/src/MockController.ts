@@ -32,7 +32,11 @@ import {
 	type MockControllerCapabilities,
 	getDefaultMockControllerCapabilities,
 } from "./MockControllerCapabilities.js";
-import type { MockNode, NodePendingInclusion } from "./MockNode.js";
+import type {
+	MockNode,
+	NodePendingInclusion,
+	PendingMockNodeOptions,
+} from "./MockNode.js";
 import {
 	type LazyMockZWaveFrame,
 	MOCK_FRAME_ACK_TIMEOUT,
@@ -63,9 +67,9 @@ export interface MockControllerOptions {
 export interface MockNetworkToJoin {
 	homeId: number;
 	/** The node ID the including controller assigns to this controller */
-	ownNodeId: number;
+	assignedNodeId: number;
 	/** The controller that includes this controller */
-	includingNode: NodePendingInclusion;
+	includingNode: PendingMockNodeOptions;
 	/** Whether the including controller is the SIS of the network. Default: true */
 	includingNodeIsSIS?: boolean;
 }

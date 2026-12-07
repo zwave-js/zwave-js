@@ -16,7 +16,7 @@ integrationTest("Joining another network switches to its home ID", {
 	testBody: async (t, driver, nodes, mockController) => {
 		mockController.networkToJoin = {
 			homeId: 0xc0ffee00,
-			ownNodeId: 26,
+			assignedNodeId: 26,
 			includingNode: {
 				id: 1,
 				capabilities: {

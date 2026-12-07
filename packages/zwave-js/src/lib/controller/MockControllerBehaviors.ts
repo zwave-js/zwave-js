@@ -1134,10 +1134,18 @@ async function joinNetwork(
 		new SetLearnModeCallback({
 			callbackId,
 			status: LearnModeStatus.Started,
-			assignedNodeId: network.ownNodeId,
+			assignedNodeId: network.assignedNodeId,
 		}),
 	);
 
+	for (const node of controller.nodes.values()) {
+		controller.removeNode(node);
+	}
+	controller.homeId = network.homeId;
+	controller.ownNodeId = network.assignedNodeId;
+
+	// Create the including node after switching networks, so its setup
+	// uses the controller's new node ID
 	const { setup: testSpecificSetup, ...nodeOptions } = network.includingNode;
 	const includingNode = await MockNode.create({
 		controller,
@@ -1145,13 +1153,7 @@ async function joinNetwork(
 	});
 	includingNode.defineBehavior(...createDefaultMockNodeBehaviors());
 	testSpecificSetup?.(includingNode);
-
-	for (const node of controller.nodes.values()) {
-		controller.removeNode(node);
-	}
 	controller.addNode(includingNode);
-	controller.homeId = network.homeId;
-	controller.ownNodeId = network.ownNodeId;
 
 	// A controller joining a network with a SIS gets the inclusion controller role,
 	// which the firmware reports as primary
@@ -1179,7 +1181,7 @@ async function joinNetwork(
 		new SetLearnModeCallback({
 			callbackId,
 			status: LearnModeStatus.ProtocolDone,
-			assignedNodeId: network.ownNodeId,
+			assignedNodeId: network.assignedNodeId,
 		}),
 	);
 	controller.state.set(
