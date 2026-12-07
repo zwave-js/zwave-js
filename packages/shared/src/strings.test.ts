@@ -7,6 +7,7 @@ import {
 	isPrintableASCIIWithWhitespace,
 	num2hex,
 	stringToUint8ArrayUTF16BE,
+	stripURLSecrets,
 	uint8ArrayToStringUTF16BE,
 } from "./strings.js";
 
@@ -101,4 +102,34 @@ test("stripControlCharacters() -> should keep normalized newlines if requested",
 
 test("stripControlCharacters() -> should keep printable characters", (t) => {
 	t.expect(stripControlCharacters("Küche 🔥")).toBe("Küche 🔥");
+});
+
+test("stripURLSecrets() -> should return non-URLs unchanged", (t) => {
+	for (const str of [
+		"/dev/ttyACM0",
+		"/dev/serial/by-id/usb-Nabu_Casa_ZWA-2_80B54EE5E010-if00",
+		"COM3",
+	]) {
+		t.expect(stripURLSecrets(str)).toBe(str);
+	}
+});
+
+test("stripURLSecrets() -> should keep host and port", (t) => {
+	t.expect(stripURLSecrets("tcp://192.168.1.2:3333")).toBe(
+		"tcp://192.168.1.2:3333",
+	);
+});
+
+test("stripURLSecrets() -> should remove the query string", (t) => {
+	t.expect(
+		stripURLSecrets(
+			"esphome://zwa-2.local:6053?key=AbC+dEf/GhIjKlMnOpQrStUvWxYz0123456789abcd=",
+		),
+	).toBe("esphome://zwa-2.local:6053");
+});
+
+test("stripURLSecrets() -> should remove credentials", (t) => {
+	t.expect(stripURLSecrets("tcp://user:secret@host:3333")).toBe(
+		"tcp://host:3333",
+	);
 });

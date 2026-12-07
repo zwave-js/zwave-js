@@ -125,3 +125,23 @@ export function uint8ArrayToStringUTF16BE(arr: BytesView): string {
 	}
 	return ret;
 }
+
+/**
+ * Removes the query string, fragment and credentials from URLs, e.g. the encryption key in `esphome://host:6053?key=...`.
+ * Strings that are not URLs, like device paths, are returned unchanged.
+ */
+export function stripURLSecrets(str: string): string {
+	if (!str.includes("://")) return str;
+
+	let url: URL;
+	try {
+		url = new URL(str);
+	} catch {
+		return str.replace(/[?#].*$/, "").replace(/\/\/[^/]*@/, "//");
+	}
+	url.search = "";
+	url.hash = "";
+	url.username = "";
+	url.password = "";
+	return url.href;
+}

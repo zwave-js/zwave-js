@@ -204,6 +204,7 @@ import {
 	pick,
 	setInterval,
 	setTimer,
+	stripURLSecrets,
 } from "@zwave-js/shared";
 import type {
 	Database,
@@ -278,7 +279,6 @@ import {
 	type SerialAPICommandMachineInput,
 	createSerialAPICommandMachine,
 } from "./SerialAPICommandMachine.js";
-import { stripSecretsFromPortPath } from "./SerialPortPath.js";
 import {
 	type TransactionReducer,
 	type TransactionReducerResult,
@@ -1177,7 +1177,7 @@ export class Driver
 	 */
 	public get serialPort(): string | undefined {
 		if (typeof this.port !== "string") return;
-		return stripSecretsFromPortPath(this.port);
+		return stripURLSecrets(this.port);
 	}
 
 	public get configVersion(): string {
