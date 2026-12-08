@@ -686,7 +686,9 @@ interface RequestHandlerEntry<T extends Message = Message> {
 
 type AwaitedMessageHeader = AwaitedThing<MessageHeaders>;
 type AwaitedMessageEntry = AwaitedThing<Message>;
-type AwaitedCommandEntry = AwaitedThing<CCId>;
+type AwaitedCommandEntry = AwaitedThing<CCId> & {
+	includeUnknownNodes?: boolean;
+};
 type AwaitedCLIChunkEntry = AwaitedThing<CLIChunk>;
 export type AwaitedBootloaderChunkEntry = AwaitedThing<BootloaderChunk>;
 type AwaitedIdleEntry = Omit<
@@ -702,6 +704,11 @@ interface WaitForCommandOptions {
 	 * number), and the command is still handled normally afterwards.
 	 */
 	consume?: boolean;
+	/**
+	 * Whether commands from nodes the driver doesn't know yet can match.
+	 * These commands are always consumed.
+	 */
+	includeUnknownNodes?: boolean;
 }
 
 interface TransportServiceSession {
@@ -3138,7 +3145,12 @@ export class Driver
 		this.triggerQueues();
 	}
 
-	private async prepareForJoinedNetwork(homeId: number): Promise<void> {
+	/**
+	 * Switches to the network cache and value DBs of a newly joined network.
+	 * Must be awaited before creating nodes, because they keep references to these databases.
+	 * @internal
+	 */
+	public async prepareForJoinedNetwork(homeId: number): Promise<void> {
 		this.driverLog.print(
 			`Joined network with home ID ${num2hex(
 				homeId,
@@ -3931,7 +3943,8 @@ export class Driver
 		);
 	}
 
-	private async destroyWithMessage(message: string): Promise<void> {
+	/** @internal */
+	public async destroyWithMessage(message: string): Promise<void> {
 		this.driverLog.print(message, "error");
 
 		const error = new ZWaveError(message, ZWaveErrorCodes.Driver_Failed);
@@ -4277,16 +4290,6 @@ export class Driver
 		// If the message could be decoded, forward it to the send thread
 		if (msg) {
 			if (isCommandRequest(msg) && containsCC(msg)) {
-				// Bootstrap initiation can arrive before the joining controller has created its nodes
-				if (
-					this._controller?.["handleSecurityBootstrapCommand"](
-						msg.command,
-					)
-				) {
-					this.driverLog.logMessage(msg, { direction: "inbound" });
-					return;
-				}
-
 				// SecurityCCCommandEncapsulationNonceGet is two commands in one, but
 				// we're not set up to handle things like this. Reply to the nonce get
 				// and handle the encapsulation part normally
@@ -4322,6 +4325,11 @@ export class Driver
 					// Transport Service is always the outermost CC, so nothing else
 					// needs to be preserved.
 					msg.command = reassembled;
+				}
+
+				if (this.resolveAwaitedCommandFromUnknownNode(msg.command)) {
+					this.driverLog.logMessage(msg, { direction: "inbound" });
+					return;
 				}
 
 				// Make sure the command was received at the expected security level
@@ -5829,6 +5837,17 @@ ${handlers.length} left`,
 		}
 
 		return false;
+	}
+
+	/** Passes a command from a node the driver doesn't know yet to a matching waiter */
+	private resolveAwaitedCommandFromUnknownNode(cc: CommandClass): boolean {
+		if (this._controller?.nodes.has(cc.nodeId as number)) return false;
+		const entry = this.awaitedCommands.find(
+			(e) => e.includeUnknownNodes && e.predicate(cc),
+		);
+		if (!entry) return false;
+		entry.handler(cc);
+		return true;
 	}
 
 	/** Checks whether a CC should be discarded */
@@ -8401,6 +8420,7 @@ ${handlers.length} left`,
 				handler: (cc) => promise.resolve(cc),
 				timeout: undefined,
 				consume: options?.consume,
+				includeUnknownNodes: options?.includeUnknownNodes,
 			};
 			this.awaitedCommands.push(entry);
 			const removeEntry = () => {

@@ -3,7 +3,7 @@ import {
 	AssociationCC,
 	type AssociationCheckResult,
 	type AssociationGroup,
-	type CommandClass,
+	CommandClass,
 	ECDHProfiles,
 	FLiRS2WakeUpTime,
 	type FirmwareUpdateOptions,
@@ -298,7 +298,6 @@ import {
 	noop,
 	num2hex,
 	pick,
-	setTimer,
 } from "@zwave-js/shared";
 import { waitFor } from "@zwave-js/waddle";
 import { distinct } from "alcalzone-shared/arrays";
@@ -9618,13 +9617,21 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 				this._currentLearnMode = undefined;
 				this._nodes.clear();
 
-				void this.afterJoiningNetwork().catch((e: unknown) => {
-					this._joinNetworkOptions = undefined;
-					this.driver.controllerLog.print(
-						`Joining network failed: ${getErrorMessage(e)}`,
-						"error",
-					);
-					this.emit("joining network failed");
+				process.nextTick(() => {
+					void this.afterJoiningNetwork().catch((e: unknown) => {
+						this._joinNetworkOptions = undefined;
+						if (
+							isZWaveError(e)
+							&& e.code === ZWaveErrorCodes.Driver_Destroyed
+						) {
+							return;
+						}
+						// The controller is part of the new network now. Without the new network's
+						// databases and nodes, the driver can't continue and must be restarted.
+						void this.driver.destroyWithMessage(
+							`Setting up the joined network failed: ${getErrorMessage(e)}`,
+						);
+					});
 				});
 				return true;
 			} else if (wasLeaving) {
@@ -10322,19 +10329,6 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 		}
 	}
 
-	private _securityBootstrapInitiation:
-		| {
-				handleCommand: (command: CommandClass) => boolean;
-				cancel: () => void;
-		  }
-		| undefined;
-
-	private handleSecurityBootstrapCommand(command: CommandClass): boolean {
-		return (
-			this._securityBootstrapInitiation?.handleCommand(command) ?? false
-		);
-	}
-
 	private async afterJoiningNetwork(): Promise<void> {
 		this.driver.driverLog.print("waiting for security bootstrapping...");
 
@@ -10368,113 +10362,67 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 			initPredicate = () => false;
 		}
 
-		const bootstrapInitPromise = createDeferredPromise<
-			Security2CCKEXGet | SecurityCCSchemeGet | "timeout"
-		>();
-		let bootstrapInitReceivedAt: number | undefined;
-		let accepting = true;
-		let canceled = false;
-		const timeout = setTimer(() => {
-			accepting = false;
-			bootstrapInitPromise.resolve("timeout");
-		}, initTimeout);
-		this._securityBootstrapInitiation = {
-			handleCommand: (command) => {
-				if (
-					!accepting
-					|| command.frameType !== "singlecast"
-					|| !(
-						command instanceof Security2CCKEXGet
-						|| command instanceof SecurityCCSchemeGet
-					)
-					|| !initPredicate(command)
-				) {
-					return false;
-				}
-				bootstrapInitReceivedAt = Date.now();
-				timeout.clear();
-				accepting = false;
-				bootstrapInitPromise.resolve(command);
-				return true;
-			},
-			cancel: () => {
-				canceled = true;
-				accepting = false;
-				timeout.clear();
-				bootstrapInitPromise.resolve("timeout");
-			},
-		};
-
-		const assertInitializationCanContinue = () => {
-			if (canceled) {
-				throw new ZWaveError(
-					"Controller destroyed during network joining",
-					ZWaveErrorCodes.Driver_Destroyed,
-				);
-			}
-			// The including controller's response deadline starts when it sends bootstrap initiation
-			if (
-				bootstrapInitReceivedAt !== undefined
-				&& Date.now() - bootstrapInitReceivedAt >= 10000
-			) {
-				throw new ZWaveError(
-					"Network initialization exceeded the security bootstrap response deadline",
-					ZWaveErrorCodes.Controller_NodeTimeout,
-				);
-			}
-		};
+		const bootstrapInitPromise = this.driver
+			.waitForCommand<Security2CCKEXGet | SecurityCCSchemeGet>(
+				(cc) =>
+					cc instanceof CommandClass
+					&& cc.frameType === "singlecast"
+					&& initPredicate(cc),
+				initTimeout,
+				undefined,
+				// The including controller can start bootstrapping before the driver has created its nodes
+				{ includeUnknownNodes: true },
+			)
+			.then((command) => ({ command, receivedAt: Date.now() }))
+			.catch(() => "timeout" as const);
 
 		const identifySelf = async () => {
-			// Bootstrap reception must be armed before asynchronous crypto initialization
+			// Creating the security managers is asynchronous. This must happen after
+			// the wait for bootstrap initiation has started, so a KEX Get is not lost.
 			this.driver["_securityManager"] = undefined;
-			const [securityManager2, securityManagerLR] = await Promise.all([
-				SecurityManager2.create(),
-				SecurityManager2.create(),
-			]);
-			assertInitializationCanContinue();
-			this.driver["_securityManager2"] = securityManager2;
-			this.driver["_securityManagerLR"] = securityManagerLR;
+			this.driver["_securityManager2"] = await SecurityManager2.create();
+			this.driver["_securityManagerLR"] = await SecurityManager2.create();
 
 			// Update own node ID and other controller flags.
 			await this.identify();
-			assertInitializationCanContinue();
 
-			const [, { nodeIds }] = await Promise.all([
-				this.driver["prepareForJoinedNetwork"](this._homeId!),
-				(async () => {
-					await this.getControllerCapabilities();
-					return this.getSerialApiInitData();
-				})(),
-			]);
-			assertInitializationCanContinue();
+			// Switch to the new network's databases while querying the controller
+			const prepareForJoinedNetwork = this.driver.prepareForJoinedNetwork(
+				this._homeId!,
+			);
 
-			// Notify applications that we're now part of a new network.
-			// Only now can they access the new network's databases.
-			this.emit("network found", this._homeId!, this._ownNodeId!);
+			// Figure out the controller's network role
+			await this.getControllerCapabilities();
 
-			// Nodes must capture the new databases after all three stores have opened
+			// Create new node instances
+			const { nodeIds } = await this.getSerialApiInitData();
+			// Nodes keep references to the databases they are created with
+			await prepareForJoinedNetwork;
 			await this.initNodes(nodeIds, [], () => Promise.resolve());
+
+			// Notify applications that we're now part of a new network
+			this.emit("network found", this._homeId!, this._ownNodeId!);
 		};
 
 		// Do the self-identification while waiting for the bootstrap init command
-		let bootstrapInit: Awaited<typeof bootstrapInitPromise>;
-		try {
-			[bootstrapInit] = await Promise.all([
-				bootstrapInitPromise,
-				identifySelf(),
-			]);
-			assertInitializationCanContinue();
-		} finally {
-			timeout.clear();
-			this._securityBootstrapInitiation = undefined;
-		}
+		const [bootstrapInit] = await Promise.all([
+			bootstrapInitPromise,
+			identifySelf(),
+		]);
 
 		if (bootstrapInit === "timeout") {
 			this.driver.controllerLog.print(
 				"No security bootstrapping command received, continuing without encryption...",
 			);
-		} else if (bootstrapInit instanceof SecurityCCSchemeGet) {
-			const nodeId = bootstrapInit.nodeId;
+		} else if (Date.now() - bootstrapInit.receivedAt > 10000) {
+			// The including controller stops waiting for a response after 10 seconds
+			// and considers this controller to be included without security
+			this.driver.controllerLog.print(
+				"Security bootstrapping command received too long ago, continuing without encryption...",
+				"warn",
+			);
+		} else if (bootstrapInit.command instanceof SecurityCCSchemeGet) {
+			const nodeId = bootstrapInit.command.nodeId;
 			const bootstrappingNode = this.nodes.get(nodeId);
 			if (!bootstrappingNode) {
 				this.driver.controllerLog.logNode(nodeId, {
@@ -10482,7 +10430,7 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 						"Received S2 bootstrap initiation from unknown node, ignoring...",
 					level: "warn",
 				});
-			} else if (bootstrapInitReceivedAt! - bootstrapInitStart > 10000) {
+			} else if (bootstrapInit.receivedAt - bootstrapInitStart > 10000) {
 				// Received too late, S0 bootstrapping must not continue
 				this.driver.controllerLog.print(
 					"Security S0 bootstrapping command received too late, continuing without encryption...",
@@ -10505,8 +10453,8 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 					bootstrappingNode.removeCC(CommandClasses.Security);
 				}
 			}
-		} else if (bootstrapInit instanceof Security2CCKEXGet) {
-			const nodeId = bootstrapInit.nodeId as number;
+		} else if (bootstrapInit.command instanceof Security2CCKEXGet) {
+			const nodeId = bootstrapInit.command.nodeId as number;
 			const bootstrappingNode = this.nodes.get(nodeId);
 			if (!bootstrappingNode) {
 				this.driver.controllerLog.logNode(nodeId, {
@@ -10601,8 +10549,6 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 	}
 
 	public destroy(): void {
-		this._securityBootstrapInitiation?.cancel();
-		this._securityBootstrapInitiation = undefined;
 		this._nodes.forEach((node) => node.destroy());
 		this._nodes.clear();
 		this.removeAllListeners();
