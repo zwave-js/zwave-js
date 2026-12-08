@@ -10439,9 +10439,6 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 			await this.identify();
 			assertInitializationCanContinue();
 
-			// Notify applications that we're now part of a new network
-			this.emit("network found", this._homeId!, this._ownNodeId!);
-
 			const [, { nodeIds }] = await Promise.all([
 				this.driver["prepareForJoinedNetwork"](this._homeId!),
 				(async () => {
@@ -10450,6 +10447,11 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 				})(),
 			]);
 			assertInitializationCanContinue();
+
+			// Notify applications that we're now part of a new network.
+			// Only now can they access the new network's databases.
+			this.emit("network found", this._homeId!, this._ownNodeId!);
+
 			// Nodes must capture the new databases after all three stores have opened
 			await this.initNodes(nodeIds, [], () => Promise.resolve());
 		};
