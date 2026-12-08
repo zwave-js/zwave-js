@@ -9616,7 +9616,15 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 				this._currentLearnMode = undefined;
 				this._nodes.clear();
 
-				process.nextTick(() => void this.afterJoiningNetwork());
+				process.nextTick(() => {
+					// Event listeners of the application can throw
+					void this.afterJoiningNetwork().catch((e: unknown) => {
+						this.driver.controllerLog.print(
+							`Joining the network failed: ${getErrorMessage(e)}`,
+							"error",
+						);
+					});
+				});
 				return true;
 			} else if (wasLeaving) {
 				this._currentLearnMode = undefined;
@@ -10449,11 +10457,15 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 		}
 
 		const { command, receivedAt } = bootstrapInit;
-		if (Date.now() - receivedAt > 10000) {
-			// The including controller stops waiting for a response after 10 seconds
-			// and considers this controller to be included without security
+		// The including controller aborts S0 bootstrapping 10 seconds after the inclusion.
+		// It aborts S2 bootstrapping if the KEX Report doesn't arrive within TA1 after the KEX Get.
+		const deadline =
+			command instanceof SecurityCCSchemeGet
+				? bootstrapInitStart + 10000
+				: receivedAt + inclusionTimeouts.TA1;
+		if (Date.now() > deadline) {
 			this.driver.controllerLog.print(
-				"Security bootstrapping command received too long ago, continuing without encryption...",
+				"Too late to answer the security bootstrapping command, continuing without encryption...",
 				"warn",
 			);
 			return;
@@ -10471,14 +10483,6 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 		}
 
 		if (command instanceof SecurityCCSchemeGet) {
-			if (receivedAt - bootstrapInitStart > 10000) {
-				// Received too late, S0 bootstrapping must not continue
-				this.driver.controllerLog.print(
-					"Security S0 bootstrapping command received too late, continuing without encryption...",
-				);
-				return;
-			}
-
 			// We definitely know that the node supports S0
 			bootstrappingNode.addCC(CommandClasses.Security, {
 				secure: true,
