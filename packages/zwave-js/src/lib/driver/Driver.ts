@@ -686,9 +686,8 @@ interface RequestHandlerEntry<T extends Message = Message> {
 
 type AwaitedMessageHeader = AwaitedThing<MessageHeaders>;
 type AwaitedMessageEntry = AwaitedThing<Message>;
-type AwaitedCommandEntry = AwaitedThing<CCId> & {
-	includeUnknownNodes?: boolean;
-};
+type AwaitedCommandEntry = AwaitedThing<CCId>
+	& Pick<WaitForCommandOptions, "includeUnknownNodes">;
 type AwaitedCLIChunkEntry = AwaitedThing<CLIChunk>;
 export type AwaitedBootloaderChunkEntry = AwaitedThing<BootloaderChunk>;
 type AwaitedIdleEntry = Omit<
@@ -705,7 +704,7 @@ interface WaitForCommandOptions {
 	 */
 	consume?: boolean;
 	/**
-	 * Whether commands from nodes the driver doesn't know yet can match.
+	 * Whether singlecast commands from nodes the driver doesn't know yet can match.
 	 * These commands are always consumed.
 	 */
 	includeUnknownNodes?: boolean;
@@ -3150,10 +3149,10 @@ export class Driver
 	 * Must be awaited before creating nodes, because they keep references to these databases.
 	 * @internal
 	 */
-	public async prepareForJoinedNetwork(homeId: number): Promise<void> {
+	public async prepareForJoinedNetwork(): Promise<void> {
 		this.driverLog.print(
 			`Joined network with home ID ${num2hex(
-				homeId,
+				this.controller.homeId,
 			)}, switching to new network cache...`,
 		);
 		await this.recreateNetworkCacheAndValueDBs();
@@ -5841,6 +5840,8 @@ ${handlers.length} left`,
 
 	/** Passes a command from a node the driver doesn't know yet to a matching waiter */
 	private resolveAwaitedCommandFromUnknownNode(cc: CommandClass): boolean {
+		// Commands from unknown nodes skip the discard checks, which drop GETs received via multicast or broadcast
+		if (cc.frameType !== "singlecast") return false;
 		if (this._controller?.nodes.has(cc.nodeId as number)) return false;
 		const entry = this.awaitedCommands.find(
 			(e) => e.includeUnknownNodes && e.predicate(cc),
