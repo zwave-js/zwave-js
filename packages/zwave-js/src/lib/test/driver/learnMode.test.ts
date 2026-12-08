@@ -4,6 +4,7 @@ import {
 	SecurityClass,
 	randomBytes,
 } from "@zwave-js/core";
+import { wait } from "alcalzone-shared/async";
 
 import {
 	JoinNetworkResult,
@@ -137,3 +138,56 @@ integrationTest("Joining another network with S2 Authenticated", {
 		).toBe(true);
 	},
 });
+
+integrationTest(
+	"S2 bootstrapping succeeds when switching to the new network cache is slow",
+	{
+		// debug: true,
+
+		controllerCapabilities: {
+			noNodesIncluded: true,
+		},
+
+		testBody: async (t, driver, nodes, mockController) => {
+			mockController.networkToJoin = {
+				homeId: 0xc0ffee00,
+				assignedNodeId: 26,
+				includingNode: {
+					id: 1,
+					capabilities: {
+						nodeType: NodeType.Controller,
+						basicDeviceClass: BasicDeviceClass["Static Controller"],
+						genericDeviceClass: 0x02,
+						specificDeviceClass: 0x01,
+					},
+				},
+				securityKeys: {
+					S2_Unauthenticated: randomBytes(16),
+				},
+				kexGetDelay: 0,
+			};
+
+			// Simulate a slow filesystem, so KEX Get arrives before the driver has created its nodes
+			const recreateDBs =
+				driver["recreateNetworkCacheAndValueDBs"].bind(driver);
+			driver["recreateNetworkCacheAndValueDBs"] = async () => {
+				await wait(500);
+				await recreateDBs();
+			};
+
+			const networkJoined = new Promise<void>((resolve) => {
+				driver.controller.once("network joined", () => resolve());
+			});
+
+			await driver.controller.beginJoiningNetwork();
+			await networkJoined;
+
+			const includingNode = driver.controller.nodes.get(1)!;
+			t.expect(
+				includingNode.hasSecurityClass(
+					SecurityClass.S2_Unauthenticated,
+				),
+			).toBe(true);
+		},
+	},
+);
