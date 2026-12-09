@@ -13,6 +13,22 @@
 		"min": "0.0",
 		"max": "255.255"
 	},
+	"associations": {
+		"1": {
+			"label": "Lifeline",
+			"maxNodes": 5,
+			"isLifeline": true
+		},
+		"2": {
+			"label": "Local Load",
+			"maxNodes": 5
+		},
+		"3": {
+			"label": "Double Tap",
+			"maxNodes": 5,
+			"isLifeline": true
+		}
+	},
 	"paramInformation": [
 		{
 			"#": "3",
@@ -24,6 +40,8 @@
 		}
 	],
 	"compat": {
+		// Double taps send Basic Set to association group 3. Map them to events
+		"mapBasicSet": "event",
 		"commandClasses": {
 			"remove": {
 				// Removes the Z-Wave Plus CC as this device fails to send state updates. It sends NIFs, which are only refreshed for non-plus devices
