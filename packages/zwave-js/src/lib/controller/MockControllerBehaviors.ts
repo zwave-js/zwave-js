@@ -1158,6 +1158,7 @@ async function joinNetwork(
 	});
 	includingNode.defineBehavior(...createDefaultMockNodeBehaviors());
 
+	// Set up the including node for S2 bootstrapping if the network has S2 keys
 	const networkKeys = new Map<SecurityClass, BytesView>();
 	for (const [name, key] of Object.entries(network.securityKeys ?? {})) {
 		networkKeys.set(SecurityClass[name as keyof typeof SecurityClass], key);
@@ -1210,6 +1211,7 @@ async function joinNetwork(
 		MockControllerInclusionState.Idle,
 	);
 
+	// Start S2 bootstrapping right after the inclusion, like a real including controller
 	if (!startsS2Bootstrapping) return;
 	await wait(10);
 	await startS2BootstrappingAsIncludingNode(controller, includingNode);
