@@ -10043,6 +10043,7 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 				| "timeout"
 				| undefined;
 			for (let i = 0; i <= 25; i++) {
+				const tryStartTime = Date.now();
 				try {
 					kexReportEcho = await api
 						.withOptions({
@@ -10056,7 +10057,11 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 							_reserved: kexSet._reserved,
 						});
 				} catch {
-					// ignore
+					// Until the user has entered the PIN, the including node cannot decrypt the echo
+					// and rejects it right away. Wait for the rest of the interval before trying again.
+					await wait(
+						Math.max(0, 10000 - (Date.now() - tryStartTime)),
+					);
 				}
 				if (kexReportEcho != undefined) break;
 				if (Date.now() - confirmKeysStartTime > 240000) break;

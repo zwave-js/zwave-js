@@ -1,9 +1,12 @@
+import { Security2CCAPI } from "@zwave-js/cc/Security2CC";
 import {
 	BasicDeviceClass,
 	NodeType,
 	SecurityClass,
 	randomBytes,
 } from "@zwave-js/core";
+import { wait } from "alcalzone-shared/async";
+import { vi } from "vitest";
 
 import {
 	JoinNetworkResult,
@@ -139,6 +142,107 @@ integrationTest("Joining another network with S2 Authenticated", {
 		).toBe(true);
 	},
 });
+
+// Fake timers and the spy on the API prototype would affect tests running at the same time
+integrationTest.sequential(
+	"Joining another network with S2 Authenticated succeeds when the PIN is entered late",
+	{
+		// debug: true,
+
+		controllerCapabilities: {
+			noNodesIncluded: true,
+		},
+
+		testBody: async (t, driver, nodes, mockController) => {
+			// The retries are 10 seconds apart. Fake timers let the test skip the waiting.
+			vi.useFakeTimers({ shouldAdvanceTime: true });
+			const confirmGrantedKeys = vi.spyOn(
+				Security2CCAPI.prototype,
+				"confirmGrantedKeys",
+			);
+			t.onTestFinished(() => {
+				vi.useRealTimers();
+				confirmGrantedKeys.mockRestore();
+			});
+
+			let enterPIN!: (pin: string) => void;
+			const pinEntered = new Promise<string>((resolve) => {
+				enterPIN = resolve;
+			});
+
+			let showDSK!: (dsk: string) => void;
+			const dskShown = new Promise<string>((resolve) => {
+				showDSK = resolve;
+			});
+
+			mockController.networkToJoin = {
+				homeId: 0xc0ffee00,
+				assignedNodeId: 26,
+				includingNode: {
+					id: 1,
+					capabilities: {
+						nodeType: NodeType.Controller,
+						basicDeviceClass: BasicDeviceClass["Static Controller"],
+						genericDeviceClass: 0x02,
+						specificDeviceClass: 0x01,
+					},
+				},
+				securityKeys: {
+					S2_Authenticated: randomBytes(16),
+					S2_Unauthenticated: randomBytes(16),
+				},
+				// Until the PIN is entered, the including controller cannot decrypt the echoed KEX Set
+				requestPIN: () => pinEntered,
+			};
+
+			const networkJoined = new Promise<void>((resolve) => {
+				driver.controller.once("network joined", () => resolve());
+			});
+
+			void driver.controller.beginJoiningNetwork({
+				strategy: JoinNetworkStrategy.Default,
+				userCallbacks: {
+					showDSK,
+					done: () => {},
+				},
+			});
+
+			// The PIN is the first 5 digits of the DSK
+			const dsk = await dskShown;
+			await wait(1000);
+			// The joining controller must wait 10 seconds before retrying the rejected echo
+			t.expect(confirmGrantedKeys).toHaveBeenCalledTimes(1);
+			enterPIN(dsk.slice(0, 5));
+
+			// Give the including controller time to derive the temporary key, then skip to the next try
+			await wait(100);
+			await vi.advanceTimersByTimeAsync(10000);
+			await networkJoined;
+			t.expect(confirmGrantedKeys).toHaveBeenCalledTimes(2);
+
+			const includingNode = driver.controller.nodes.get(1)!;
+			t.expect(
+				includingNode.hasSecurityClass(SecurityClass.S2_Authenticated),
+			).toBe(true);
+			t.expect(
+				includingNode.hasSecurityClass(
+					SecurityClass.S2_Unauthenticated,
+				),
+			).toBe(true);
+			t.expect(
+				includingNode.hasSecurityClass(SecurityClass.S2_AccessControl),
+			).toBe(false);
+
+			const mockIncludingNode = mockController.nodes.get(1)!;
+			t.expect(
+				mockIncludingNode.encodingContext.hasSecurityClass(
+					26,
+					SecurityClass.S2_Authenticated,
+				),
+			).toBe(true);
+		},
+	},
+);
 
 integrationTest("Joining another network with all security classes", {
 	// debug: true,
