@@ -10358,9 +10358,6 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 			.waitForCommand<Security2CCKEXGet | SecurityCCSchemeGet>(
 				initPredicate,
 				initTimeout,
-				undefined,
-				// The including controller can start bootstrapping before the driver has created its nodes
-				{ includeUnknownNodes: true },
 			)
 			.then((command) => ({ command, receivedAt: Date.now() }))
 			.catch(() => "timeout" as const);

@@ -26,6 +26,7 @@ import {
 	Security2CC,
 	Security2CCCommandsSupportedGet,
 	Security2CCCommandsSupportedReport,
+	Security2CCKEXGet,
 	Security2CCMessageEncapsulation,
 	Security2CCNonceGet,
 	Security2CCNonceReport,
@@ -34,6 +35,7 @@ import {
 	SecurityCCCommandEncapsulation,
 	SecurityCCCommandEncapsulationNonceGet,
 	SecurityCCCommandsSupportedGet,
+	SecurityCCSchemeGet,
 	SecurityCCCommandsSupportedReport,
 	SecurityCCNonceGet,
 	SecurityCCNonceReport,
@@ -686,8 +688,7 @@ interface RequestHandlerEntry<T extends Message = Message> {
 
 type AwaitedMessageHeader = AwaitedThing<MessageHeaders>;
 type AwaitedMessageEntry = AwaitedThing<Message>;
-type AwaitedCommandEntry = AwaitedThing<CCId>
-	& Pick<WaitForCommandOptions, "includeUnknownNodes">;
+type AwaitedCommandEntry = AwaitedThing<CCId>;
 type AwaitedCLIChunkEntry = AwaitedThing<CLIChunk>;
 export type AwaitedBootloaderChunkEntry = AwaitedThing<BootloaderChunk>;
 type AwaitedIdleEntry = Omit<
@@ -703,11 +704,6 @@ interface WaitForCommandOptions {
 	 * number), and the command is still handled normally afterwards.
 	 */
 	consume?: boolean;
-	/**
-	 * Whether singlecast commands from nodes the driver doesn't know yet can match.
-	 * These commands are always consumed.
-	 */
-	includeUnknownNodes?: boolean;
 }
 
 interface TransportServiceSession {
@@ -4326,7 +4322,9 @@ export class Driver
 					msg.command = reassembled;
 				}
 
-				if (this.resolveAwaitedCommandFromUnknownNode(msg.command)) {
+				if (
+					this.handleBootstrapInitiationFromUnknownNode(msg.command)
+				) {
 					this.driverLog.logMessage(msg, { direction: "inbound" });
 					return;
 				}
@@ -5838,14 +5836,25 @@ ${handlers.length} left`,
 		return false;
 	}
 
-	/** Passes a command from a node the driver doesn't know yet to a matching waiter */
-	private resolveAwaitedCommandFromUnknownNode(cc: CommandClass): boolean {
+	/**
+	 * Passes a KEX Get or S0 Scheme Get from a node the driver doesn't know yet to a matching waiter.
+	 * After joining a network, the including controller can start bootstrapping before the driver has created its nodes.
+	 */
+	private handleBootstrapInitiationFromUnknownNode(
+		cc: CommandClass,
+	): boolean {
+		if (
+			!(
+				cc instanceof Security2CCKEXGet
+				|| cc instanceof SecurityCCSchemeGet
+			)
+		) {
+			return false;
+		}
 		// Commands from unknown nodes skip the discard checks, which drop GETs received via multicast or broadcast
 		if (cc.frameType !== "singlecast") return false;
 		if (this._controller?.nodes.has(cc.nodeId as number)) return false;
-		const entry = this.awaitedCommands.find(
-			(e) => e.includeUnknownNodes && e.predicate(cc),
-		);
+		const entry = this.awaitedCommands.find((e) => e.predicate(cc));
 		if (!entry) return false;
 		entry.handler(cc);
 		return true;
@@ -8421,7 +8430,6 @@ ${handlers.length} left`,
 				handler: (cc) => promise.resolve(cc),
 				timeout: undefined,
 				consume: options?.consume,
-				includeUnknownNodes: options?.includeUnknownNodes,
 			};
 			this.awaitedCommands.push(entry);
 			const removeEntry = () => {
