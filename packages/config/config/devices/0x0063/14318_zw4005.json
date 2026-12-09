@@ -40,6 +40,7 @@
 		}
 	],
 	"compat": {
+		// Double taps send Basic Set to association group 3. Map them to events
 		"mapBasicSet": "event",
 		"commandClasses": {
 			"remove": {
