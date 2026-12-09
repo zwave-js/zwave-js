@@ -203,12 +203,19 @@ integrationTest("Joining another network with all security classes", {
 		);
 
 		const mockIncludingNode = mockController.nodes.get(1)!;
-		t.expect(
-			mockIncludingNode.encodingContext.hasSecurityClass(
-				26,
-				SecurityClass.S2_AccessControl,
-			),
-		).toBe(true);
+		for (const secClass of [
+			SecurityClass.S2_AccessControl,
+			SecurityClass.S2_Authenticated,
+			SecurityClass.S2_Unauthenticated,
+			SecurityClass.S0_Legacy,
+		]) {
+			t.expect(
+				mockIncludingNode.encodingContext.hasSecurityClass(
+					26,
+					secClass,
+				),
+			).toBe(true);
+		}
 	},
 });
 

@@ -120,8 +120,6 @@ async function deriveTempKeysAsIncludingNode(
 		// of its public key. The PIN restores them.
 		const pin = await state.requestPIN();
 		publicKey.writeUInt16BE(parseInt(pin, 10), 0);
-		// The joining node can abort bootstrapping while the user enters the PIN
-		if (getIncludingNodeState(self) !== state) return;
 	}
 
 	const sharedSecret = await deriveSharedECDHSecret({
@@ -131,6 +129,9 @@ async function deriveTempKeysAsIncludingNode(
 	const tempKeys = await deriveTempKeys(
 		await computePRK(sharedSecret, self.ecdhKeyPair.publicKey, publicKey),
 	);
+
+	// The joining node can abort bootstrapping while the user enters the PIN or the keys are derived
+	if (getIncludingNodeState(self) !== state) return;
 
 	const sm2 = self.securityManagers.securityManager2!;
 	sm2.deleteNonce(controller.ownNodeId);
@@ -221,6 +222,7 @@ const confirmKEXSetEchoAsIncludingNode: MockNodeBehavior = {
 			|| receivedCC.selectedECDHProfile !== ECDHProfiles.Curve25519
 			// The KEX Set never permits client-side authentication
 			|| receivedCC.permitCSA
+			|| receivedCC._reserved !== 0
 			|| receivedCC.grantedKeys.length !== grantedKeys.length
 			|| !receivedCC.grantedKeys.every((k) => grantedKeys.includes(k))
 		) {
@@ -329,7 +331,6 @@ const completeBootstrappingAsIncludingNode: MockNodeBehavior = {
 		if (
 			!state?.grantedKeys
 			|| !(receivedCC instanceof Security2CCTransferEnd)
-			|| !receivedCC.keyRequestComplete
 		) {
 			return;
 		}
@@ -343,7 +344,8 @@ const completeBootstrappingAsIncludingNode: MockNodeBehavior = {
 		}
 		// The joining node must have received and verified every granted key
 		if (
-			receivedCC.keyVerified
+			!receivedCC.keyRequestComplete
+			|| receivedCC.keyVerified
 			|| !state.grantedKeys.every((k) => state.verifiedKeys.has(k))
 		) {
 			return abortBootstrapping(controller, self, KEXFailType.NoVerify);
@@ -388,8 +390,14 @@ export async function setUpS2IncludingNode(
 	const sm2 = await SecurityManager2.create();
 	for (const [secClass, key] of options.networkKeys) {
 		await sm2.setKey(secClass, key);
-		// The including node has every key of the network
-		self.encodingContext.setSecurityClass(self.id, secClass, true);
+	}
+	// The including node has every key of the new network and no others
+	for (const secClass of securityClassOrder) {
+		self.encodingContext.setSecurityClass(
+			self.id,
+			secClass,
+			options.networkKeys.has(secClass),
+		);
 	}
 	const s0Key = options.networkKeys.get(SecurityClass.S0_Legacy);
 	self.securityManagers = {
