@@ -9614,14 +9614,19 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 		) {
 			if (wasJoining) {
 				this._currentLearnMode = undefined;
-				this.driver["_securityManager"] = undefined;
-				this.driver["_securityManager2"] =
-					await SecurityManager2.create();
-				this.driver["_securityManagerLR"] =
-					await SecurityManager2.create();
 				this._nodes.clear();
 
-				process.nextTick(() => this.afterJoiningNetwork().catch(noop));
+				process.nextTick(async () => {
+					try {
+						await this.afterJoiningNetwork();
+					} catch (e) {
+						// Event listeners of the application can throw
+						this.driver.controllerLog.print(
+							`Joining the network failed: ${getErrorMessage(e)}`,
+							"error",
+						);
+					}
+				});
 				return true;
 			} else if (wasLeaving) {
 				this._currentLearnMode = undefined;
@@ -10356,150 +10361,203 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 				initPredicate,
 				initTimeout,
 			)
+			.then((command) => ({ command, receivedAt: Date.now() }))
 			.catch(() => "timeout" as const);
 
 		const identifySelf = async () => {
-			// Update own node ID and other controller flags.
-			await this.identify().catch(noop);
+			// Creating the security managers is asynchronous. This must happen after
+			// the wait for bootstrap initiation has started, so a KEX Get is not lost.
+			this.driver["_securityManager"] = undefined;
+			this.driver["_securityManager2"] = await SecurityManager2.create();
+			this.driver["_securityManagerLR"] = await SecurityManager2.create();
 
-			// Notify applications that we're now part of a new network
-			// The driver will point the databases to the new home ID
-			this.emit("network found", this._homeId!, this._ownNodeId!);
+			// Update own node ID and other controller flags.
+			await this.identify();
+
+			// Nodes keep references to the databases they are created with
+			await this.driver.prepareForJoinedNetwork();
 
 			// Figure out the controller's network role
-			await this.getControllerCapabilities().catch(noop);
+			await this.getControllerCapabilities();
 
 			// Create new node instances
 			const { nodeIds } = await this.getSerialApiInitData();
 			await this.initNodes(nodeIds, [], () => Promise.resolve());
+
+			this.emit("network found", this._homeId!, this._ownNodeId!);
 		};
 
-		// Do the self-identification while waiting for the bootstrap init command
-		const [bootstrapInit] = await Promise.all([
-			bootstrapInitPromise,
-			identifySelf(),
-		]);
+		// These errors mean that the driver is shutting down or replacing this controller instance
+		const isJoinCanceled = (e: unknown) =>
+			isZWaveError(e)
+			&& (e.code === ZWaveErrorCodes.Driver_Destroyed
+				|| e.code === ZWaveErrorCodes.Driver_TaskRemoved
+				|| e.code === ZWaveErrorCodes.Driver_NotReady);
 
-		if (bootstrapInit === "timeout") {
-			this.driver.controllerLog.print(
-				"No security bootstrapping command received, continuing without encryption...",
+		let bootstrapInit: Awaited<typeof bootstrapInitPromise>;
+		try {
+			// Do the self-identification while waiting for the bootstrap init command
+			[bootstrapInit] = await Promise.all([
+				bootstrapInitPromise,
+				identifySelf(),
+			]);
+		} catch (e) {
+			if (isJoinCanceled(e)) return;
+			// The controller is part of the new network now. Without the new network's
+			// databases and nodes, the driver can't continue and must be restarted.
+			void this.driver.destroyWithMessage(
+				`Failed to prepare the driver for the joined network: ${getErrorMessage(e)}`,
 			);
-		} else if (bootstrapInit instanceof SecurityCCSchemeGet) {
-			const nodeId = bootstrapInit.nodeId;
-			const bootstrappingNode = this.nodes.get(nodeId);
-			if (!bootstrappingNode) {
-				this.driver.controllerLog.logNode(nodeId, {
-					message:
-						"Received S2 bootstrap initiation from unknown node, ignoring...",
-					level: "warn",
-				});
-			} else if (Date.now() - bootstrapInitStart > 10000) {
-				// Received too late, S0 bootstrapping must not continue
-				this.driver.controllerLog.print(
-					"Security S0 bootstrapping command received too late, continuing without encryption...",
-				);
-			} else {
-				// We definitely know that the node supports S0
-				bootstrappingNode.addCC(CommandClasses.Security, {
-					secure: true,
-					isSupported: true,
-				});
+			return;
+		}
 
-				this.driver.controllerLog.logNode(nodeId, {
-					message: `Received S0 bootstrap initiation`,
-				});
+		try {
+			await this.bootstrapSecurityAfterJoining(
+				bootstrapInit,
+				bootstrapInitStart,
+			);
+		} catch (e) {
+			if (isJoinCanceled(e)) return;
+			this.driver.controllerLog.print(
+				`Security bootstrapping failed after joining the network: ${getErrorMessage(e)}`,
+				"error",
+			);
+		}
 
-				const bootstrapResult =
-					await this.expectSecurityBootstrapS0(bootstrappingNode);
-				if (bootstrapResult !== undefined) {
-					// If there was a failure, mark S0 as not supported
-					bootstrappingNode.removeCC(CommandClasses.Security);
-				}
+		try {
+			// Read protocol information of all nodes
+			for (const node of this.nodes.values()) {
+				if (node.isControllerNode) continue;
+				await node["queryProtocolInfo"]();
 			}
-		} else if (bootstrapInit instanceof Security2CCKEXGet) {
-			const nodeId = bootstrapInit.nodeId as number;
-			const bootstrappingNode = this.nodes.get(nodeId);
-			if (!bootstrappingNode) {
-				this.driver.controllerLog.logNode(nodeId, {
-					message:
-						"Received S2 bootstrap initiation from unknown node, ignoring...",
-					level: "warn",
-				});
-			} else {
-				// We definitely know that the node supports S2
-				bootstrappingNode.addCC(CommandClasses["Security 2"], {
-					secure: true,
-					isSupported: true,
-				});
-
-				let grant: InclusionGrant | undefined;
-
-				switch (this._joinNetworkOptions?.strategy) {
-					// case JoinNetworkStrategy.Security_S2: {
-					// 	grant = this._joinNetworkOptions.requested;
-					// 	break;
-					// }
-					// case JoinNetworkStrategy.SmartStart:
-					case JoinNetworkStrategy.Default:
-					default: {
-						// No options given, just request all keys
-						grant = {
-							securityClasses: [...securityClassOrder],
-							clientSideAuth: false,
-						};
-						break;
-					}
-				}
-
-				if (grant) {
-					this.driver.controllerLog.logNode(nodeId, {
-						message: logText(
-							"Received S2 bootstrap initiation, requesting keys:",
-							{
-								nested: [
-									logList(
-										grant.securityClasses.map((sc) =>
-											getEnumMemberName(
-												SecurityClass,
-												sc,
-											),
-										),
-									),
-									logDict({
-										"client-side auth":
-											grant.clientSideAuth,
-									}),
-								],
-							},
-						),
-					});
-
-					const bootstrapResult =
-						await this.expectSecurityBootstrapS2(
-							bootstrappingNode,
-							grant,
-							this._joinNetworkOptions?.userCallbacks,
-						);
-					if (bootstrapResult !== undefined) {
-						// If there was a failure, mark S2 as not supported
-						bootstrappingNode.removeCC(
-							CommandClasses["Security 2"],
-						);
-					}
-				}
-			}
+		} catch (e) {
+			if (isJoinCanceled(e)) return;
+			this.driver.controllerLog.print(
+				`Reading the node information failed after joining the network: ${getErrorMessage(e)}`,
+				"error",
+			);
 		}
 
 		this._joinNetworkOptions = undefined;
 
-		// Read protocol information of all nodes
-		for (const node of this.nodes.values()) {
-			if (node.isControllerNode) continue;
-			await node["queryProtocolInfo"]();
-		}
-
 		// Notify applications that joining the network is complete
 		this.emit("network joined");
+	}
+
+	private async bootstrapSecurityAfterJoining(
+		bootstrapInit:
+			| {
+					command: Security2CCKEXGet | SecurityCCSchemeGet;
+					receivedAt: number;
+			  }
+			| "timeout",
+		bootstrapInitStart: number,
+	): Promise<void> {
+		if (bootstrapInit === "timeout") {
+			this.driver.controllerLog.print(
+				"No security bootstrapping command received, continuing without encryption...",
+			);
+			return;
+		}
+
+		const { command, receivedAt } = bootstrapInit;
+		// The including controller aborts S0 bootstrapping 10 seconds after the inclusion.
+		// It aborts S2 bootstrapping if the KEX Report doesn't arrive within TA1 after the KEX Get.
+		const deadline =
+			command instanceof SecurityCCSchemeGet
+				? bootstrapInitStart + 10000
+				: receivedAt + inclusionTimeouts.TA1;
+		if (Date.now() > deadline) {
+			this.driver.controllerLog.print(
+				"Too late to answer the security bootstrapping command, continuing without encryption...",
+				"warn",
+			);
+			return;
+		}
+
+		const nodeId = command.nodeId as number;
+		const bootstrappingNode = this.nodes.get(nodeId);
+		if (!bootstrappingNode) {
+			this.driver.controllerLog.logNode(nodeId, {
+				message:
+					"Received security bootstrap initiation from unknown node, ignoring...",
+				level: "warn",
+			});
+			return;
+		}
+
+		if (command instanceof SecurityCCSchemeGet) {
+			// We definitely know that the node supports S0
+			bootstrappingNode.addCC(CommandClasses.Security, {
+				secure: true,
+				isSupported: true,
+			});
+
+			this.driver.controllerLog.logNode(nodeId, {
+				message: `Received S0 bootstrap initiation`,
+			});
+
+			const bootstrapResult =
+				await this.expectSecurityBootstrapS0(bootstrappingNode);
+			if (bootstrapResult !== undefined) {
+				// If there was a failure, mark S0 as not supported
+				bootstrappingNode.removeCC(CommandClasses.Security);
+			}
+			return;
+		}
+
+		// We definitely know that the node supports S2
+		bootstrappingNode.addCC(CommandClasses["Security 2"], {
+			secure: true,
+			isSupported: true,
+		});
+
+		let grant: InclusionGrant;
+
+		switch (this._joinNetworkOptions?.strategy) {
+			// case JoinNetworkStrategy.Security_S2: {
+			// 	grant = this._joinNetworkOptions.requested;
+			// 	break;
+			// }
+			// case JoinNetworkStrategy.SmartStart:
+			case JoinNetworkStrategy.Default:
+			default: {
+				// No options given, just request all keys
+				grant = {
+					securityClasses: [...securityClassOrder],
+					clientSideAuth: false,
+				};
+				break;
+			}
+		}
+
+		this.driver.controllerLog.logNode(nodeId, {
+			message: logText(
+				"Received S2 bootstrap initiation, requesting keys:",
+				{
+					nested: [
+						logList(
+							grant.securityClasses.map((sc) =>
+								getEnumMemberName(SecurityClass, sc),
+							),
+						),
+						logDict({
+							"client-side auth": grant.clientSideAuth,
+						}),
+					],
+				},
+			),
+		});
+
+		const bootstrapResult = await this.expectSecurityBootstrapS2(
+			bootstrappingNode,
+			grant,
+			this._joinNetworkOptions?.userCallbacks,
+		);
+		if (bootstrapResult !== undefined) {
+			// If there was a failure, mark S2 as not supported
+			bootstrappingNode.removeCC(CommandClasses["Security 2"]);
+		}
 	}
 
 	private _proprietary: ControllerProprietary | undefined;

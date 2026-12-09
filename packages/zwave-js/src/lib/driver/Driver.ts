@@ -26,6 +26,7 @@ import {
 	Security2CC,
 	Security2CCCommandsSupportedGet,
 	Security2CCCommandsSupportedReport,
+	Security2CCKEXGet,
 	Security2CCMessageEncapsulation,
 	Security2CCNonceGet,
 	Security2CCNonceReport,
@@ -34,6 +35,7 @@ import {
 	SecurityCCCommandEncapsulation,
 	SecurityCCCommandEncapsulationNonceGet,
 	SecurityCCCommandsSupportedGet,
+	SecurityCCSchemeGet,
 	SecurityCCCommandsSupportedReport,
 	SecurityCCNonceGet,
 	SecurityCCNonceReport,
@@ -2106,7 +2108,6 @@ export class Driver
 			.on("node added", this.onNodeAdded.bind(this))
 			.on("node removed", this.onNodeRemoved.bind(this))
 			.on("status changed", this.onControllerStatusChanged.bind(this))
-			.on("network found", this.onNetworkFound.bind(this))
 			.on("network joined", this.onNetworkJoined.bind(this))
 			.on("network left", this.onNetworkLeft.bind(this))
 			// Re-evaluate the send queues, which hold back interview traffic
@@ -3139,25 +3140,18 @@ export class Driver
 		this.triggerQueues();
 	}
 
-	private async onNetworkFound(
-		homeId: number,
-		_ownNodeId: number,
-	): Promise<void> {
-		try {
-			this.driverLog.print(
-				`Joined network with home ID ${num2hex(
-					homeId,
-				)}, switching to new network cache...`,
-			);
-			await this.recreateNetworkCacheAndValueDBs();
-		} catch (e) {
-			this.driverLog.print(
-				`Recreating the network cache and value DBs failed: ${getErrorMessage(
-					e,
-				)}`,
-				"error",
-			);
-		}
+	/**
+	 * Switches to the network cache and value DBs of a newly joined network.
+	 * Must be awaited before creating nodes, because they keep references to these databases.
+	 * @internal
+	 */
+	public async prepareForJoinedNetwork(): Promise<void> {
+		this.driverLog.print(
+			`Joined network with home ID ${num2hex(
+				this.controller.homeId,
+			)}, switching to new network cache...`,
+		);
+		await this.recreateNetworkCacheAndValueDBs();
 	}
 
 	private onNetworkJoined(): void {
@@ -3944,7 +3938,8 @@ export class Driver
 		);
 	}
 
-	private async destroyWithMessage(message: string): Promise<void> {
+	/** @internal */
+	public async destroyWithMessage(message: string): Promise<void> {
 		this.driverLog.print(message, "error");
 
 		const error = new ZWaveError(message, ZWaveErrorCodes.Driver_Failed);
@@ -4325,6 +4320,13 @@ export class Driver
 					// Transport Service is always the outermost CC, so nothing else
 					// needs to be preserved.
 					msg.command = reassembled;
+				}
+
+				if (
+					this.handleBootstrapInitiationFromUnknownNode(msg.command)
+				) {
+					this.driverLog.logMessage(msg, { direction: "inbound" });
+					return;
 				}
 
 				// Make sure the command was received at the expected security level
@@ -5831,6 +5833,33 @@ ${handlers.length} left`,
 			return true;
 		}
 
+		return false;
+	}
+
+	/**
+	 * Passes a KEX Get or S0 Scheme Get from a node the driver doesn't know yet to a matching waiter.
+	 * After joining a network, the including controller can start bootstrapping before the driver has created its nodes.
+	 */
+	private handleBootstrapInitiationFromUnknownNode(
+		cc: CommandClass,
+	): boolean {
+		if (
+			!(
+				cc instanceof Security2CCKEXGet
+				|| cc instanceof SecurityCCSchemeGet
+			)
+		) {
+			return false;
+		}
+		// Commands from unknown nodes skip the discard checks, which drop GETs received via multicast or broadcast
+		if (cc.frameType !== "singlecast") return false;
+		if (this._controller?.nodes.has(cc.nodeId as number)) return false;
+		for (const entry of this.awaitedCommands) {
+			if (!entry.predicate(cc)) continue;
+			entry.handler(cc);
+			// Non-consuming observers only inspect the command
+			if (entry.consume !== false) return true;
+		}
 		return false;
 	}
 
