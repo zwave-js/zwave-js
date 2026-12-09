@@ -29,8 +29,8 @@
 			"#": "1",
 			"label": "Association LED",
 			"valueSize": 1,
-			"unsigned": true,
 			"defaultValue": 0,
+			"unsigned": true,
 			"allowManualEntry": false,
 			"options": [
 				{
@@ -48,8 +48,8 @@
 			"label": "Night Light",
 			"description": "LED at 20% brightness when enabled",
 			"valueSize": 1,
-			"unsigned": true,
 			"defaultValue": 0,
+			"unsigned": true,
 			"allowManualEntry": false,
 			"options": [
 				{
@@ -66,8 +66,8 @@
 			"#": "13",
 			"label": "Local Control",
 			"valueSize": 1,
-			"unsigned": true,
 			"defaultValue": 0,
+			"unsigned": true,
 			"allowManualEntry": false,
 			"options": [
 				{
@@ -103,7 +103,6 @@
 			"#": "19",
 			"label": "Press Action",
 			"valueSize": 1,
-			"unsigned": true,
 			"defaultValue": 0,
 			"allowManualEntry": false,
 			"options": [
@@ -129,8 +128,8 @@
 			"#": "20",
 			"label": "Identify",
 			"valueSize": 1,
-			"unsigned": true,
 			"defaultValue": 0,
+			"unsigned": true,
 			"writeOnly": true,
 			"allowManualEntry": false,
 			"options": [
@@ -145,9 +144,9 @@
 			"label": "Device State",
 			"description": "Raw state of the controlled device",
 			"valueSize": 2,
-			"unsigned": true,
 			"minValue": 0,
 			"maxValue": 65535,
+			"unsigned": true,
 			"readOnly": true
 		},
 		{
@@ -155,8 +154,8 @@
 			"label": "Lock Hold Press",
 			"description": "Changes the behavior of long presses, including network management and reset actions",
 			"valueSize": 1,
-			"unsigned": true,
 			"defaultValue": 0,
+			"unsigned": true,
 			"allowManualEntry": false,
 			"options": [
 				{
