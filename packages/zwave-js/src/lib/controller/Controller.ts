@@ -10387,6 +10387,13 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 			this.emit("network found", this._homeId!, this._ownNodeId!);
 		};
 
+		// These errors mean that the driver is shutting down or replacing this controller instance
+		const isJoinCanceled = (e: unknown) =>
+			isZWaveError(e)
+			&& (e.code === ZWaveErrorCodes.Driver_Destroyed
+				|| e.code === ZWaveErrorCodes.Driver_TaskRemoved
+				|| e.code === ZWaveErrorCodes.Driver_NotReady);
+
 		let bootstrapInit: Awaited<typeof bootstrapInitPromise>;
 		try {
 			// Do the self-identification while waiting for the bootstrap init command
@@ -10395,12 +10402,7 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 				identifySelf(),
 			]);
 		} catch (e) {
-			if (
-				isZWaveError(e)
-				&& e.code === ZWaveErrorCodes.Driver_Destroyed
-			) {
-				return;
-			}
+			if (isJoinCanceled(e)) return;
 			// The controller is part of the new network now. Without the new network's
 			// databases and nodes, the driver can't continue and must be restarted.
 			void this.driver.destroyWithMessage(
@@ -10415,12 +10417,7 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 				bootstrapInitStart,
 			);
 		} catch (e) {
-			if (
-				isZWaveError(e)
-				&& e.code === ZWaveErrorCodes.Driver_Destroyed
-			) {
-				return;
-			}
+			if (isJoinCanceled(e)) return;
 			this.driver.controllerLog.print(
 				`Security bootstrapping failed after joining the network: ${getErrorMessage(e)}`,
 				"error",
@@ -10434,12 +10431,7 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 				await node["queryProtocolInfo"]();
 			}
 		} catch (e) {
-			if (
-				isZWaveError(e)
-				&& e.code === ZWaveErrorCodes.Driver_Destroyed
-			) {
-				return;
-			}
+			if (isJoinCanceled(e)) return;
 			this.driver.controllerLog.print(
 				`Reading the node information failed after joining the network: ${getErrorMessage(e)}`,
 				"error",

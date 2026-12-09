@@ -5854,10 +5854,13 @@ ${handlers.length} left`,
 		// Commands from unknown nodes skip the discard checks, which drop GETs received via multicast or broadcast
 		if (cc.frameType !== "singlecast") return false;
 		if (this._controller?.nodes.has(cc.nodeId as number)) return false;
-		const entry = this.awaitedCommands.find((e) => e.predicate(cc));
-		if (!entry) return false;
-		entry.handler(cc);
-		return true;
+		for (const entry of this.awaitedCommands) {
+			if (!entry.predicate(cc)) continue;
+			entry.handler(cc);
+			// Non-consuming observers only inspect the command
+			if (entry.consume !== false) return true;
+		}
+		return false;
 	}
 
 	/** Checks whether a CC should be discarded */
