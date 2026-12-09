@@ -4,10 +4,10 @@ import {
 	SecurityClass,
 	randomBytes,
 } from "@zwave-js/core";
-import { wait } from "alcalzone-shared/async";
 
 import {
 	JoinNetworkResult,
+	JoinNetworkStrategy,
 	LeaveNetworkResult,
 } from "../../controller/Inclusion.js";
 import { integrationTest } from "../integrationTestSuiteMulti.js";
@@ -111,6 +111,7 @@ integrationTest("Joining another network with S2 Authenticated", {
 		});
 
 		await driver.controller.beginJoiningNetwork({
+			strategy: JoinNetworkStrategy.Default,
 			userCallbacks: {
 				showDSK,
 				done: () => {},
@@ -166,12 +167,29 @@ integrationTest(
 				},
 			};
 
-			// Simulate a slow filesystem, so KEX Get arrives before the driver has created its nodes
-			const recreateDBs =
-				driver["recreateNetworkCacheAndValueDBs"].bind(driver);
-			driver["recreateNetworkCacheAndValueDBs"] = async () => {
-				await wait(500);
-				await recreateDBs();
+			let includingNodeKnownAtKEXGet: boolean | undefined;
+			const kexGetReceived = new Promise<void>((resolve) => {
+				const handleBootstrapInitiation =
+					driver["handleBootstrapInitiationFromUnknownNode"].bind(
+						driver,
+					);
+				driver["handleBootstrapInitiationFromUnknownNode"] = (cc) => {
+					const handled = handleBootstrapInitiation(cc);
+					if (handled) {
+						includingNodeKnownAtKEXGet =
+							driver.controller.nodes.has(1);
+						resolve();
+					}
+					return handled;
+				};
+			});
+
+			// Simulate a slow filesystem: Open the new databases only after
+			// the driver has received KEX Get from the including node
+			const initNetworkCache = driver["initNetworkCache"].bind(driver);
+			driver["initNetworkCache"] = async (homeId) => {
+				await kexGetReceived;
+				await initNetworkCache(homeId);
 			};
 
 			const networkJoined = new Promise<void>((resolve) => {
@@ -181,12 +199,23 @@ integrationTest(
 			await driver.controller.beginJoiningNetwork();
 			await networkJoined;
 
+			t.expect(includingNodeKnownAtKEXGet).toBe(false);
+
 			const includingNode = driver.controller.nodes.get(1)!;
 			t.expect(
 				includingNode.hasSecurityClass(
 					SecurityClass.S2_Unauthenticated,
 				),
 			).toBe(true);
+
+			// The nodes must use the new network's databases
+			const securityClasses = includingNode[
+				"securityClasses"
+			] as unknown as {
+				cache: unknown;
+			};
+			t.expect(securityClasses.cache).toBe(driver.networkCache);
+			t.expect(includingNode["_valueDB"]["_db"]).toBe(driver.valueDB);
 		},
 	},
 );
