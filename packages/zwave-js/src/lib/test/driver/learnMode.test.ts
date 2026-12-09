@@ -164,7 +164,6 @@ integrationTest(
 				securityKeys: {
 					S2_Unauthenticated: randomBytes(16),
 				},
-				kexGetDelay: 0,
 			};
 
 			// Simulate a slow filesystem, so KEX Get arrives before the driver has created its nodes

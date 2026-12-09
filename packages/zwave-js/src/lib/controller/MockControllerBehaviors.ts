@@ -92,7 +92,7 @@ import { createDefaultMockNodeBehaviors } from "../../Testing.js";
 import {
 	setUpS2IncludingNode,
 	startS2BootstrappingAsIncludingNode,
-} from "../node/mockCCBehaviors/Security2.js";
+} from "../node/mockCCBehaviors/Security2Including.js";
 
 import {
 	MockControllerCommunicationState,
@@ -1197,16 +1197,6 @@ async function joinNetwork(
 		}),
 	);
 
-	// The driver ignores commands from nodes it doesn't know yet. It learns
-	// about the including node from the GetSerialApiInitData response.
-	const nodeListRequested =
-		startsS2Bootstrapping && network.kexGetDelay == undefined
-			? controller.expectHostMessage(
-					(msg) => msg instanceof GetSerialApiInitDataRequest,
-					{ timeout: 10000 },
-				)
-			: undefined;
-
 	await wait(10);
 	await controller.sendMessageToHost(
 		new SetLearnModeCallback({
@@ -1221,13 +1211,7 @@ async function joinNetwork(
 	);
 
 	if (!startsS2Bootstrapping) return;
-	if (nodeListRequested) {
-		await nodeListRequested;
-		// Give the driver time to create its nodes from the response
-		await wait(100);
-	} else {
-		await wait(network.kexGetDelay!);
-	}
+	await wait(10);
 	await startS2BootstrappingAsIncludingNode(controller, includingNode);
 }
 

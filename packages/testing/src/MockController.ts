@@ -79,11 +79,6 @@ export interface MockNetworkToJoin {
 	grantedKeys?: SecurityClass[];
 	/** Returns the PIN the user enters on the including controller. Required when an authenticated security class is granted. */
 	requestPIN?: () => string | Promise<string>;
-	/**
-	 * How many milliseconds after `ProtocolDone` the including controller sends KEX Get.
-	 * By default, it waits until the driver has requested the node list with `GetSerialApiInitData`.
-	 */
-	kexGetDelay?: number;
 }
 
 /** A mock Z-Wave controller which interacts with {@link MockNode}s and can be controlled via a {@link MockSerialPort} */
