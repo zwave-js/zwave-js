@@ -240,7 +240,7 @@ const handleS2NetworkKeyReport: MockNodeBehavior = {
 	},
 };
 
-async function requestNonce(
+export async function requestNonce(
 	controller: MockController,
 	self: MockNode,
 ): Promise<BytesView> {

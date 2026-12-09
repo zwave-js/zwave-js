@@ -10,6 +10,7 @@ import {
 import {
 	NodeType,
 	type NodeUpdatePayload,
+	SecurityClass,
 	TransmitOptions,
 	TransmitStatus,
 	ZWaveDataRate,
@@ -75,7 +76,7 @@ import {
 	SetLearnModeResponse,
 	SoftResetRequest,
 } from "@zwave-js/serial/serialapi";
-import { Bytes } from "@zwave-js/shared";
+import { Bytes, type BytesView } from "@zwave-js/shared";
 import {
 	MOCK_FRAME_ACK_TIMEOUT,
 	type MockController,
@@ -88,6 +89,10 @@ import {
 import { wait } from "alcalzone-shared/async";
 
 import { createDefaultMockNodeBehaviors } from "../../Testing.js";
+import {
+	setUpS2IncludingNode,
+	startS2BootstrappingAsIncludingNode,
+} from "../node/mockCCBehaviors/Security2Including.js";
 
 import {
 	MockControllerCommunicationState,
@@ -1152,6 +1157,23 @@ async function joinNetwork(
 		...nodeOptions,
 	});
 	includingNode.defineBehavior(...createDefaultMockNodeBehaviors());
+
+	// Set up the including node for S2 bootstrapping if the network has S2 keys
+	const networkKeys = new Map<SecurityClass, BytesView>();
+	for (const [name, key] of Object.entries(network.securityKeys ?? {})) {
+		networkKeys.set(SecurityClass[name as keyof typeof SecurityClass], key);
+	}
+	const startsS2Bootstrapping = [...networkKeys.keys()].some(
+		(k) => k !== SecurityClass.S0_Legacy,
+	);
+	if (startsS2Bootstrapping) {
+		await setUpS2IncludingNode(includingNode, {
+			networkKeys,
+			keysToGrant: network.grantedKeys,
+			requestPIN: network.requestPIN,
+		});
+	}
+
 	testSpecificSetup?.(includingNode);
 	controller.addNode(includingNode);
 
@@ -1188,6 +1210,11 @@ async function joinNetwork(
 		MockControllerStateKeys.InclusionState,
 		MockControllerInclusionState.Idle,
 	);
+
+	// Start S2 bootstrapping right after the inclusion, like a real including controller
+	if (!startsS2Bootstrapping) return;
+	await wait(10);
+	await startS2BootstrappingAsIncludingNode(controller, includingNode);
 }
 
 async function leaveNetwork(
