@@ -9616,14 +9616,16 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 				this._currentLearnMode = undefined;
 				this._nodes.clear();
 
-				process.nextTick(() => {
-					// Event listeners of the application can throw
-					void this.afterJoiningNetwork().catch((e: unknown) => {
+				process.nextTick(async () => {
+					try {
+						await this.afterJoiningNetwork();
+					} catch (e) {
+						// Event listeners of the application can throw
 						this.driver.controllerLog.print(
 							`Joining the network failed: ${getErrorMessage(e)}`,
 							"error",
 						);
-					});
+					}
 				});
 				return true;
 			} else if (wasLeaving) {
@@ -10402,7 +10404,7 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 			// The controller is part of the new network now. Without the new network's
 			// databases and nodes, the driver can't continue and must be restarted.
 			void this.driver.destroyWithMessage(
-				`Setting up the joined network failed: ${getErrorMessage(e)}`,
+				`Failed to prepare the driver for the joined network: ${getErrorMessage(e)}`,
 			);
 			return;
 		}
@@ -10426,7 +10428,7 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 				return;
 			}
 			this.driver.controllerLog.print(
-				`Finishing joining the network failed: ${getErrorMessage(e)}`,
+				`Security bootstrapping or reading the node information failed after joining the network: ${getErrorMessage(e)}`,
 				"error",
 			);
 		}
