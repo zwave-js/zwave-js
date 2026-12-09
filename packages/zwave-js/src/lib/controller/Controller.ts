@@ -10520,7 +10520,7 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 			isSupported: true,
 		});
 
-		let grant: InclusionGrant | undefined;
+		let grant: InclusionGrant;
 
 		switch (this._joinNetworkOptions?.strategy) {
 			// case JoinNetworkStrategy.Security_S2: {
@@ -10539,34 +10539,32 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 			}
 		}
 
-		if (grant) {
-			this.driver.controllerLog.logNode(nodeId, {
-				message: logText(
-					"Received S2 bootstrap initiation, requesting keys:",
-					{
-						nested: [
-							logList(
-								grant.securityClasses.map((sc) =>
-									getEnumMemberName(SecurityClass, sc),
-								),
+		this.driver.controllerLog.logNode(nodeId, {
+			message: logText(
+				"Received S2 bootstrap initiation, requesting keys:",
+				{
+					nested: [
+						logList(
+							grant.securityClasses.map((sc) =>
+								getEnumMemberName(SecurityClass, sc),
 							),
-							logDict({
-								"client-side auth": grant.clientSideAuth,
-							}),
-						],
-					},
-				),
-			});
+						),
+						logDict({
+							"client-side auth": grant.clientSideAuth,
+						}),
+					],
+				},
+			),
+		});
 
-			const bootstrapResult = await this.expectSecurityBootstrapS2(
-				bootstrappingNode,
-				grant,
-				this._joinNetworkOptions?.userCallbacks,
-			);
-			if (bootstrapResult !== undefined) {
-				// If there was a failure, mark S2 as not supported
-				bootstrappingNode.removeCC(CommandClasses["Security 2"]);
-			}
+		const bootstrapResult = await this.expectSecurityBootstrapS2(
+			bootstrappingNode,
+			grant,
+			this._joinNetworkOptions?.userCallbacks,
+		);
+		if (bootstrapResult !== undefined) {
+			// If there was a failure, mark S2 as not supported
+			bootstrappingNode.removeCC(CommandClasses["Security 2"]);
 		}
 	}
 
