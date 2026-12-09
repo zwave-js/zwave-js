@@ -10061,6 +10061,7 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 					// and rejects it right away. Wait for the rest of the interval before trying again.
 					await wait(
 						Math.max(0, 10000 - (Date.now() - tryStartTime)),
+						true,
 					);
 				}
 				if (kexReportEcho != undefined) break;
