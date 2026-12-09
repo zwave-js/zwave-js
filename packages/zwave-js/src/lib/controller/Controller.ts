@@ -10414,7 +10414,20 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 				bootstrapInit,
 				bootstrapInitStart,
 			);
+		} catch (e) {
+			if (
+				isZWaveError(e)
+				&& e.code === ZWaveErrorCodes.Driver_Destroyed
+			) {
+				return;
+			}
+			this.driver.controllerLog.print(
+				`Security bootstrapping failed after joining the network: ${getErrorMessage(e)}`,
+				"error",
+			);
+		}
 
+		try {
 			// Read protocol information of all nodes
 			for (const node of this.nodes.values()) {
 				if (node.isControllerNode) continue;
@@ -10428,7 +10441,7 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 				return;
 			}
 			this.driver.controllerLog.print(
-				`Security bootstrapping or reading the node information failed after joining the network: ${getErrorMessage(e)}`,
+				`Reading the node information failed after joining the network: ${getErrorMessage(e)}`,
 				"error",
 			);
 		}
