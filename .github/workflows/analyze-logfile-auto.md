@@ -125,7 +125,7 @@ description: Automatically analyze Z-Wave JS logfiles posted in new discussions
 engine: copilot
 model: claude-opus-5.5
 runs-on-slim: ubuntu-latest
-source: zwave-js/bot-workflows/workflows/analyze-logfile-auto.md@7c71282e0ee344aab53c832d6ec228058e828efa
+source: zwave-js/bot-workflows/workflows/analyze-logfile-auto.md@ff594a6c4380482590500a96f51e3061153ad188
 timeout-minutes: 30
 ---
 # Z-Wave JS Logfile Analysis
