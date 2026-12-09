@@ -18,7 +18,7 @@ import {
 	Powerlevel,
 	Security2CCKEXFail,
 	Security2CCKEXGet,
-	type Security2CCKEXReport,
+	Security2CCKEXReport,
 	Security2CCKEXSet,
 	type Security2CCMessageEncapsulation,
 	Security2CCNetworkKeyGet,
@@ -413,6 +413,16 @@ function throwEmptyNVMChunk(offset: number): never {
 	throw new ZWaveError(
 		`Cannot back up the NVM: The controller returned no data at offset ${offset}`,
 		ZWaveErrorCodes.Controller_CommandError,
+	);
+}
+
+/** Checks whether an error means that the driver is shutting down or replacing the controller instance */
+function isControllerTeardownError(e: unknown): boolean {
+	return (
+		isZWaveError(e)
+		&& (e.code === ZWaveErrorCodes.Driver_Destroyed
+			|| e.code === ZWaveErrorCodes.Driver_TaskRemoved
+			|| e.code === ZWaveErrorCodes.Driver_NotReady)
 	);
 }
 
@@ -10057,32 +10067,33 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 							_reserved: kexSet._reserved,
 						});
 				} catch (e) {
-					// Stop when the driver shuts down or replaces this controller instance
-					if (
-						isZWaveError(e)
-						&& (e.code === ZWaveErrorCodes.Driver_Destroyed
-							|| e.code === ZWaveErrorCodes.Driver_TaskRemoved
-							|| e.code === ZWaveErrorCodes.Driver_NotReady)
-					) {
-						throw e;
-					}
+					if (isControllerTeardownError(e)) throw e;
 				}
 				if (kexReportEcho != undefined) break;
 				if (Date.now() - confirmKeysStartTime > 240000) break;
 
 				// Until the user has entered the PIN, the including node cannot decrypt the echo
 				// and rejects it right away. Wait for the rest of the interval before trying again.
-				// The including node can cancel bootstrapping in the meantime.
+				// In the meantime, the including node can cancel bootstrapping, or the response
+				// to a try whose ACK was lost can still arrive.
 				const remainingMs = 10000 - (Date.now() - tryStartTime);
 				if (remainingMs > 0) {
-					kexReportEcho = await this.driver
-						.waitForCommand<Security2CCKEXFail>(
-							(cc) =>
-								cc.nodeId === bootstrappingNode.id
-								&& cc instanceof Security2CCKEXFail,
-							remainingMs,
-						)
-						.catch(() => undefined);
+					kexReportEcho = await Promise.race([
+						this.driver
+							.waitForCommand<
+								Security2CCKEXReport | Security2CCKEXFail
+							>(
+								(cc) =>
+									cc.nodeId === bootstrappingNode.id
+									&& (cc instanceof Security2CCKEXFail
+										|| (cc instanceof Security2CCKEXReport
+											&& cc.echo)),
+								remainingMs,
+								this.destroyed.signal,
+							)
+							.catch(() => undefined),
+						this.whenDestroyed(),
+					]);
 					if (kexReportEcho != undefined) break;
 				}
 			}
@@ -10319,6 +10330,10 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 
 			// success 🎉
 		} catch (e) {
+			if (isControllerTeardownError(e)) {
+				applicationHideDSK();
+				throw e;
+			}
 			let errorMessage = `Security S2 bootstrapping failed, no S2 security classes were granted`;
 			let result = SecurityBootstrapFailure.Unknown;
 			if (!isZWaveError(e)) {
@@ -10412,13 +10427,6 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 			this.emit("network found", this._homeId!, this._ownNodeId!);
 		};
 
-		// These errors mean that the driver is shutting down or replacing this controller instance
-		const isJoinCanceled = (e: unknown) =>
-			isZWaveError(e)
-			&& (e.code === ZWaveErrorCodes.Driver_Destroyed
-				|| e.code === ZWaveErrorCodes.Driver_TaskRemoved
-				|| e.code === ZWaveErrorCodes.Driver_NotReady);
-
 		let bootstrapInit: Awaited<typeof bootstrapInitPromise>;
 		try {
 			// Do the self-identification while waiting for the bootstrap init command
@@ -10427,7 +10435,7 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 				identifySelf(),
 			]);
 		} catch (e) {
-			if (isJoinCanceled(e)) return;
+			if (isControllerTeardownError(e)) return;
 			// The controller is part of the new network now. Without the new network's
 			// databases and nodes, the driver can't continue and must be restarted.
 			void this.driver.destroyWithMessage(
@@ -10442,7 +10450,7 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 				bootstrapInitStart,
 			);
 		} catch (e) {
-			if (isJoinCanceled(e)) return;
+			if (isControllerTeardownError(e)) return;
 			this.driver.controllerLog.print(
 				`Security bootstrapping failed after joining the network: ${getErrorMessage(e)}`,
 				"error",
@@ -10456,7 +10464,7 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 				await node["queryProtocolInfo"]();
 			}
 		} catch (e) {
-			if (isJoinCanceled(e)) return;
+			if (isControllerTeardownError(e)) return;
 			this.driver.controllerLog.print(
 				`Reading the node information failed after joining the network: ${getErrorMessage(e)}`,
 				"error",
@@ -10594,7 +10602,27 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 		return this._proprietary;
 	}
 
+	private readonly destroyed = new AbortController();
+
+	/** Rejects with `Driver_TaskRemoved` when this controller instance is destroyed */
+	private whenDestroyed(): Promise<never> {
+		return new Promise((_, reject) => {
+			this.destroyed.signal.addEventListener(
+				"abort",
+				() =>
+					reject(
+						new ZWaveError(
+							"The controller instance is being destroyed",
+							ZWaveErrorCodes.Driver_TaskRemoved,
+						),
+					),
+				{ once: true },
+			);
+		});
+	}
+
 	public destroy(): void {
+		this.destroyed.abort();
 		this._nodes.forEach((node) => node.destroy());
 		this._nodes.clear();
 		this.removeAllListeners();
