@@ -1,4 +1,5 @@
 import {
+	type CommandClass,
 	ECDHProfiles,
 	KEXFailType,
 	KEXSchemes,
@@ -18,6 +19,7 @@ import {
 import {
 	CommandClasses,
 	SecurityClass,
+	SecurityManager,
 	SecurityManager2,
 	computePRK,
 	deriveSharedECDHSecret,
@@ -44,6 +46,7 @@ interface IncludingNodeState {
 	kexReport?: Security2CCKEXReport;
 	grantedKeys?: SecurityClass[];
 	currentKey?: SecurityClass;
+	verifiedKeys: Set<SecurityClass>;
 }
 
 export interface S2IncludingNodeOptions {
@@ -58,6 +61,29 @@ function getIncludingNodeState(self: MockNode): IncludingNodeState | undefined {
 	return self.state.get(includingNodeStateKey) as
 		| IncludingNodeState
 		| undefined;
+}
+
+/** Marks only the given key as granted to the joining node, so it is the only one used besides the temporary key */
+function grantOnlyKey(
+	controller: MockController,
+	self: MockNode,
+	key: SecurityClass,
+): void {
+	for (const secClass of securityClassOrder) {
+		self.encodingContext.setSecurityClass(
+			controller.ownNodeId,
+			secClass,
+			secClass === key,
+		);
+	}
+}
+
+function getS2SecurityClass(cc: CommandClass): SecurityClass | undefined {
+	const encapCC = cc.getEncapsulatingCC(
+		CommandClasses["Security 2"],
+		Security2Command.MessageEncapsulation,
+	) as Security2CCMessageEncapsulation | undefined;
+	return encapCC?.securityClass;
 }
 
 function abortBootstrapping(
@@ -94,6 +120,8 @@ async function deriveTempKeysAsIncludingNode(
 		// of its public key. The PIN restores them.
 		const pin = await state.requestPIN();
 		publicKey.writeUInt16BE(parseInt(pin, 10), 0);
+		// The joining node can abort bootstrapping while the user enters the PIN
+		if (getIncludingNodeState(self) !== state) return;
 	}
 
 	const sharedSecret = await deriveSharedECDHSecret({
@@ -181,15 +209,15 @@ const confirmKEXSetEchoAsIncludingNode: MockNodeBehavior = {
 			|| !state.grantedKeys
 			|| !(receivedCC instanceof Security2CCKEXSet)
 			|| !receivedCC.echo
-			|| !receivedCC.isEncapsulatedWith(CommandClasses["Security 2"])
 		) {
 			return;
 		}
 
-		// The echo must match the KEX Set that was sent
+		// The echo must be encrypted with the temporary key and match the KEX Set that was sent
 		const grantedKeys = state.grantedKeys;
 		if (
-			receivedCC.selectedKEXScheme !== KEXSchemes.KEXScheme1
+			getS2SecurityClass(receivedCC) !== SecurityClass.Temporary
+			|| receivedCC.selectedKEXScheme !== KEXSchemes.KEXScheme1
 			|| receivedCC.selectedECDHProfile !== ECDHProfiles.Curve25519
 			// The KEX Set never permits client-side authentication
 			|| receivedCC.permitCSA
@@ -223,9 +251,16 @@ const sendNetworkKeyAsIncludingNode: MockNodeBehavior = {
 		if (
 			!state?.grantedKeys
 			|| !(receivedCC instanceof Security2CCNetworkKeyGet)
-			|| !receivedCC.isEncapsulatedWith(CommandClasses["Security 2"])
 		) {
 			return;
+		}
+
+		if (getS2SecurityClass(receivedCC) !== SecurityClass.Temporary) {
+			return abortBootstrapping(
+				controller,
+				self,
+				KEXFailType.WrongSecurityLevel,
+			);
 		}
 
 		const key = receivedCC.requestedKey;
@@ -238,9 +273,9 @@ const sendNetworkKeyAsIncludingNode: MockNodeBehavior = {
 		}
 
 		// The joining node verifies the key with a frame encrypted with it.
-		// Mark the key as the highest for the joining node, so it is used for decryption.
+		// Mark the key as granted until the next request, so it is used for decryption.
 		state.currentKey = key;
-		self.encodingContext.setSecurityClass(controller.ownNodeId, key, true);
+		grantOnlyKey(controller, self, key);
 
 		const cc = new Security2CCNetworkKeyReport({
 			nodeId: controller.ownNodeId,
@@ -264,15 +299,10 @@ const confirmNetworkKeyAsIncludingNode: MockNodeBehavior = {
 
 		const key = state.currentKey;
 		state.currentKey = undefined;
-		self.encodingContext.setSecurityClass(controller.ownNodeId, key, false);
-
-		const encapCC = receivedCC.getEncapsulatingCC(
-			CommandClasses["Security 2"],
-			Security2Command.MessageEncapsulation,
-		) as Security2CCMessageEncapsulation | undefined;
-		if (encapCC?.securityClass !== key) {
+		if (getS2SecurityClass(receivedCC) !== key) {
 			return abortBootstrapping(controller, self, KEXFailType.NoVerify);
 		}
+		state.verifiedKeys.add(key);
 
 		// Transfer End must use the temporary key again, which needs a new SPAN
 		const sm2 = self.securityManagers.securityManager2!;
@@ -302,6 +332,21 @@ const completeBootstrappingAsIncludingNode: MockNodeBehavior = {
 			|| !receivedCC.keyRequestComplete
 		) {
 			return;
+		}
+
+		if (getS2SecurityClass(receivedCC) !== SecurityClass.Temporary) {
+			return abortBootstrapping(
+				controller,
+				self,
+				KEXFailType.WrongSecurityLevel,
+			);
+		}
+		// The joining node must have received and verified every granted key
+		if (
+			receivedCC.keyVerified
+			|| !state.grantedKeys.every((k) => state.verifiedKeys.has(k))
+		) {
+			return abortBootstrapping(controller, self, KEXFailType.NoVerify);
 		}
 
 		// Communicate with the joining node using the granted keys from now on
@@ -343,16 +388,28 @@ export async function setUpS2IncludingNode(
 	const sm2 = await SecurityManager2.create();
 	for (const [secClass, key] of options.networkKeys) {
 		await sm2.setKey(secClass, key);
+		// The including node has every key of the network
+		self.encodingContext.setSecurityClass(self.id, secClass, true);
 	}
+	const s0Key = options.networkKeys.get(SecurityClass.S0_Legacy);
 	self.securityManagers = {
 		...self.securityManagers,
 		securityManager2: sm2,
+		securityManager: s0Key
+			? new SecurityManager({
+					ownNodeId: self.id,
+					networkKey: s0Key,
+					// Use a high nonce timeout to allow debugging tests more easily
+					nonceTimeout: 100000,
+				})
+			: undefined,
 	};
 
 	self.state.set(includingNodeStateKey, {
 		networkKeys: options.networkKeys,
 		keysToGrant: options.keysToGrant,
 		requestPIN: options.requestPIN,
+		verifiedKeys: new Set(),
 	} satisfies IncludingNodeState);
 
 	self.defineBehavior(
