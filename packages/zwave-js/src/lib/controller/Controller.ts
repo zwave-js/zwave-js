@@ -10056,16 +10056,35 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 							selectedKEXScheme: kexSet.selectedKEXScheme,
 							_reserved: kexSet._reserved,
 						});
-				} catch {
-					// Until the user has entered the PIN, the including node cannot decrypt the echo
-					// and rejects it right away. Wait for the rest of the interval before trying again.
-					await wait(
-						Math.max(0, 10000 - (Date.now() - tryStartTime)),
-						true,
-					);
+				} catch (e) {
+					// Stop when the driver shuts down or replaces this controller instance
+					if (
+						isZWaveError(e)
+						&& (e.code === ZWaveErrorCodes.Driver_Destroyed
+							|| e.code === ZWaveErrorCodes.Driver_TaskRemoved
+							|| e.code === ZWaveErrorCodes.Driver_NotReady)
+					) {
+						throw e;
+					}
 				}
 				if (kexReportEcho != undefined) break;
 				if (Date.now() - confirmKeysStartTime > 240000) break;
+
+				// Until the user has entered the PIN, the including node cannot decrypt the echo
+				// and rejects it right away. Wait for the rest of the interval before trying again.
+				// The including node can cancel bootstrapping in the meantime.
+				const remainingMs = 10000 - (Date.now() - tryStartTime);
+				if (remainingMs > 0) {
+					kexReportEcho = await this.driver
+						.waitForCommand<Security2CCKEXFail>(
+							(cc) =>
+								cc.nodeId === bootstrappingNode.id
+								&& cc instanceof Security2CCKEXFail,
+							remainingMs,
+						)
+						.catch(() => undefined);
+					if (kexReportEcho != undefined) break;
+				}
 			}
 
 			if (!kexReportEcho || kexReportEcho === "timeout") {
