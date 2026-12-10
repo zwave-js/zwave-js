@@ -19,18 +19,6 @@
 		},
 		{
 			"productType": "0x0007",
-			"productId": "0x0114"
-		},
-		{
-			"productType": "0x0007",
-			"productId": "0x0115"
-		},
-		{
-			"productType": "0x0007",
-			"productId": "0x0116"
-		},
-		{
-			"productType": "0x0007",
 			"productId": "0x012b"
 		},
 		{
@@ -104,6 +92,18 @@
 		{
 			"productType": "0x0007",
 			"productId": "0x01eb"
+		},
+		{
+			"productType": "0x0007",
+			"productId": "0x01f4"
+		},
+		{
+			"productType": "0x0007",
+			"productId": "0x01f5"
+		},
+		{
+			"productType": "0x0007",
+			"productId": "0x01f6"
 		}
 	],
 	"firmwareVersion": {
