@@ -119,26 +119,8 @@
 			"label": "Device State",
 			"description": "0-99: stopped or off; 256-355: moving down or on; 512-611: moving up or on. Low byte is the reported position or level.",
 			"valueSize": 2,
-			"allowed": [
-				{
-					"range": [
-						0,
-						99
-					]
-				},
-				{
-					"range": [
-						256,
-						355
-					]
-				},
-				{
-					"range": [
-						512,
-						611
-					]
-				}
-			],
+			"minValue": 0,
+			"maxValue": 611,
 			"defaultValue": 0,
 			"readOnly": true
 		},
@@ -149,10 +131,7 @@
 			"valueSize": 1,
 			"allowed": [
 				{
-					"range": [
-						0,
-						99
-					]
+					"range": [0, 99]
 				},
 				{
 					"value": 255
@@ -174,10 +153,7 @@
 			"valueSize": 1,
 			"allowed": [
 				{
-					"range": [
-						0,
-						99
-					]
+					"range": [0, 99]
 				},
 				{
 					"value": 255
