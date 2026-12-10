@@ -104,6 +104,10 @@
 		{
 			"productType": "0x0007",
 			"productId": "0x01f6"
+		},
+		{
+			"productType": "0x0104",
+			"productId": "0x0000"
 		}
 	],
 	"firmwareVersion": {
@@ -112,6 +116,7 @@
 	},
 	"associations": {
 		"1": {
+			"$if": "productType === 0x0007",
 			"label": "Group 1",
 			"maxNodes": 3,
 			"isLifeline": true
