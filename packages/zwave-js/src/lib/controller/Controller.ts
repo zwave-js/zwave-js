@@ -10047,7 +10047,16 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 			// retransmit the KEXSet echo every 10 seconds until a response is
 			// received or the process timed out.
 			const confirmKeysStartTime = Date.now();
-			const whenDestroyed = this.whenDestroyed();
+			const isEchoResponse = (
+				cc: CCId,
+			): cc is Security2CCKEXReport | Security2CCKEXFail => {
+				if (cc.nodeId !== bootstrappingNode.id) return false;
+				// A KEX Fail cancels the PIN prompt
+				if (cc instanceof Security2CCKEXFail) return true;
+				// An echoed KEX Report can answer an earlier try whose ACK was lost.
+				// KEX Reports without the echo flag are ignored here.
+				return cc instanceof Security2CCKEXReport && cc.echo;
+			};
 			let kexReportEcho:
 				| Security2CCKEXReport
 				| Security2CCKEXFail
@@ -10056,7 +10065,7 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 			for (let i = 0; i <= 25; i++) {
 				const tryStartTime = Date.now();
 				try {
-					kexReportEcho = await Promise.race([
+					kexReportEcho = await this.raceDestroyed(
 						api
 							.withOptions({
 								reportTimeoutMs: 10000,
@@ -10068,8 +10077,7 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 								selectedKEXScheme: kexSet.selectedKEXScheme,
 								_reserved: kexSet._reserved,
 							}),
-						whenDestroyed,
-					]);
+					);
 				} catch (e) {
 					if (isControllerTeardownError(e)) throw e;
 				}
@@ -10085,22 +10093,15 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 					240000 - (Date.now() - confirmKeysStartTime),
 				);
 				if (remainingMs > 0) {
-					kexReportEcho = await Promise.race([
+					kexReportEcho = await this.raceDestroyed(
 						this.driver
-							.waitForCommand<
-								Security2CCKEXReport | Security2CCKEXFail
-							>(
-								(cc) =>
-									cc.nodeId === bootstrappingNode.id
-									&& (cc instanceof Security2CCKEXFail
-										|| (cc instanceof Security2CCKEXReport
-											&& cc.echo)),
+							.waitForCommand(
+								isEchoResponse,
 								remainingMs,
 								this.destroyed.signal,
 							)
 							.catch(() => undefined),
-						whenDestroyed,
-					]);
+					);
 					if (kexReportEcho != undefined) break;
 				}
 			}
@@ -10611,24 +10612,27 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 
 	private readonly destroyed = new AbortController();
 
-	/** Rejects with `Driver_TaskRemoved` when this controller instance is destroyed */
-	private whenDestroyed(): Promise<never> {
-		return new Promise((_, reject) => {
-			const onAbort = () =>
-				reject(
-					new ZWaveError(
-						"The controller instance is being destroyed",
-						ZWaveErrorCodes.Driver_TaskRemoved,
-					),
-				);
-			if (this.destroyed.signal.aborted) {
-				onAbort();
-			} else {
-				this.destroyed.signal.addEventListener("abort", onAbort, {
-					once: true,
-				});
-			}
+	/** Settles like `promise`, or rejects with `Driver_TaskRemoved` as soon as this controller instance is destroyed */
+	private async raceDestroyed<T>(promise: Promise<T>): Promise<T> {
+		const signal = this.destroyed.signal;
+		let reject!: (reason: unknown) => void;
+		const destroyed = new Promise<never>((_, rej) => {
+			reject = rej;
 		});
+		const onAbort = () =>
+			reject(
+				new ZWaveError(
+					"The controller instance is being destroyed",
+					ZWaveErrorCodes.Driver_TaskRemoved,
+				),
+			);
+		if (signal.aborted) onAbort();
+		else signal.addEventListener("abort", onAbort, { once: true });
+		try {
+			return await Promise.race([promise, destroyed]);
+		} finally {
+			signal.removeEventListener("abort", onAbort);
+		}
 	}
 
 	public destroy(): void {
