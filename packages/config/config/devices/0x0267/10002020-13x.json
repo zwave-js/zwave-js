@@ -168,8 +168,7 @@
 			"unit": "%",
 			"minValue": 1,
 			"maxValue": 98,
-			"defaultValue": 1,
-			"unsigned": true
+			"defaultValue": 1
 		},
 		{
 			"#": "7",
@@ -342,6 +341,7 @@
 			"valueSize": 1,
 			"defaultValue": 0,
 			"unsigned": true,
+			"readOnly": true,
 			"allowManualEntry": false,
 			"options": [
 				{
@@ -352,8 +352,7 @@
 					"label": "Calibration must be performed",
 					"value": 255
 				}
-			],
-			"readOnly": true
+			]
 		},
 		{
 			"#": "27",
