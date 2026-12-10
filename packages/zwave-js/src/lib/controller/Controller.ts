@@ -10615,12 +10615,9 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 	/** Settles like `promise`, or rejects with `Driver_TaskRemoved` as soon as this controller instance is destroyed */
 	private async raceDestroyed<T>(promise: Promise<T>): Promise<T> {
 		const signal = this.destroyed.signal;
-		let reject!: (reason: unknown) => void;
-		const destroyed = new Promise<never>((_, rej) => {
-			reject = rej;
-		});
+		const destroyed = createDeferredPromise<never>();
 		const onAbort = () =>
-			reject(
+			destroyed.reject(
 				new ZWaveError(
 					"The controller instance is being destroyed",
 					ZWaveErrorCodes.Driver_TaskRemoved,
