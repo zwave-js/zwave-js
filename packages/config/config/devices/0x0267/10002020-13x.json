@@ -166,9 +166,10 @@
 			"description": "Minimum internal dimming value",
 			"valueSize": 1,
 			"unit": "%",
-			"minValue": 0,
-			"maxValue": 1,
-			"defaultValue": 1
+			"minValue": 1,
+			"maxValue": 98,
+			"defaultValue": 1,
+			"unsigned": true
 		},
 		{
 			"#": "7",
@@ -331,7 +332,8 @@
 			"unit": "%",
 			"minValue": 0,
 			"maxValue": 355,
-			"defaultValue": 0
+			"defaultValue": 0,
+			"readOnly": true
 		},
 		{
 			"#": "23",
@@ -350,7 +352,8 @@
 					"label": "Calibration must be performed",
 					"value": 255
 				}
-			]
+			],
+			"readOnly": true
 		},
 		{
 			"#": "27",
