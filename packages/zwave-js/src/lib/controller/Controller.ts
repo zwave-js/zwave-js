@@ -4416,6 +4416,38 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 				return SecurityBootstrapFailure.Timeout;
 			};
 
+			// Helper for ensuring that responses are captured: sets up a wait
+			// for response, then sends, then waits for either the response or
+			// a given timeout, whichever comes first.
+			const waitForResponseAfterSend = async <T extends CCId>(
+				send: () => Promise<unknown>,
+				predicate: (cc: CCId) => cc is T,
+				timeout: number,
+			): Promise<T | "timeout"> => {
+				const abortWaiting = new AbortController();
+				const response = this.driver.waitForCommand<T>(
+					predicate,
+					undefined,
+					abortWaiting.signal,
+				);
+
+				try {
+					await send();
+				} catch (e) {
+					abortWaiting.abort();
+					throw e;
+				}
+
+				try {
+					return await Promise.race([
+						response,
+						wait(timeout, true).then(() => "timeout" as const),
+					]);
+				} finally {
+					abortWaiting.abort();
+				}
+			};
+
 			// Ask the node for its desired security classes and key exchange params
 			const kexParams = await api
 				.withOptions({ reportTimeoutMs: inclusionTimeouts.TA1 })
@@ -4522,24 +4554,20 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 
 			// Tell the node how we want the inclusion to go and grant it the keys
 			// It will send its public key in response
-			await api.grantKeys({
-				grantedKeys,
-				permitCSA: false,
-				selectedECDHProfile: ECDHProfiles.Curve25519,
-				selectedKEXScheme: KEXSchemes.KEXScheme1,
-			});
-
-			const pubKeyResponse = await this.driver
-				.waitForCommand<
-					Security2CCPublicKeyReport | Security2CCKEXFail
-				>(
-					(cc) =>
-						cc.nodeId === node.id
-						&& (cc instanceof Security2CCPublicKeyReport
-							|| cc instanceof Security2CCKEXFail),
-					inclusionTimeouts.TA2,
-				)
-				.catch(() => "timeout" as const);
+			const pubKeyResponse = await waitForResponseAfterSend(
+				() =>
+					api.grantKeys({
+						grantedKeys,
+						permitCSA: false,
+						selectedECDHProfile: ECDHProfiles.Curve25519,
+						selectedKEXScheme: KEXSchemes.KEXScheme1,
+					}),
+				(cc): cc is Security2CCPublicKeyReport | Security2CCKEXFail =>
+					cc.nodeId === node.id
+					&& (cc instanceof Security2CCPublicKeyReport
+						|| cc instanceof Security2CCKEXFail),
+				inclusionTimeouts.TA2,
+			);
 			if (pubKeyResponse === "timeout") return abortTimeout();
 			if (
 				pubKeyResponse instanceof Security2CCKEXFail
@@ -4722,31 +4750,41 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 				await abort(KEXFailType.WrongSecurityLevel);
 				return SecurityBootstrapFailure.S2WrongSecurityLevel;
 			}
+			const isKeyRequest = (
+				cc: CCId,
+			): cc is Security2CCNetworkKeyGet | Security2CCKEXFail =>
+				cc.nodeId === node.id
+				&& (cc instanceof Security2CCNetworkKeyGet
+					|| cc instanceof Security2CCKEXFail);
+			const isKeyVerify = (
+				cc: CCId,
+			): cc is Security2CCNetworkKeyVerify | Security2CCKEXFail =>
+				cc.nodeId === node.id
+				&& (cc instanceof Security2CCNetworkKeyVerify
+					|| cc instanceof Security2CCKEXFail);
+			const isTransferEnd = (cc: CCId): cc is Security2CCTransferEnd =>
+				cc.nodeId === node.id && cc instanceof Security2CCTransferEnd;
+
 			// Confirm the keys - the node will start requesting the granted keys in response
-			await api.confirmRequestedKeys({
-				requestCSA: kexParams.requestCSA,
-				requestedKeys: [...kexParams.requestedKeys],
-				supportedECDHProfiles: [...kexParams.supportedECDHProfiles],
-				supportedKEXSchemes: [...kexParams.supportedKEXSchemes],
-				_reserved: kexParams._reserved,
-			});
+			const firstKeyRequest = await waitForResponseAfterSend(
+				() =>
+					api.confirmRequestedKeys({
+						requestCSA: kexParams.requestCSA,
+						requestedKeys: [...kexParams.requestedKeys],
+						supportedECDHProfiles: [
+							...kexParams.supportedECDHProfiles,
+						],
+						supportedKEXSchemes: [...kexParams.supportedKEXSchemes],
+						_reserved: kexParams._reserved,
+					}),
+				isKeyRequest,
+				inclusionTimeouts.TA3,
+			);
+			if (firstKeyRequest === "timeout") return abortTimeout();
+			let keyRequest = firstKeyRequest;
 
 			for (let i = 0; i < grantedKeys.length; i++) {
-				// Wait for the key request
-				const keyRequest = await this.driver
-					.waitForCommand<
-						Security2CCNetworkKeyGet | Security2CCKEXFail
-					>(
-						(cc) =>
-							cc.nodeId === node.id
-							&& (cc instanceof Security2CCNetworkKeyGet
-								|| cc instanceof Security2CCKEXFail),
-						inclusionTimeouts.TA3,
-					)
-					.catch(() => "timeout" as const);
-				if (keyRequest === "timeout") {
-					return abortTimeout();
-				} else if (keyRequest instanceof Security2CCKEXFail) {
+				if (keyRequest instanceof Security2CCKEXFail) {
 					this.driver.controllerLog.logNode(node.id, {
 						message: `The joining node canceled the Security S2 bootstrapping.`,
 						direction: "inbound",
@@ -4798,24 +4836,18 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 				// FIXME: Is this actually necessary?
 				node.securityClasses.set(securityClass, true);
 
-				// Send the node the requested key
-				await api.sendNetworkKey(
-					securityClass,
-					securityManager.getKeysForSecurityClass(securityClass).pnk,
+				// Send the node the requested key and wait for verification
+				const verify = await waitForResponseAfterSend(
+					() =>
+						api.sendNetworkKey(
+							securityClass,
+							securityManager.getKeysForSecurityClass(
+								securityClass,
+							).pnk,
+						),
+					isKeyVerify,
+					inclusionTimeouts.TA4,
 				);
-
-				// And wait for verification
-				const verify = await this.driver
-					.waitForCommand<
-						Security2CCNetworkKeyVerify | Security2CCKEXFail
-					>(
-						(cc) =>
-							cc.nodeId === node.id
-							&& (cc instanceof Security2CCNetworkKeyVerify
-								|| cc instanceof Security2CCKEXFail),
-						inclusionTimeouts.TA4,
-					)
-					.catch(() => "timeout" as const);
 				if (verify === "timeout") return abortTimeout();
 
 				if (verify instanceof Security2CCKEXFail) {
@@ -4848,27 +4880,34 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 				// security class for now.
 				node.securityClasses.delete(securityClass);
 				securityManager.deleteNonce(node.id);
-				await api.confirmKeyVerification();
-			}
 
-			// After all keys were sent and verified, we need to wait for the node to confirm that it is done
-			const transferEnd = await this.driver
-				.waitForCommand<Security2CCTransferEnd>(
-					(cc) =>
-						cc.nodeId === node.id
-						&& cc instanceof Security2CCTransferEnd,
-					inclusionTimeouts.TA5,
-				)
-				.catch(() => "timeout" as const);
-			if (transferEnd === "timeout") return abortTimeout();
-			if (!transferEnd.keyRequestComplete) {
-				// S2 bootstrapping failed
-				this.driver.controllerLog.logNode(node.id, {
-					message: `Security S2 bootstrapping failed: Node did not confirm completion of the key exchange`,
-					level: "warn",
-				});
-				await abort(KEXFailType.NoVerify);
-				return SecurityBootstrapFailure.Timeout;
+				if (i < grantedKeys.length - 1) {
+					// The node will request the next key
+					const nextKeyRequest = await waitForResponseAfterSend(
+						() => api.confirmKeyVerification(),
+						isKeyRequest,
+						inclusionTimeouts.TA5,
+					);
+					if (nextKeyRequest === "timeout") return abortTimeout();
+					keyRequest = nextKeyRequest;
+				} else {
+					// After all keys were sent and verified, we need to wait for the node to confirm that it is done
+					const transferEnd = await waitForResponseAfterSend(
+						() => api.confirmKeyVerification(),
+						isTransferEnd,
+						inclusionTimeouts.TA5,
+					);
+					if (transferEnd === "timeout") return abortTimeout();
+					if (!transferEnd.keyRequestComplete) {
+						// S2 bootstrapping failed
+						this.driver.controllerLog.logNode(node.id, {
+							message: `Security S2 bootstrapping failed: Node did not confirm completion of the key exchange`,
+							level: "warn",
+						});
+						await abort(KEXFailType.NoVerify);
+						return SecurityBootstrapFailure.Timeout;
+					}
+				}
 			}
 
 			// Remember all security classes we have granted

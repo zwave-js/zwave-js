@@ -1,11 +1,12 @@
-import { BinarySwitchCCValues } from "@zwave-js/cc";
+import { BinarySwitchCCValues, Security2CCKEXSet } from "@zwave-js/cc";
 import {
 	BasicDeviceClass,
 	CommandClasses,
 	SecurityClass,
 	SecurityManager,
 } from "@zwave-js/core";
-import { ccCaps } from "@zwave-js/testing";
+import { ccCaps, type MockNodeBehavior } from "@zwave-js/testing";
+import { wait } from "alcalzone-shared/async";
 
 import { InclusionStrategy } from "../../controller/Inclusion.js";
 import type { ZWaveNode } from "../../node/Node.js";
@@ -155,6 +156,110 @@ integrationTestMulti("Inclusion with S2 should work", {
 		).toBe(false);
 	},
 });
+
+integrationTestMulti(
+	"Inclusion with S2 should work when the Public Key Report arrives before the KEX Set callback",
+	{
+		testBody: async (t, driver, nodes, mockController, mockNodes) => {
+			// Set up a promise to wait for the "node added" event
+			let includedNode: ZWaveNode | undefined;
+			const nodeAddedPromise = new Promise<void>((resolve) => {
+				driver.controller.once("node added", (node) => {
+					includedNode = node;
+					resolve();
+				});
+			});
+
+			// Set up the node that will be included
+			mockController.nodePendingInclusion = {
+				id: 3,
+				capabilities: {
+					basicDeviceClass: 0x04,
+					genericDeviceClass: 0x10,
+					specificDeviceClass: 0x01,
+					commandClasses: [
+						CommandClasses["Z-Wave Plus Info"],
+						CommandClasses["Manufacturer Specific"],
+						CommandClasses["Device Reset Locally"],
+						CommandClasses["Security 2"],
+						CommandClasses.Powerlevel,
+						CommandClasses["Firmware Update Meta Data"],
+					],
+					securityClasses: new Set([
+						SecurityClass.S2_Unauthenticated,
+					]),
+				},
+				setup(node) {
+					// The default behavior sends the PublicKeyReport immediately
+					// when receiving the KEX Set. Delay the ACK for the KEX Set
+					// so the report reaches the controller before the SendData
+					// callback.
+					node.autoAckControllerFrames = false;
+					const delayKEXSetACK: MockNodeBehavior = {
+						handleCC(controller, self, receivedCC) {
+							if (
+								receivedCC instanceof Security2CCKEXSet
+								&& !receivedCC.echo
+							) {
+								void (async () => {
+									await wait(100);
+									await self.ackControllerRequestFrame();
+								})();
+							}
+						},
+					};
+					const ackAllOtherFrames: MockNodeBehavior = {
+						async handleCC(controller, self, receivedCC) {
+							if (
+								!(
+									receivedCC instanceof Security2CCKEXSet
+									&& !receivedCC.echo
+								)
+							) {
+								await self.ackControllerRequestFrame();
+							}
+						},
+					};
+					node.defineBehavior(delayKEXSetACK, ackAllOtherFrames);
+				},
+			};
+
+			// Start the inclusion process with S2
+			await driver.controller.beginInclusion({
+				strategy: InclusionStrategy.Security_S2,
+				userCallbacks: {
+					async grantSecurityClasses(requested) {
+						// Simply grant all requested classes for this test
+						return requested;
+					},
+					async validateDSKAndEnterPIN() {
+						throw new Error("PIN should not be requested");
+					},
+					abort() {},
+				},
+			});
+
+			// Wait for the "node added" event
+			await nodeAddedPromise;
+
+			// Wait for the interview to complete
+			const interviewCompletePromise = new Promise<void>((resolve) => {
+				includedNode!.once("interview completed", () => {
+					resolve();
+				});
+			});
+			await interviewCompletePromise;
+
+			// Verify that the node was added securely
+			t.expect(includedNode).toBeDefined();
+			t.expect(includedNode!.id).toBe(3);
+			t.expect(includedNode!.isSecure).toBe(true);
+			t.expect(includedNode!.getHighestSecurityClass()).toBe(
+				SecurityClass.S2_Unauthenticated,
+			);
+		},
+	},
+);
 
 integrationTestMulti("Inclusion with S0 should work", {
 	// debug: true,
