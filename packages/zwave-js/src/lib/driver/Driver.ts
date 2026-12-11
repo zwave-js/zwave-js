@@ -2755,12 +2755,18 @@ export class Driver
 				oldStatus === NodeStatus.Unknown ? "" : "now "
 			}alive.`,
 		);
-		if (
-			oldStatus === NodeStatus.Dead
-			&& node.interviewStage !== InterviewStage.Complete
-			&& !this._options.testingHooks?.skipNodeInterview
-		) {
-			void this.interviewNodeInternal(node);
+		if (oldStatus === NodeStatus.Dead) {
+			// The controller may have dropped the priority route while dead
+			void this._controller?.restorePriorityRoute(node.id).catch(() => {
+				// ignore
+			});
+
+			if (
+				node.interviewStage !== InterviewStage.Complete
+				&& !this._options.testingHooks?.skipNodeInterview
+			) {
+				void this.interviewNodeInternal(node);
+			}
 		}
 	}
 
@@ -2782,6 +2788,11 @@ export class Driver
 	private onNodeReady(node: ZWaveNode): void {
 		this._nodesReady.add(node.id);
 		this.controllerLog.logNode(node.id, "The node is ready to be used");
+
+		// Restore the priority route if the controller lost it
+		void this._controller?.restorePriorityRoute(node.id).catch(() => {
+			// ignore
+		});
 
 		// Regularly check if values of non-sleeping nodes need to be refreshed per the specs
 		// For sleeping nodes this is done on wakeup

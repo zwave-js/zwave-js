@@ -5360,6 +5360,10 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 					node.id,
 				);
 
+				// Rebuilding routes discards priority routes, so forget
+				// the cached one instead of restoring it later
+				self.setPriorityRouteCached(node.id, undefined);
+
 				// 3. delete all return routes to get rid of potential priority return routes
 				for (let attempt = 1; attempt <= maxAttempts; attempt++) {
 					yield; // Give the task scheduler time to do something else
@@ -6315,6 +6319,49 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 		}
 	}
 
+	private setPriorityRouteCached(
+		nodeId: number,
+		route: Route | undefined,
+	): void {
+		// Store a copy, so mutating the caller's route cannot change
+		// the cached one
+		this.driver.cacheSet(
+			cacheKeys.node(nodeId).priorityRoute,
+			route
+				? {
+						repeaters: [...route.repeaters],
+						routeSpeed: route.routeSpeed,
+					}
+				: undefined,
+		);
+	}
+
+	/**
+	 * Returns which priority route is currently set from the controller to the given node.
+	 *
+	 * **Note:** This is using cached information. If another controller has changed
+	 * the priority route in the meantime, this information may be out of date.
+	 */
+	public getPriorityRouteCached(nodeId: number): Route | undefined {
+		const route = this.driver.cacheGet<Route>(
+			cacheKeys.node(nodeId).priorityRoute,
+		);
+		// Return a copy, so mutating the returned route cannot change
+		// the cached one
+		return route
+			? { repeaters: [...route.repeaters], routeSpeed: route.routeSpeed }
+			: undefined;
+	}
+
+	private routesEqual(a: Route | undefined, b: Route | undefined): boolean {
+		if (a == undefined || b == undefined) return a === b;
+		return (
+			a.routeSpeed === b.routeSpeed
+			&& a.repeaters.length === b.repeaters.length
+			&& a.repeaters.every((id, i) => id === b.repeaters[i])
+		);
+	}
+
 	/**
 	 * Sets the priority route which will always be used for the first transmission attempt from the controller to the given node.
 	 * @param destinationNodeId The ID of the node that should be reached via the priority route
@@ -6360,7 +6407,65 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 		// Switch back to 16-bit node IDs
 		await this.trySetNodeIDType(NodeIDType.Long);
 
+		if (ret) {
+			// Some controllers store the priority route as the LWR and drop
+			// it when a transmission fails, so cache it for later restore
+			const route: Route = { repeaters, routeSpeed };
+			this.setPriorityRouteCached(destinationNodeId, route);
+
+			// Verify the controller reports the route we set (routeKind
+			// LWR with matching repeaters is fine, see above)
+			const current = await this.getPriorityRoute(destinationNodeId);
+			if (!this.routesEqual(current, route)) {
+				this.driver.controllerLog.logNode(
+					destinationNodeId,
+					`Setting the priority route succeeded, but the controller reports a different route. The priority route may not be in effect.`,
+					"warn",
+				);
+			}
+		}
+
 		return ret;
+	}
+
+	/**
+	 * @internal
+	 * Restores the priority route for the given node if one was previously
+	 * set but the controller no longer reports it
+	 */
+	public async restorePriorityRoute(
+		destinationNodeId: number,
+	): Promise<void> {
+		const cached = this.getPriorityRouteCached(destinationNodeId);
+		const node = this.nodes.get(destinationNodeId);
+		if (!cached || !node || node.isControllerNode) return;
+		if (isLongRangeNodeId(destinationNodeId)) return;
+
+		const current = await this.getPriorityRoute(destinationNodeId);
+
+		// The cache may have been cleared (e.g. by a route rebuild) while
+		// the query was in flight; don't resurrect a route that was just
+		// discarded
+		if (
+			!this.routesEqual(
+				this.getPriorityRouteCached(destinationNodeId),
+				cached,
+			)
+		) {
+			return;
+		}
+
+		if (this.routesEqual(current, cached)) return;
+
+		this.driver.controllerLog.logNode(
+			destinationNodeId,
+			`Restoring priority route...`,
+		);
+		await this.setPriorityRoute(
+			destinationNodeId,
+			cached.repeaters,
+			cached.routeSpeed,
+		);
 	}
 
 	/**
@@ -6384,7 +6489,11 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 				}),
 			);
 
-			return result.isOK();
+			const ret = result.isOK();
+			if (ret) {
+				this.setPriorityRouteCached(destinationNodeId, undefined);
+			}
+			return ret;
 		} catch (e) {
 			this.driver.controllerLog.print(
 				`Removing priority route failed: ${getErrorMessage(e)}`,
@@ -6397,6 +6506,9 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 	/**
 	 * Returns the priority route which is currently set for a node.
 	 * If none is set, either the LWR or the NLWR is returned.
+	 * If the controller stores priority routes as the LWR and the reported
+	 * route matches a previously set priority route, it is reported as an
+	 * application route.
 	 * If no route is known yet, this returns `undefined`.
 	 *
 	 * @param destinationNodeId The ID of the node for which the priority route should be returned
@@ -6426,8 +6538,7 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 
 			if (result.routeKind === RouteKind.None) return undefined;
 
-			// If we do not have any route statistics for the node yet, use this information to
-			// to at least partially populate it
+			// The controller is the source of truth for its routes
 			const node = this.nodes.get(destinationNodeId);
 			if (
 				node
@@ -6437,22 +6548,50 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 				const routeName =
 					result.routeKind === RouteKind.LWR ? "lwr" : "nlwr";
 
-				if (!node.statistics[routeName]) {
+				const reportedRoute: Route = {
+					repeaters: result.repeaters!,
+					routeSpeed: result.routeSpeed!,
+				};
+				const existing = node.statistics[routeName];
+				const existingRoute: Route | undefined = existing
+					? {
+							repeaters: existing.repeaters,
+							// ProtocolDataRate is a superset of ZWaveDataRate
+							routeSpeed:
+								existing.protocolDataRate as unknown as ZWaveDataRate,
+						}
+					: undefined;
+
+				if (!this.routesEqual(existingRoute, reportedRoute)) {
 					node.updateStatistics((current) => {
 						const ret = { ...current };
 						ret[routeName] = {
-							repeaters: result.repeaters!,
+							repeaters: reportedRoute.repeaters,
 							protocolDataRate:
 								// ZWaveDataRate is a subset of ProtocolDataRate
-								result.routeSpeed as unknown as ProtocolDataRate,
+								reportedRoute.routeSpeed as unknown as ProtocolDataRate,
 						};
 						return ret;
 					});
 				}
 			}
 
+			// Some controllers store the priority route as the LWR, which
+			// would make an in-effect priority route indistinguishable
+			// from none. If the reported route matches the cached
+			// priority route, it is in effect.
+			const routeKind = this.routesEqual(
+				{
+					repeaters: result.repeaters!,
+					routeSpeed: result.routeSpeed!,
+				},
+				this.getPriorityRouteCached(destinationNodeId),
+			)
+				? RouteKind.Application
+				: result.routeKind;
+
 			return {
-				routeKind: result.routeKind,
+				routeKind,
 				repeaters: result.repeaters!,
 				routeSpeed: result.routeSpeed!,
 			};

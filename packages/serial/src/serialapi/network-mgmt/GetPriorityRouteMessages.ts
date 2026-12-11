@@ -5,8 +5,6 @@ import {
 	type MessageRecord,
 	RouteKind,
 	ZWaveDataRate,
-	ZWaveError,
-	ZWaveErrorCodes,
 	encodeNodeID,
 	parseNodeID,
 } from "@zwave-js/core";
@@ -22,7 +20,7 @@ import {
 	messageTypes,
 	priority,
 } from "@zwave-js/serial";
-import { type Bytes, getEnumMemberName } from "@zwave-js/shared";
+import { Bytes, getEnumMemberName } from "@zwave-js/shared";
 
 export interface GetPriorityRouteRequestOptions {
 	destinationNodeId: number;
@@ -40,15 +38,14 @@ export class GetPriorityRouteRequest extends Message {
 	}
 
 	public static from(
-		_raw: MessageRaw,
-		_ctx: MessageParsingContext,
+		raw: MessageRaw,
+		ctx: MessageParsingContext,
 	): GetPriorityRouteRequest {
-		throw new ZWaveError(
-			`${this.name}: deserialization not implemented`,
-			ZWaveErrorCodes.Deserialization_NotImplemented,
-		);
+		const { nodeId } = parseNodeID(raw.payload, ctx.nodeIdType, 0);
 
-		// return new GetPriorityRouteRequest({});
+		return new this({
+			destinationNodeId: nodeId,
+		});
 	}
 
 	public destinationNodeId: number;
@@ -124,6 +121,22 @@ export class GetPriorityRouteResponse extends Message {
 	public readonly routeKind: RouteKind;
 	public readonly repeaters?: number[];
 	public readonly routeSpeed?: ZWaveDataRate;
+
+	public serialize(ctx: MessageEncodingContext): Promise<Bytes> {
+		this.payload = Bytes.concat([
+			encodeNodeID(this.destinationNodeId, ctx.nodeIdType),
+			[
+				this.routeKind,
+				this.repeaters?.[0] ?? 0,
+				this.repeaters?.[1] ?? 0,
+				this.repeaters?.[2] ?? 0,
+				this.repeaters?.[3] ?? 0,
+				this.routeSpeed ?? ZWaveDataRate["9k6"],
+			],
+		]);
+
+		return super.serialize(ctx);
+	}
 
 	public toLogEntry(): MessageOrCCLogEntry {
 		let message: MessageRecord = {
