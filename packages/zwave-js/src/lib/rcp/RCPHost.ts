@@ -75,6 +75,7 @@ import {
 	num2hex,
 	pick,
 	setTimer,
+	stripURLSecrets,
 } from "@zwave-js/shared";
 import { wait } from "alcalzone-shared/async";
 import {
@@ -334,7 +335,9 @@ export class RCPHost
 			if (
 				typeof this.bindings.serial.createFactoryByPath === "function"
 			) {
-				this.rcpLog.print(`opening serial port ${this.port}`);
+				this.rcpLog.print(
+					`opening serial port ${stripURLSecrets(this.port)}`,
+				);
 				binding = await this.bindings.serial.createFactoryByPath(
 					this.port,
 					{ baudrate },

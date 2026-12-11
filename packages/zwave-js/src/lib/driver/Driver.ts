@@ -1668,7 +1668,9 @@ export class Driver
 			if (
 				typeof this.bindings.serial.createFactoryByPath === "function"
 			) {
-				this.driverLog.print(`opening serial port ${this.port}`);
+				this.driverLog.print(
+					`opening serial port ${stripURLSecrets(this.port)}`,
+				);
 				binding = await this.bindings.serial.createFactoryByPath(
 					this.port,
 				);
