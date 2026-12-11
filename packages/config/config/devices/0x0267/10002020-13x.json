@@ -11,7 +11,99 @@
 		},
 		{
 			"productType": "0x0007",
+			"productId": "0x002f"
+		},
+		{
+			"productType": "0x0007",
+			"productId": "0x0034"
+		},
+		{
+			"productType": "0x0007",
+			"productId": "0x012b"
+		},
+		{
+			"productType": "0x0007",
+			"productId": "0x0153"
+		},
+		{
+			"productType": "0x0007",
+			"productId": "0x0154"
+		},
+		{
+			"productType": "0x0007",
+			"productId": "0x0155"
+		},
+		{
+			"productType": "0x0007",
+			"productId": "0x0160"
+		},
+		{
+			"productType": "0x0007",
+			"productId": "0x0162"
+		},
+		{
+			"productType": "0x0007",
+			"productId": "0x0163"
+		},
+		{
+			"productType": "0x0007",
+			"productId": "0x0164"
+		},
+		{
+			"productType": "0x0007",
+			"productId": "0x0165"
+		},
+		{
+			"productType": "0x0007",
+			"productId": "0x0166"
+		},
+		{
+			"productType": "0x0007",
+			"productId": "0x0181"
+		},
+		{
+			"productType": "0x0007",
+			"productId": "0x0183"
+		},
+		{
+			"productType": "0x0007",
+			"productId": "0x0184"
+		},
+		{
+			"productType": "0x0007",
+			"productId": "0x0185"
+		},
+		{
+			"productType": "0x0007",
 			"productId": "0x01ba"
+		},
+		{
+			"productType": "0x0007",
+			"productId": "0x01bb"
+		},
+		{
+			"productType": "0x0007",
+			"productId": "0x01d1"
+		},
+		{
+			"productType": "0x0007",
+			"productId": "0x01d6"
+		},
+		{
+			"productType": "0x0007",
+			"productId": "0x01eb"
+		},
+		{
+			"productType": "0x0007",
+			"productId": "0x01f4"
+		},
+		{
+			"productType": "0x0007",
+			"productId": "0x01f5"
+		},
+		{
+			"productType": "0x0007",
+			"productId": "0x01f6"
 		}
 	],
 	"firmwareVersion": {
@@ -74,8 +166,8 @@
 			"description": "Minimum internal dimming value",
 			"valueSize": 1,
 			"unit": "%",
-			"minValue": 0,
-			"maxValue": 1,
+			"minValue": 1,
+			"maxValue": 98,
 			"defaultValue": 1
 		},
 		{
@@ -239,7 +331,8 @@
 			"unit": "%",
 			"minValue": 0,
 			"maxValue": 355,
-			"defaultValue": 0
+			"defaultValue": 0,
+			"readOnly": true
 		},
 		{
 			"#": "23",
@@ -248,6 +341,7 @@
 			"valueSize": 1,
 			"defaultValue": 0,
 			"unsigned": true,
+			"readOnly": true,
 			"allowManualEntry": false,
 			"options": [
 				{
