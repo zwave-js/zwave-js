@@ -8664,7 +8664,7 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 		offset: number,
 		length: number,
 	): Promise<BytesView> {
-		for (let attempt = 1;; attempt++) {
+		for (let attempt = 1; ; attempt++) {
 			try {
 				return await this.externalNVMReadBuffer(offset, length);
 			} catch (e) {
@@ -8676,9 +8676,9 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 					throw e;
 				}
 				this.driver.controllerLog.print(
-					`Reading the NVM at offset 0x${
-						offset.toString(16)
-					} timed out, retrying (attempt ${
+					`Reading the NVM at offset 0x${offset.toString(
+						16,
+					)} timed out, retrying (attempt ${
 						attempt + 1
 					}/${NVM_READ_CHUNK_ATTEMPTS})...`,
 					"warn",
