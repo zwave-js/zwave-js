@@ -1,0 +1,29 @@
+{
+	"manufacturer": "SimonTech S.L.U",
+	"manufacturerId": "0x0267",
+	"label": "iO Dimmer",
+	"description": "Multilevel Dimmer",
+	"devices": [
+		{
+			"productType": "0x0104",
+			"productId": "0x0000"
+		}
+	],
+	"firmwareVersion": {
+		"min": "0.0",
+		"max": "255.255"
+	},
+	"paramInformation": [
+		{
+			"#": "6",
+			"$purpose": "minimum_brightness",
+			"label": "Minimum Brightness",
+			"description": "Minimum internal dimming value",
+			"valueSize": 1,
+			"unit": "%",
+			"minValue": 1,
+			"maxValue": 99,
+			"defaultValue": 1
+		}
+	]
+}
