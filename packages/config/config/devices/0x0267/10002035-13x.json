@@ -10,8 +10,8 @@
 		}
 	],
 	"firmwareVersion": {
-		"min": "4.24",
-		"max": "4.24"
+		"min": "0.0",
+		"max": "255.255"
 	},
 	"associations": {
 		"1": {
@@ -87,6 +87,7 @@
 			"defaultValue": 0,
 			"unsigned": true,
 			"writeOnly": true,
+			"destructive": true,
 			"allowManualEntry": false,
 			"options": [
 				{
