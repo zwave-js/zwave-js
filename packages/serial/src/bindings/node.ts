@@ -2,6 +2,8 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
+import { ZWaveError, ZWaveErrorCodes } from "@zwave-js/core";
+import { stripURLSecrets } from "@zwave-js/shared";
 import { SerialPort } from "serialport";
 
 import type { EnumeratedPort, Serial } from "../serialport/Bindings.js";
@@ -9,11 +11,24 @@ import { createESPHomeFactory } from "../serialport/ESPHomeSocket.js";
 import { createNodeSerialPortFactory } from "../serialport/NodeSerialPort.js";
 import { createNodeSocketFactory } from "../serialport/NodeSocket.js";
 
+function parseSerialPortURL(url: string): URL {
+	try {
+		return new URL(url);
+	} catch {
+		// The TypeError thrown by the URL constructor carries the full input,
+		// including the encryption key of esphome:// URLs, so it must not escape.
+		throw new ZWaveError(
+			`Invalid serial port URL: ${stripURLSecrets(url)}`,
+			ZWaveErrorCodes.Driver_InvalidOptions,
+		);
+	}
+}
+
 /** An implementation of the Serial bindings for Node.js */
 export const serial: Serial = {
 	async createFactoryByPath(path, options) {
 		if (path.startsWith("tcp://")) {
-			const url = new URL(path);
+			const url = parseSerialPortURL(path);
 			return createNodeSocketFactory({
 				host: url.hostname,
 				port: parseInt(url.port),
@@ -21,7 +36,7 @@ export const serial: Serial = {
 		} else if (path.startsWith("esphome://")) {
 			// ESPHome connection: esphome://host:port or esphome://host:port?key=base64key
 			// If key parameter is present, use encrypted (Noise) connection
-			const url = new URL(path);
+			const url = parseSerialPortURL(path);
 			// URLSearchParams decodes "+" as a space. Base64 keys never contain spaces,
 			// so restore them to accept keys pasted from ESPHome without URL-encoding.
 			const encryptionKey = url.searchParams
