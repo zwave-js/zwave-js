@@ -1,0 +1,176 @@
+{
+	"manufacturer": "SimonTech S.L.U",
+	"manufacturerId": "0x0267",
+	"label": "10002035-13X",
+	"description": "S100 Master Rocker Push-Button Switch iO",
+	"devices": [
+		{
+			"productType": "0x0002",
+			"productId": "0x0000"
+		}
+	],
+	"firmwareVersion": {
+		"min": "0.0",
+		"max": "255.255"
+	},
+	"associations": {
+		"1": {
+			"label": "Lifeline",
+			"maxNodes": 3,
+			"isLifeline": true
+		},
+		"2": {
+			"label": "Control",
+			"maxNodes": 20
+		}
+	},
+	"paramInformation": [
+		{
+			"#": "1",
+			"label": "Association LED",
+			"valueSize": 1,
+			"defaultValue": 0,
+			"unsigned": true,
+			"allowManualEntry": false,
+			"options": [
+				{
+					"label": "Off",
+					"value": 0
+				},
+				{
+					"label": "On",
+					"value": 255
+				}
+			]
+		},
+		{
+			"#": "12",
+			"label": "Night Light",
+			"description": "LED at 20% brightness when enabled",
+			"valueSize": 1,
+			"defaultValue": 0,
+			"unsigned": true,
+			"allowManualEntry": false,
+			"options": [
+				{
+					"label": "Disabled",
+					"value": 0
+				},
+				{
+					"label": "Enabled",
+					"value": 255
+				}
+			]
+		},
+		{
+			"#": "13",
+			"label": "Local Control",
+			"valueSize": 1,
+			"defaultValue": 0,
+			"unsigned": true,
+			"allowManualEntry": false,
+			"options": [
+				{
+					"label": "Enabled",
+					"value": 0
+				},
+				{
+					"label": "Disabled",
+					"value": 255
+				}
+			]
+		},
+		{
+			"#": "15",
+			"label": "Reset Default",
+			"valueSize": 2,
+			"defaultValue": 0,
+			"unsigned": true,
+			"writeOnly": true,
+			"destructive": true,
+			"allowManualEntry": false,
+			"options": [
+				{
+					"label": "Reset configuration except lock hold press",
+					"value": 17170
+				},
+				{
+					"label": "Factory reset",
+					"value": 39015
+				}
+			]
+		},
+		{
+			"#": "19",
+			"label": "Press Action",
+			"valueSize": 1,
+			"defaultValue": 0,
+			"allowManualEntry": false,
+			"options": [
+				{
+					"label": "Short press: Toggle",
+					"value": 0
+				},
+				{
+					"label": "Short press: Turn on",
+					"value": 1
+				},
+				{
+					"label": "Short press: Turn off",
+					"value": 2
+				},
+				{
+					"label": "Short press: Turn on. Long press: Turn off",
+					"value": 4
+				}
+			]
+		},
+		{
+			"#": "20",
+			"label": "Identify",
+			"valueSize": 1,
+			"defaultValue": 0,
+			"unsigned": true,
+			"writeOnly": true,
+			"allowManualEntry": false,
+			"options": [
+				{
+					"label": "Flash central LED",
+					"value": 255
+				}
+			]
+		},
+		{
+			"#": "21",
+			"label": "Device State",
+			"description": "Raw state of the controlled device",
+			"valueSize": 2,
+			"minValue": 0,
+			"maxValue": 65535,
+			"unsigned": true,
+			"readOnly": true
+		},
+		{
+			"#": "27",
+			"label": "Lock Hold Press",
+			"description": "Changes the behavior of long presses, including network management and reset actions",
+			"valueSize": 1,
+			"defaultValue": 0,
+			"unsigned": true,
+			"allowManualEntry": false,
+			"options": [
+				{
+					"label": "Normal operation",
+					"value": 0
+				},
+				{
+					"label": "Restricted long press",
+					"value": 255
+				}
+			]
+		}
+	],
+	"metadata": {
+		"manual": "https://doc.eedomus.com/files/10002035-13x%20Tecla%20Master%20pulsador%20IO.pdf"
+	}
+}
