@@ -532,6 +532,8 @@ export function createESPHomeFactory(
 			cancel() {
 				// Keep the socket's listeners. The sink's close() waits for "close",
 				// and an "error" without a listener would crash the process.
+				// The "data" listener feeds the ESPHome protocol, not this source.
+				// Clearing sourceController stops delivery to the source.
 				sourceController = undefined;
 			},
 		};
