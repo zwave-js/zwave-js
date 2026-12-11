@@ -192,6 +192,18 @@
 			"writeOnly": true,
 			"options": [
 				{
+					"label": "Automatic calibration",
+					"value": 1
+				},
+				{
+					"label": "Trailing-Edge calibration",
+					"value": 2
+				},
+				{
+					"label": "Leading-Edge calibration",
+					"value": 3
+				},
+				{
 					"label": "Perform calibration",
 					"value": 255
 				}
@@ -250,8 +262,13 @@
 			"defaultValue": 0,
 			"unsigned": true,
 			"writeOnly": true,
+			"destructive": true,
 			"allowManualEntry": false,
 			"options": [
+				{
+					"label": "No reset",
+					"value": 0
+				},
 				{
 					"label": "Configuration values are restored",
 					"value": 17170
@@ -318,6 +335,10 @@
 			"allowManualEntry": false,
 			"options": [
 				{
+					"label": "Idle",
+					"value": 0
+				},
+				{
 					"label": "Identify",
 					"value": 255
 				}
@@ -326,12 +347,10 @@
 		{
 			"#": "21",
 			"label": "Load State",
-			"description": "Read only 2 byte configuration parameter used to read the dimmer state.  byte 0 is used to know the load state on or off.  0 dimmer is off.  1 dimmer is on. byte 1 is used to know the last active dimming percentage",
+			"description": "The high byte reports the load state (0 = off, 1 = on). The low byte reports the last active dimming level.",
 			"valueSize": 2,
-			"unit": "%",
 			"minValue": 0,
 			"maxValue": 355,
-			"defaultValue": 0,
 			"readOnly": true
 		},
 		{
