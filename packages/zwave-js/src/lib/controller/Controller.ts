@@ -408,6 +408,10 @@ interface ControllerEventCallbacks extends StatisticsEventCallbacks<ControllerSt
 }
 
 const FALLBACK_NVM_CHUNK_SIZE = 48;
+/** How often reading a single NVM chunk is attempted on 500 series controllers before giving up */
+const NVM_READ_CHUNK_ATTEMPTS = 3;
+/** How long to wait before retrying to read an NVM chunk, giving the driver time to recover the controller */
+const NVM_READ_CHUNK_RETRY_DELAY_MS = 2500;
 
 function throwEmptyNVMChunk(offset: number): never {
 	throw new ZWaveError(
@@ -8624,7 +8628,7 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 		);
 		let chunkSize: number = Math.min(initialChunkSize, ret.length);
 		while (offset < ret.length) {
-			const chunk = await this.externalNVMReadBuffer(
+			const chunk = await this.externalNVMReadBufferWithRetry(
 				offset,
 				Math.min(chunkSize, ret.length - offset),
 			);
@@ -8649,6 +8653,39 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 			if (onProgress) setImmediate(() => onProgress(offset, size));
 		}
 		return ret;
+	}
+
+	/**
+	 * Reads a chunk of the 500 series external NVM and retries when the controller times out.
+	 * Some controllers (e.g. Z-Wave.me UZB1) occasionally stop responding in the middle of a backup.
+	 * Reading is side-effect free, so it is safe to try again after the driver recovered the controller.
+	 */
+	private async externalNVMReadBufferWithRetry(
+		offset: number,
+		length: number,
+	): Promise<BytesView> {
+		for (let attempt = 1;; attempt++) {
+			try {
+				return await this.externalNVMReadBuffer(offset, length);
+			} catch (e) {
+				if (
+					attempt >= NVM_READ_CHUNK_ATTEMPTS
+					|| !isZWaveError(e)
+					|| e.code !== ZWaveErrorCodes.Controller_Timeout
+				) {
+					throw e;
+				}
+				this.driver.controllerLog.print(
+					`Reading the NVM at offset 0x${
+						offset.toString(16)
+					} timed out, retrying (attempt ${
+						attempt + 1
+					}/${NVM_READ_CHUNK_ATTEMPTS})...`,
+					"warn",
+				);
+				await wait(NVM_READ_CHUNK_RETRY_DELAY_MS);
+			}
+		}
 	}
 
 	private async backupNVMRaw700(
