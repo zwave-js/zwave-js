@@ -1,5 +1,5 @@
 import { type ZWaveSerialBindingFactory } from "@zwave-js/serial";
-import { type BytesView, noop } from "@zwave-js/shared";
+import type { BytesView } from "@zwave-js/shared";
 
 export function createWebSerialPortFactory(
 	port: SerialPort,
@@ -24,7 +24,7 @@ export function createWebSerialPortFactory(
 			readerReleased = r
 				.cancel()
 				// cancel() rejects when source.start() has already released the reader
-				.catch(noop)
+				.catch(() => {})
 				.then(() => r.releaseLock());
 		}
 		// A second caller must wait for a cancel that is still running
