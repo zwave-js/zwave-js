@@ -20,7 +20,7 @@ function createStream(
 	sink: UnderlyingSink<BytesView>,
 ): Promise<ZWaveSerialStream> {
 	const factory = new ZWaveSerialStreamFactory(
-		() => Promise.resolve({ source, sink }),
+		async () => ({ source, sink }),
 		createZWaveLogContainer({ enabled: false }),
 	);
 	return factory.createStream();
@@ -62,7 +62,7 @@ test("close() resolves only after slow sink and source hooks have finished", asy
 	expect(done.filter((d) => d.startsWith("sink."))).toHaveLength(1);
 });
 
-test("close() releases the sink when a write has failed before", async ({
+test("close() releases the sink after a write has failed", async ({
 	expect,
 }) => {
 	const abort = vi.fn();
@@ -81,7 +81,7 @@ test("close() releases the sink when a write has failed before", async ({
 	expect(abort).toHaveBeenCalledOnce();
 });
 
-test("close() releases the sink when reading has failed before", async ({
+test("close() releases the sink after reading has failed", async ({
 	expect,
 }) => {
 	const abort = vi.fn();
@@ -136,7 +136,7 @@ test("Calling close() twice releases the sink only once", async ({
 	expect(close.mock.calls.length + abort.mock.calls.length).toBe(1);
 });
 
-test("close() gives up on a stuck write after the timeout and still releases the sink", async ({
+test("close() releases the sink after the timeout when a write is stuck", async ({
 	expect,
 }) => {
 	vi.useFakeTimers();
@@ -162,9 +162,7 @@ test("close() gives up on a stuck write after the timeout and still releases the
 	expect(abort).toHaveBeenCalledOnce();
 });
 
-test("A sink that is a class instance still receives writes", async ({
-	expect,
-}) => {
+test("A sink that is a class instance receives writes", async ({ expect }) => {
 	const written: number[] = [];
 	class ClassSink {
 		public write(chunk: BytesView): void {

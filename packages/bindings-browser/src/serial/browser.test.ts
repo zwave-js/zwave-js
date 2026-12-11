@@ -114,7 +114,7 @@ test("The port can be closed after writing has failed", async ({ expect }) => {
 	await expect(port.close()).resolves.toBeUndefined();
 });
 
-test("Closing the stream releases the port even when a write is stuck", async ({
+test("Closing the stream releases the port when a write is stuck", async ({
 	expect,
 }) => {
 	vi.useFakeTimers({ toFake: ["setTimeout"] });
@@ -134,7 +134,7 @@ test("Closing the stream releases the port even when a write is stuck", async ({
 	}
 });
 
-test("The same binding reads and writes again after the stream was closed", async ({
+test("A binding can be reused for a new stream after the previous one was closed", async ({
 	expect,
 }) => {
 	const written: number[] = [];

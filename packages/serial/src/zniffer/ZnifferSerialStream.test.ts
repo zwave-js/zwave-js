@@ -9,16 +9,15 @@ test("close() waits for the binding's source to be cancelled", async ({
 }) => {
 	let cancelled = false;
 	const serial = await new ZnifferSerialStreamFactory(
-		() =>
-			Promise.resolve({
-				source: {
-					cancel: async () => {
-						await wait(30);
-						cancelled = true;
-					},
+		async () => ({
+			source: {
+				cancel: async () => {
+					await wait(30);
+					cancelled = true;
 				},
-				sink: { write: () => {} },
-			}),
+			},
+			sink: { write: () => {} },
+		}),
 		createZWaveLogContainer({ enabled: false }),
 	).createStream();
 
