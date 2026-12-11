@@ -4,7 +4,7 @@
 <!--
 	Add placeholder for next release with `wip` snippet
 -->
-## __WORK IN PROGRESS__
+## 15.34.1 (2026-12-11)
 ### Bugfixes
 * Strip secrets from the serial port URL when logging it (#9587)
 * Fixed memory leaks in the task scheduler (#9585)

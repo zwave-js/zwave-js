@@ -1,6 +1,6 @@
 {
   "name": "@zwave-js/cc",
-  "version": "15.34.0",
+  "version": "15.34.1",
   "description": "zwave-js: Command Classes",
   "keywords": [],
   "publishConfig": {
