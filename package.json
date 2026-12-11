@@ -38,7 +38,7 @@
     "@actions/exec": "^3.0.0",
     "@actions/github": "^9.1.1",
     "@alcalzone/esm2cjs": "^1.4.2",
-    "@alcalzone/jsonl-db": "^4.0.2",
+    "@alcalzone/jsonl-db": "^4.0.4",
     "@alcalzone/monopack": "^2.0.0",
     "@alcalzone/release-script": "~5.2.1",
     "@commitlint/cli": "^20.5.3",
