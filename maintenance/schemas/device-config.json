@@ -979,6 +979,9 @@
 				},
 				"useUTCInTimeParametersCC": {
 					"const": true
+				},
+				"useUserCodeSet": {
+					"const": true
 				}
 			},
 			"additionalProperties": false
