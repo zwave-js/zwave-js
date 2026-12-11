@@ -16,8 +16,12 @@ export function wrapLegacySerialBinding(
 		let isOpen = true;
 
 		async function close(): Promise<void> {
-			if (isOpen) {
+			if (!isOpen) return;
+			isOpen = false;
+			try {
 				await legacy.close(instance);
+			} finally {
+				instance.removeAllListeners();
 			}
 		}
 
@@ -45,9 +49,12 @@ export function wrapLegacySerialBinding(
 			},
 		};
 
+		let onData: ((data: BytesView) => void) | undefined;
+
 		const source: UnderlyingSource<BytesView> = {
 			start(controller) {
-				instance.on("data", (data) => controller.enqueue(data));
+				onData = (data) => controller.enqueue(data);
+				instance.on("data", onData);
 				// Abort source controller too if the serial port closes
 				instance.on("close", () => {
 					isOpen = false;
@@ -60,7 +67,9 @@ export function wrapLegacySerialBinding(
 				});
 			},
 			cancel() {
-				instance.removeAllListeners();
+				// Keep the other listeners. The sink's close() waits for "close",
+				// and an "error" without a listener would crash the process.
+				if (onData) instance.off("data", onData);
 			},
 		};
 

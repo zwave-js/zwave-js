@@ -1,79 +1,165 @@
 import { log as createZWaveLogContainer } from "@zwave-js/core/bindings/log/node";
 import { ZWaveSerialStreamFactory } from "@zwave-js/serial";
 import { wait } from "alcalzone-shared/async";
-import { test } from "vitest";
+import { test, vi } from "vitest";
 
 import { createWebSerialPortFactory } from "./browser.js";
 
-// A fake Web Serial port that stays open until closed and cancels its
-// readable side asynchronously, like a real port does
-function createFakePort(): SerialPort {
-	const readable = new ReadableStream<Uint8Array>({
-		async cancel() {
-			await wait(50);
-		},
-	});
-	const writable = new WritableStream<Uint8Array>({
-		async write() {},
-	});
-	return { readable, writable } as unknown as SerialPort;
+interface FakePortOptions {
+	write?: (chunk: Uint8Array) => Promise<void>;
 }
 
-async function createStream(port: SerialPort) {
-	const factory = new ZWaveSerialStreamFactory(
-		createWebSerialPortFactory(port),
+// A fake Web Serial port. Like a real one, it replaces streams that were
+// cancelled or errored, cancels its readable side asynchronously and
+// refuses to close while one of its streams is locked.
+class FakeSerialPort {
+	public constructor(private options: FakePortOptions = {}) {}
+
+	#readable: ReadableStream<Uint8Array> | undefined;
+	#writable: WritableStream<Uint8Array> | undefined;
+	public readController:
+		| ReadableStreamDefaultController<Uint8Array>
+		| undefined;
+
+	public get readable(): ReadableStream<Uint8Array> {
+		this.#readable ??= new ReadableStream<Uint8Array>({
+			start: (controller) => {
+				this.readController = controller;
+			},
+			cancel: async () => {
+				await wait(50);
+				this.#readable = undefined;
+			},
+		});
+		return this.#readable;
+	}
+
+	public get writable(): WritableStream<Uint8Array> {
+		this.#writable ??= new WritableStream<Uint8Array>({
+			write: (chunk) => this.options.write?.(chunk),
+			abort: () => {
+				this.#writable = undefined;
+			},
+		});
+		return this.#writable;
+	}
+
+	public failReading(): void {
+		this.readController?.error(new Error("The device has been lost"));
+		this.#readable = undefined;
+	}
+
+	public async close(): Promise<void> {
+		if (this.#readable?.locked || this.#writable?.locked) {
+			throw new TypeError("Cannot cancel a locked stream");
+		}
+		await this.#readable?.cancel();
+		await this.#writable?.abort();
+	}
+}
+
+function createFactory(port: FakeSerialPort) {
+	return new ZWaveSerialStreamFactory(
+		createWebSerialPortFactory(port as unknown as SerialPort),
 		createZWaveLogContainer({ enabled: false }),
 	);
-	return factory.createStream();
 }
 
-test("closing the stream releases both port locks before it resolves", async ({
+test("The port can be closed right after closing the stream", async ({
 	expect,
 }) => {
-	const port = createFakePort();
-	const serial = await createStream(port);
+	const port = new FakeSerialPort();
+	const serial = await createFactory(port).createStream();
 	await serial.writeAsync(Uint8Array.from([0x15]));
 
-	expect(port.readable!.locked).toBe(true);
-	expect(port.writable!.locked).toBe(true);
+	await serial.close();
+
+	await expect(port.close()).resolves.toBeUndefined();
+});
+
+test("The port can be closed right after closing a stream that never wrote", async ({
+	expect,
+}) => {
+	const port = new FakeSerialPort();
+	const serial = await createFactory(port).createStream();
 
 	await serial.close();
 
-	expect(port.readable!.locked).toBe(false);
-	expect(port.writable!.locked).toBe(false);
+	await expect(port.close()).resolves.toBeUndefined();
 });
 
-test("closing the stream without writing releases both port locks before it resolves", async ({
-	expect,
-}) => {
-	const port = createFakePort();
-	const serial = await createStream(port);
+test("The port can be closed after reading has failed", async ({ expect }) => {
+	const port = new FakeSerialPort();
+	const serial = await createFactory(port).createStream();
+	await serial.writeAsync(Uint8Array.from([0x15]));
+
+	port.failReading();
+	await wait(1);
+	expect(serial.isOpen).toBe(false);
+	await serial.close();
+
+	await expect(port.close()).resolves.toBeUndefined();
+});
+
+test("The port can be closed after writing has failed", async ({ expect }) => {
+	const port = new FakeSerialPort({
+		write: () => Promise.reject(new Error("write failed")),
+	});
+	const serial = await createFactory(port).createStream();
+	await serial.writeAsync(Uint8Array.from([0x15]));
+	await wait(1);
 
 	await serial.close();
 
-	expect(port.readable!.locked).toBe(false);
-	expect(port.writable!.locked).toBe(false);
+	await expect(port.close()).resolves.toBeUndefined();
 });
 
-test("the same binding can be used for another stream after closing", async ({
+test("Closing the stream releases the port even when a write is stuck", async ({
 	expect,
 }) => {
-	const port = createFakePort();
-	const factory = new ZWaveSerialStreamFactory(
-		createWebSerialPortFactory(port),
-		createZWaveLogContainer({ enabled: false }),
-	);
+	vi.useFakeTimers({ toFake: ["setTimeout"] });
+	try {
+		const port = new FakeSerialPort({ write: () => new Promise(() => {}) });
+		const serial = await createFactory(port).createStream();
+		await serial.writeAsync(Uint8Array.from([0x15]));
+
+		const closePromise = serial.close();
+		await vi.runAllTimersAsync();
+		await closePromise;
+
+		expect(port.readable.locked).toBe(false);
+		expect(port.writable.locked).toBe(false);
+	} finally {
+		vi.useRealTimers();
+	}
+});
+
+test("The same binding reads and writes again after the stream was closed", async ({
+	expect,
+}) => {
+	const written: number[] = [];
+	const port = new FakeSerialPort({
+		write: async (chunk) => {
+			written.push(...chunk);
+		},
+	});
+	const factory = createFactory(port);
 
 	const first = await factory.createStream();
 	await first.writeAsync(Uint8Array.from([0x15]));
 	await first.close();
 
 	const second = await factory.createStream();
-	await expect(
-		second.writeAsync(Uint8Array.from([0x15])),
-	).resolves.toBeUndefined();
-	await second.close();
+	await second.writeAsync(Uint8Array.from([0x06]));
+	await wait(1);
+	expect(written).toEqual([0x15, 0x06]);
 
-	expect(port.readable!.locked).toBe(false);
-	expect(port.writable!.locked).toBe(false);
+	const reader = second.readable.getReader();
+	port.readController!.enqueue(Uint8Array.from([0x06]));
+	const { value } = await reader.read();
+	reader.releaseLock();
+	expect(value?.data).toEqual(0x06);
+
+	await second.close();
+	await expect(port.close()).resolves.toBeUndefined();
 });

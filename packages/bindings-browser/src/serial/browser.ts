@@ -1,5 +1,5 @@
 import { type ZWaveSerialBindingFactory } from "@zwave-js/serial";
-import { BytesView } from "@zwave-js/shared";
+import { type BytesView, noop } from "@zwave-js/shared";
 
 export function createWebSerialPortFactory(
 	port: SerialPort,
@@ -17,11 +17,9 @@ export function createWebSerialPortFactory(
 
 		const r = reader;
 		reader = undefined;
-		try {
-			await r?.cancel();
-		} finally {
-			r?.releaseLock();
-		}
+		// cancel() rejects when source.start() has already released the reader
+		await r?.cancel().catch(noop);
+		r?.releaseLock();
 	}
 
 	const sink: UnderlyingSink<BytesView> = {

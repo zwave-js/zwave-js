@@ -503,16 +503,13 @@ export function createESPHomeFactory(
 			},
 		};
 
-		let onClose: (() => void) | undefined;
-		let onError: (() => void) | undefined;
-
 		const source: UnderlyingSource<BytesView> = {
 			start(controller) {
 				// Store the controller so we can enqueue data when needed
 				sourceController = controller;
 
 				// Handle ESPHome connection events
-				onClose = () => {
+				socket.on("close", () => {
 					isOpen = false;
 					controller.error(
 						new ZWaveError(
@@ -520,8 +517,9 @@ export function createESPHomeFactory(
 							ZWaveErrorCodes.Driver_SerialPortClosed,
 						),
 					);
-				};
-				onError = () => {
+				});
+
+				socket.on("error", (_e) => {
 					isOpen = false;
 					controller.error(
 						new ZWaveError(
@@ -529,16 +527,12 @@ export function createESPHomeFactory(
 							ZWaveErrorCodes.Driver_SerialPortClosed,
 						),
 					);
-				};
-				socket.on("close", onClose);
-				socket.on("error", onError);
+				});
 			},
 			cancel() {
+				// Keep the socket's listeners. The sink's close() waits for "close",
+				// and an "error" without a listener would crash the process.
 				sourceController = undefined;
-				// Remove only the source's own listeners. The sink's close()
-				// must still see the socket's "close" event to resolve.
-				if (onClose) socket.off("close", onClose);
-				if (onError) socket.off("error", onError);
 			},
 		};
 

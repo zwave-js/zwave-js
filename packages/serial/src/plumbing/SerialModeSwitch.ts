@@ -1,4 +1,4 @@
-import { Bytes, type BytesView, getenv } from "@zwave-js/shared";
+import { Bytes, type BytesView, getenv, noop } from "@zwave-js/shared";
 
 import { bootloaderMenuPreamble } from "../parsers/BootloaderParsers.js";
 import { ZWaveSerialMode } from "../serialport/definitions.js";
@@ -125,7 +125,8 @@ export class SerialModeSwitch extends WritableStream<BytesView> {
 				if (IS_TEST) {
 					await write();
 				} else {
-					setImmediate(write);
+					// The write rejects when the stream gets closed in the meantime
+					setImmediate(() => void write().catch(noop));
 				}
 			},
 			abort: async (reason) => {

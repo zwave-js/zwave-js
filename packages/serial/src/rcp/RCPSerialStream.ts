@@ -16,12 +16,13 @@ import type {
 } from "node:stream/web";
 
 import type { LogContainer } from "@zwave-js/core";
-import { type BytesView, noop } from "@zwave-js/shared";
+import type { BytesView } from "@zwave-js/shared";
 
 import { SerialLogger } from "../log/Logger.js";
 import { MessageHeaders } from "../message/MessageHeaders.js";
 import { RCPParser } from "../parsers/RCPParser.js";
 import type { RCPSerialFrame } from "../parsers/RCPSerialFrame.js";
+import { SerialBindingPipes } from "../serialport/SerialBindingPipes.js";
 import type { ZWaveSerialBindingFactory } from "../serialport/ZWaveSerialStream.js";
 
 /** Re-usable stream factory to create new serial streams */
@@ -54,29 +55,16 @@ export class RCPSerialStream implements ReadableWritablePair<
 		logger: SerialLogger,
 	) {
 		this.logger = logger;
-		this.#abort = new AbortController();
-
-		// Expose the underlying sink as the writable side of this stream.
-		// We use an identity stream in the middle to pipe through, so we
-		// can properly abort the stream
-		const { readable: input, writable } = new TransformStream();
-		this.writable = writable;
-		const sinkStream = new WritableStream(sink);
-		void input
-			.pipeTo(sinkStream, { signal: this.#abort.signal })
-			.catch(noop);
 
 		// Pipe the underlying source through the parser to the readable side
 		const parser = new RCPParser(logger);
 		this.readable = parser.readable;
-		const sourceStream = new ReadableStream(source);
-		void sourceStream
-			.pipeTo(parser.writable, {
-				signal: this.#abort.signal,
-			})
-			.catch((_e) => {
+		this.#pipes = new SerialBindingPipes(source, sink, (source, signal) =>
+			source.pipeTo(parser.writable, { signal }).catch((_e) => {
 				this._isOpen = false;
-			});
+			}),
+		);
+		this.writable = this.#pipes.writable;
 	}
 
 	protected logger: SerialLogger;
@@ -85,27 +73,17 @@ export class RCPSerialStream implements ReadableWritablePair<
 	public readonly readable: ReadableStream<RCPSerialFrame>;
 	public readonly writable: WritableStream<BytesView>;
 
-	// Signal to close the underlying stream
-	#abort: AbortController;
+	#pipes: SerialBindingPipes;
 
-	public async close(): Promise<void> {
+	/**
+	 * Closes the stream. Resolves once the binding has released the
+	 * underlying resource, or after a timeout. Never rejects.
+	 */
+	public close(): Promise<void> {
 		this._isOpen = false;
-		// Close the underlying stream
-		if (this._writer) {
-			try {
-				this._writer?.releaseLock();
-				this._writer = undefined;
-				await this.writable.close();
-			} catch {
-				// ignore
-			}
-		}
-		this.#abort.abort();
-
-		return Promise.resolve();
-
-		// // Wait for streams to finish
-		// await this.#pipePromise;
+		this._writer?.releaseLock();
+		this._writer = undefined;
+		return this.#pipes.close();
 	}
 
 	private _isOpen: boolean = true;

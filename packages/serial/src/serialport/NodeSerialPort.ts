@@ -108,9 +108,12 @@ export function createNodeSerialPortFactory(
 			},
 		};
 
+		let onData: ((data: BytesView) => void) | undefined;
+
 		const source: UnderlyingSource<BytesView> = {
 			start(controller) {
-				serial.on("data", (data) => controller.enqueue(data));
+				onData = (data) => controller.enqueue(data);
+				serial.on("data", onData);
 				// Abort source controller too if the serial port closes
 				serial.on("close", (err?: DisconnectError) => {
 					if (err?.disconnected === true) {
@@ -125,7 +128,9 @@ export function createNodeSerialPortFactory(
 				});
 			},
 			cancel() {
-				serial.removeAllListeners();
+				// Keep the other listeners. The sink's close() waits for "close",
+				// and an "error" without a listener would crash the process.
+				if (onData) serial.off("data", onData);
 			},
 		};
 
