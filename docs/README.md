@@ -17,11 +17,7 @@ Z-Wave JS is the most advanced open source Z-Wave library available, with suppor
 
 [Jump right in](getting-started/quickstart.md) or [learn more](getting-started/integrators.md) about why you should use Z-Wave JS and how to integrate it!
 
-# Top Sponsors
-
-<p align="center">
-  <a href="https://www.nabucasa.com/" target="_blank"><img src="sponsors/nabucasa.png" width="320" alt="Nabu Casa" /></a>
-</p>
+[![A project from the Open Home Foundation](https://www.openhomefoundation.org/badges/ohf-project.png)](https://www.openhomefoundation.org/)
 
 <!--
 TODO: Move all this to the documentation
