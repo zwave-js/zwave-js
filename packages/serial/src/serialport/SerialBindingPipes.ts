@@ -11,8 +11,9 @@ export const CLOSE_TIMEOUT_MS = 2000;
  */
 export class SerialBindingPipes {
 	/**
-	 * @param pipeSource Pipes the binding's source to the consumer. It must pass
-	 * `signal` to every `pipeTo` and `pipeThrough` call.
+	 * @param pipeSource Pipes the data read from the binding into the stream's
+	 * parser and returns the pipe's promise. `close()` stops reading through
+	 * `signal`, so it must be passed to every `pipeTo()` and `pipeThrough()` call.
 	 */
 	public constructor(
 		source: UnderlyingSource<BytesView>,
@@ -22,21 +23,40 @@ export class SerialBindingPipes {
 			signal: AbortSignal,
 		) => Promise<void>,
 	) {
-		// Call the binding's close or abort hook at most once.
-		// Bindings may implement only one of them to release their resource.
-		const release = (hook: () => unknown): Promise<void> => {
-			this.#released ??= Promise.resolve().then(hook).then(noop, noop);
-			return this.#released;
-		};
-		const abortSink = (reason?: unknown) =>
-			release(() => (sink.abort ? sink.abort(reason) : sink.close?.()));
+		let released: Promise<void> | undefined;
+
+		// The binding's close or abort hook must run at most once
+		function releaseOnce(hook: () => unknown): Promise<void> {
+			released ??= Promise.resolve().then(hook).then(noop, noop);
+			return released;
+		}
+
+		function closeSink(): Promise<void> {
+			return releaseOnce(() => {
+				if (sink.close) {
+					return sink.close();
+				} else {
+					// Some bindings release their resource only in abort()
+					return sink.abort?.(undefined);
+				}
+			});
+		}
+
+		function abortSink(reason?: unknown): Promise<void> {
+			return releaseOnce(() => {
+				if (sink.abort) {
+					return sink.abort(reason);
+				} else {
+					// Some bindings release their resource only in close()
+					return sink.close?.();
+				}
+			});
+		}
+
 		this.#releaseSink = abortSink;
 		const guardedSink: UnderlyingSink<BytesView> = {
 			...sink,
-			close: () =>
-				release(() =>
-					sink.close ? sink.close() : sink.abort?.(undefined),
-				),
+			close: closeSink,
 			abort: abortSink,
 		};
 
@@ -63,7 +83,6 @@ export class SerialBindingPipes {
 	#abort = new AbortController();
 	#sinkPipe: Promise<void>;
 	#sourcePipe: Promise<void>;
-	#released: Promise<void> | undefined;
 	#releaseSink: () => Promise<void>;
 	#closePromise: Promise<void> | undefined;
 
@@ -79,17 +98,31 @@ export class SerialBindingPipes {
 
 	async #close(): Promise<void> {
 		let timer: ReturnType<typeof setTimeout> | undefined;
+		// Every wait below ends early when this resolves
 		const deadline = new Promise<void>((resolve) => {
 			timer = setTimeout(resolve, CLOSE_TIMEOUT_MS);
 		});
 		try {
 			// Close the writable side before aborting, so queued writes reach the binding
-			await Promise.race([this.writable.close().catch(noop), deadline]);
-			this.#abort.abort();
 			await Promise.race([
-				Promise.all([this.#sinkPipe, this.#sourcePipe.catch(noop)]),
+				// Resolves once all queued writes have entered the pipe to the sink
+				this.writable.close().catch(noop),
 				deadline,
 			]);
+
+			// Stop both pipes. This cancels the source and aborts the sink
+			// if the pipe has not closed it yet.
+			this.#abort.abort();
+			await Promise.race([
+				Promise.all([
+					// Settles after the sink's close or abort hook has finished
+					this.#sinkPipe,
+					// Settles after the source's cancel hook has finished
+					this.#sourcePipe.catch(noop),
+				]),
+				deadline,
+			]);
+
 			// Release the binding directly if the streams did not call its
 			// hooks. That happens when the sink has errored or a write is stuck.
 			await Promise.race([this.#releaseSink(), deadline]);

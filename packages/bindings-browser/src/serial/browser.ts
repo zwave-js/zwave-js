@@ -7,9 +7,11 @@ export function createWebSerialPortFactory(
 	let writer: WritableStreamDefaultWriter<BytesView> | undefined;
 	let reader: ReadableStreamDefaultReader<BytesView> | undefined;
 
-	// The port itself must stay open. Its owner manages it and may reuse it
-	// for another driver. Both locks must be released before this resolves,
-	// so the owner can call `port.close()` right after closing the driver.
+	/**
+	 * Releases the locks on the port's streams and leaves the port open, because
+	 * its owner may reuse it for another driver. Resolves only after both locks
+	 * are released, so the owner can call `port.close()` right away.
+	 */
 	async function releaseLocks(): Promise<void> {
 		const w = writer;
 		writer = undefined;
@@ -33,6 +35,8 @@ export function createWebSerialPortFactory(
 
 	const source: UnderlyingDefaultSource<BytesView> = {
 		async start(controller) {
+			// Keep a local reference, because releaseLocks() clears `reader`
+			// while this loop still runs
 			const r =
 				port.readable!.getReader() as ReadableStreamDefaultReader<BytesView>;
 			reader = r;
