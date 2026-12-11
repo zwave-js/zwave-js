@@ -117,6 +117,7 @@ export class ZWaveSerialStream implements ReadableWritablePair<
 	 */
 	public close(): Promise<void> {
 		this._isOpen = false;
+		// The pipes can only close the writable side after this lock is released
 		this._writer?.releaseLock();
 		this._writer = undefined;
 		return this.#pipes.close();

@@ -83,7 +83,7 @@ export class SerialBindingPipes {
 			timer = setTimeout(resolve, CLOSE_TIMEOUT_MS);
 		});
 		try {
-			// Let queued writes reach the binding, so it can close gracefully
+			// Close the writable side before aborting, so queued writes reach the binding
 			await Promise.race([this.writable.close().catch(noop), deadline]);
 			this.#abort.abort();
 			await Promise.race([
