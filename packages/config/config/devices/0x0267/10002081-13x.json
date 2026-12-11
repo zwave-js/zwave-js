@@ -117,11 +117,10 @@
 		{
 			"#": "21",
 			"label": "Device State",
-			"description": "0-99: stopped or off; 256-355: moving down or on; 512-611: moving up or on. Low byte is the reported position or level.",
+			"description": "Reports the raw state and last known blind position or dimming level.",
 			"valueSize": 2,
 			"minValue": 0,
-			"maxValue": 611,
-			"defaultValue": 0,
+			"maxValue": 767,
 			"readOnly": true
 		},
 		{
