@@ -4,6 +4,26 @@
 <!--
 	Add placeholder for next release with `wip` snippet
 -->
+## __WORK IN PROGRESS__
+### Bugfixes
+* Strip secrets from the serial port URL when logging it (#9587)
+* Fixed memory leaks in the task scheduler (#9585)
+* Fixed memory leaks and improve resource management in the value database (#9591)
+* Fixed an issue where serial streams would not be closed properly in certain situations (#9588)
+* Fixed an issue where failed Transport Service transmissions could leak command handlers (#9565)
+* 16-bit node IDs are now correctly parsed in learn mode callbacks (#9564)
+* Fixed a race condition between network cache switching and security bootstrapping when joining another network (#9192)
+* Fixed an issue where the echoed `KEX Set` could be sent more frequently than intended when joining a network (#9580)
+
+### Config file changes
+* Add double tap support to GE 14318 (#9571)
+* Change value size of NAS-WS01Z parameter 2 to 1 (#9577)
+* Group the FGRGBW-442 endpoints as one main device (#9563)
+
+### Changes under the hood
+* Fixed memory leaks in serial port tests (#9567)
+* Integration tests are now able to simulate learn mode, including S2 bootstrapping (#9566, #9570)
+
 ## 15.34.0 (2026-12-07)
 ### Features
 * Expose the currently configured serial port path on the driver instance (#9555)
