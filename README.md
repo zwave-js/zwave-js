@@ -43,10 +43,6 @@ If you'd like to help support the future of the project and make the Z-Wave worl
 
 - Contributing [configuration files](https://zwave-js.github.io/zwave-js/#/config-files/overview) for new devices, so we have our hands free for the actual development.
 - Sending us devices to test. Working with an actual device is much more efficient than trying to debug with logfiles.
-- Giving funds by becoming a [supporter](https://github.com/sponsors/AlCalzone). Personally or with your company, monthly or one-time - every little bit helps. [Read more](https://zwave-js.github.io/zwave-js/#/getting-started/integrators.md?id=how-to-support-the-development)...
+- Supporting the [Open Home Foundation](https://www.openhomefoundation.org/), which Z-Wave JS is part of.
 
-**Top Sponsors:**
-
-<p align="center">
-  <a href="https://www.nabucasa.com/" target="_blank"><img src="docs/sponsors/nabucasa.png" width="320" alt="Nabu Casa" /></a>
-</p>
+[![A project from the Open Home Foundation](https://www.openhomefoundation.org/badges/ohf-project.png)](https://www.openhomefoundation.org/)
