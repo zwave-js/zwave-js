@@ -161,3 +161,21 @@ test("close() gives up on a stuck write after the timeout and still releases the
 	expect(closed).toBe(true);
 	expect(abort).toHaveBeenCalledOnce();
 });
+
+test("A sink that is a class instance still receives writes", async ({
+	expect,
+}) => {
+	const written: number[] = [];
+	class ClassSink {
+		public write(chunk: BytesView): void {
+			written.push(...chunk);
+		}
+	}
+	const serial = await createStream(idleSource(), new ClassSink());
+
+	await serial.writeAsync(Uint8Array.from([0x15]));
+	await wait(1);
+	await serial.close();
+
+	expect(written).toEqual([0x15]);
+});

@@ -54,8 +54,10 @@ export class SerialBindingPipes {
 		}
 
 		this.#releaseSink = abortSink;
+		// Call the hooks on the sink itself, because it may be a class instance
 		const guardedSink: UnderlyingSink<BytesView> = {
-			...sink,
+			start: (controller) => sink.start?.(controller),
+			write: (chunk, controller) => sink.write?.(chunk, controller),
 			close: closeSink,
 			abort: abortSink,
 		};

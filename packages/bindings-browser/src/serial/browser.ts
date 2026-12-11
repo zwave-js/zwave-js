@@ -6,6 +6,7 @@ export function createWebSerialPortFactory(
 ): ZWaveSerialBindingFactory {
 	let writer: WritableStreamDefaultWriter<BytesView> | undefined;
 	let reader: ReadableStreamDefaultReader<BytesView> | undefined;
+	let readerReleased: Promise<void> | undefined;
 
 	/**
 	 * Releases the locks on the port's streams and leaves the port open, because
@@ -18,10 +19,16 @@ export function createWebSerialPortFactory(
 		w?.releaseLock();
 
 		const r = reader;
-		reader = undefined;
-		// cancel() rejects when source.start() has already released the reader
-		await r?.cancel().catch(noop);
-		r?.releaseLock();
+		if (r) {
+			reader = undefined;
+			readerReleased = r
+				.cancel()
+				// cancel() rejects when source.start() has already released the reader
+				.catch(noop)
+				.then(() => r.releaseLock());
+		}
+		// A second caller must wait for a cancel that is still running
+		await readerReleased;
 	}
 
 	const sink: UnderlyingSink<BytesView> = {

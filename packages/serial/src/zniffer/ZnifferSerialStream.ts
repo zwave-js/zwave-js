@@ -61,13 +61,21 @@ export class ZnifferSerialStream implements ReadableWritablePair<
 			ZnifferSerialFrame
 		>();
 		this.readable = readable;
-		this.#pipes = new SerialBindingPipes(source, sink, (source, signal) =>
-			source
-				.pipeThrough(new ZnifferParser(logger), { signal })
-				.pipeTo(output, { signal })
-				.catch((_e) => {
+		this.#pipes = new SerialBindingPipes(
+			source,
+			sink,
+			async (source, signal) => {
+				const parser = new ZnifferParser(logger);
+				// Use two pipes, because pipeThrough() hides the promise of the
+				// pipe from the binding. close() must wait for both.
+				const results = await Promise.allSettled([
+					source.pipeTo(parser.writable, { signal }),
+					parser.readable.pipeTo(output, { signal }),
+				]);
+				if (results.some((r) => r.status === "rejected")) {
 					this._isOpen = false;
-				}),
+				}
+			},
 		);
 		this.writable = this.#pipes.writable;
 	}
