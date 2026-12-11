@@ -4835,6 +4835,10 @@ export class Driver
 				=== ControllerRecoveryPhase.ACKTimeoutAfterReset
 		) {
 			// Either we can/could not do a soft reset or the controller is still timing out afterwards
+			// Reject the transaction, so the caller does not wait forever for a result
+			// that will never come. Otherwise, a task awaiting this command
+			// (e.g. an NVM backup) would never finish.
+			this.rejectTransaction(transaction, error);
 			void recoverByReopeningSerialport().catch(noop);
 
 			return true;
