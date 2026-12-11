@@ -80,7 +80,7 @@ export class ZWaveSerialStream implements ReadableWritablePair<
 		const { readable: input, writable } = new TransformStream();
 		this.writable = writable;
 		const sinkStream = new WritableStream(sink);
-		void input
+		this.#sinkPipe = input
 			.pipeTo(sinkStream, { signal: this.#abort.signal })
 			.catch(noop);
 
@@ -88,7 +88,7 @@ export class ZWaveSerialStream implements ReadableWritablePair<
 		this.parser = new ZWaveSerialParser(logger, this.#abort.signal);
 		this.readable = this.parser.readable;
 		const sourceStream = new ReadableStream(source);
-		void sourceStream
+		this.#sourcePipe = sourceStream
 			.pipeTo(this.parser.writable, {
 				signal: this.#abort.signal,
 			})
@@ -105,6 +105,8 @@ export class ZWaveSerialStream implements ReadableWritablePair<
 
 	// Signal to close the underlying stream
 	#abort: AbortController;
+	#sinkPipe: Promise<void>;
+	#sourcePipe: Promise<void>;
 
 	// Serial API parser
 	private parser: ZWaveSerialParser;
@@ -136,10 +138,9 @@ export class ZWaveSerialStream implements ReadableWritablePair<
 		}
 		this.#abort.abort();
 
-		return Promise.resolve();
-
-		// // Wait for streams to finish
-		// await this.#pipePromise;
+		// Wait until the binding has released the underlying resource,
+		// so the caller can reuse or close it right away
+		await Promise.all([this.#sinkPipe, this.#sourcePipe]);
 	}
 
 	private _isOpen: boolean = true;

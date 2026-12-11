@@ -111,11 +111,14 @@ export function createNodeSocketFactory(
 			},
 		};
 
+		let onData: ((data: BytesView) => void) | undefined;
+		let onClosed: (() => void) | undefined;
+
 		const source: UnderlyingSource<BytesView> = {
 			start(controller) {
-				socket.on("data", (data) => controller.enqueue(data));
+				onData = (data) => controller.enqueue(data);
 				// Abort source controller too if the serial port closes
-				socket.on("close", () => {
+				onClosed = () => {
 					isOpen = false;
 					controller.error(
 						new ZWaveError(
@@ -123,19 +126,19 @@ export function createNodeSocketFactory(
 							ZWaveErrorCodes.Driver_SerialPortClosed,
 						),
 					);
-				});
-				socket.on("error", (_e) => {
-					isOpen = false;
-					controller.error(
-						new ZWaveError(
-							`The serial port closed unexpectedly!`,
-							ZWaveErrorCodes.Driver_SerialPortClosed,
-						),
-					);
-				});
+				};
+				socket.on("data", onData);
+				socket.on("close", onClosed);
+				socket.on("error", onClosed);
 			},
 			cancel() {
-				socket.removeAllListeners();
+				// Remove only the source's own listeners. The sink's close()
+				// must still see the socket's "close" event to resolve.
+				if (onData) socket.off("data", onData);
+				if (onClosed) {
+					socket.off("close", onClosed);
+					socket.off("error", onClosed);
+				}
 			},
 		};
 

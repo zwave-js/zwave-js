@@ -5,48 +5,52 @@ export function createWebSerialPortFactory(
 	port: SerialPort,
 ): ZWaveSerialBindingFactory {
 	let writer: WritableStreamDefaultWriter<BytesView> | undefined;
+	let reader: ReadableStreamDefaultReader<BytesView> | undefined;
+
+	// The port itself must stay open. Its owner manages it and may reuse it
+	// for another driver. Both locks must be released before this resolves,
+	// so the owner can call `port.close()` right after closing the driver.
+	async function releaseLocks(): Promise<void> {
+		const w = writer;
+		writer = undefined;
+		w?.releaseLock();
+
+		const r = reader;
+		reader = undefined;
+		try {
+			await r?.cancel();
+		} finally {
+			r?.releaseLock();
+		}
+	}
 
 	const sink: UnderlyingSink<BytesView> = {
-		async close() {
-			writer?.releaseLock();
-			// Cancel and release the reader lock before returning. The port
-			// itself is intentionally not closed here — its lifecycle is managed
-			// externally. If sink.close() called port.close() while source.start()
-			// still holds the reader lock it would throw "Cannot cancel a locked
-			// stream", and closing the port here would also prevent the binding
-			// from being reused across driver restarts.
-			const r = reader;
-			reader = undefined;
-			await r?.cancel();
-			r?.releaseLock();
-		},
 		async write(chunk) {
 			writer ??= port.writable!.getWriter();
 			await writer.write(chunk);
 		},
+		close: releaseLocks,
+		abort: releaseLocks,
 	};
-
-	let reader: ReadableStreamDefaultReader<BytesView> | undefined;
 
 	const source: UnderlyingDefaultSource<BytesView> = {
 		async start(controller) {
-			reader =
+			const r =
 				port.readable!.getReader() as ReadableStreamDefaultReader<BytesView>;
+			reader = r;
 			try {
 				while (true) {
-					const { value, done } = await reader.read();
+					const { value, done } = await r.read();
 					if (done) {
 						break;
 					}
 					controller.enqueue(value);
 				}
 			} finally {
-				reader.releaseLock();
+				r.releaseLock();
 			}
 		},
-		async cancel() {
-			await reader?.cancel();
-		},
+		cancel: releaseLocks,
 	};
 
 	// Apparently the types flip-flop between being compatible and not being compatible
