@@ -1923,6 +1923,8 @@ export class Driver
 			attempt++
 		) {
 			try {
+				// The previous stream must release the port before it can be reopened
+				await this.serial?.close();
 				this.serial = await this.serialFactory!.createStream();
 				// Start reading from the serial port
 				void this.handleSerialData(this.serial);
@@ -3975,8 +3977,8 @@ export class Driver
 		);
 
 		if (this.serial != undefined) {
-			// Avoid spewing errors if the port was in the middle of receiving something
-			if (this.serial.isOpen) await this.serial.close();
+			// Close even after a read error, so the binding releases the port
+			await this.serial.close();
 			this.serial = undefined;
 		}
 
@@ -4802,7 +4804,7 @@ export class Driver
 				"Attempting to recover unresponsive controller by reopening the serial port...",
 				"warn",
 			);
-			if (this.serial.isOpen) await this.serial.close();
+			await this.serial.close();
 			await wait(1000);
 			try {
 				await this.openSerialport();

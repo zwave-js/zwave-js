@@ -16,13 +16,14 @@ import type {
 } from "node:stream/web";
 
 import type { LogContainer } from "@zwave-js/core";
-import { type BytesView, noop } from "@zwave-js/shared";
+import type { BytesView } from "@zwave-js/shared";
 
 import { SerialLogger } from "../log/Logger.js";
 import { MessageHeaders } from "../message/MessageHeaders.js";
 import type { ZWaveSerialFrame } from "../parsers/ZWaveSerialFrame.js";
 import { ZWaveSerialParser } from "../plumbing/ZWaveSerialParser.js";
 
+import { SerialBindingPipes } from "./SerialBindingPipes.js";
 import { ZWaveSerialMode } from "./definitions.js";
 
 /** The low level bindings used by ZWaveSerialStream.
@@ -72,29 +73,18 @@ export class ZWaveSerialStream implements ReadableWritablePair<
 		logger: SerialLogger,
 	) {
 		this.logger = logger;
-		this.#abort = new AbortController();
 
-		// Expose the underlying sink as the writable side of this stream.
-		// We use an identity stream in the middle to pipe through, so we
-		// can properly abort the stream
-		const { readable: input, writable } = new TransformStream();
-		this.writable = writable;
-		const sinkStream = new WritableStream(sink);
-		void input
-			.pipeTo(sinkStream, { signal: this.#abort.signal })
-			.catch(noop);
-
-		// Pipe the underlying source through the parser to the readable side
-		this.parser = new ZWaveSerialParser(logger, this.#abort.signal);
+		this.#pipes = new SerialBindingPipes(source, sink, (source, signal) => {
+			// Pipe the underlying source through the parser to the readable side
+			this.parser = new ZWaveSerialParser(logger, signal);
+			return source
+				.pipeTo(this.parser.writable, { signal })
+				.catch((_e) => {
+					this._isOpen = false;
+				});
+		});
+		this.writable = this.#pipes.writable;
 		this.readable = this.parser.readable;
-		const sourceStream = new ReadableStream(source);
-		void sourceStream
-			.pipeTo(this.parser.writable, {
-				signal: this.#abort.signal,
-			})
-			.catch((_e) => {
-				this._isOpen = false;
-			});
 	}
 
 	protected logger: SerialLogger;
@@ -103,11 +93,10 @@ export class ZWaveSerialStream implements ReadableWritablePair<
 	public readonly readable: ReadableStream<ZWaveSerialFrame>;
 	public readonly writable: WritableStream<BytesView>;
 
-	// Signal to close the underlying stream
-	#abort: AbortController;
+	#pipes: SerialBindingPipes;
 
 	// Serial API parser
-	private parser: ZWaveSerialParser;
+	private parser!: ZWaveSerialParser;
 
 	// Allow switching between modes
 	public get mode(): ZWaveSerialMode | undefined {
@@ -122,24 +111,16 @@ export class ZWaveSerialStream implements ReadableWritablePair<
 		this.parser.ignoreAckHighNibbleOnce();
 	}
 
-	public async close(): Promise<void> {
+	/**
+	 * Closes the stream. Resolves once the binding has released the
+	 * underlying resource, or after a timeout. Never rejects.
+	 */
+	public close(): Promise<void> {
 		this._isOpen = false;
-		// Close the underlying stream
-		if (this._writer) {
-			try {
-				this._writer?.releaseLock();
-				this._writer = undefined;
-				await this.writable.close();
-			} catch {
-				// ignore
-			}
-		}
-		this.#abort.abort();
-
-		return Promise.resolve();
-
-		// // Wait for streams to finish
-		// await this.#pipePromise;
+		// The pipes can only close the writable side after this lock is released
+		this._writer?.releaseLock();
+		this._writer = undefined;
+		return this.#pipes.close();
 	}
 
 	private _isOpen: boolean = true;

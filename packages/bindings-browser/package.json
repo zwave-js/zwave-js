@@ -47,14 +47,18 @@
   },
   "scripts": {
     "build": "tsc -b tsconfig.json --pretty",
-    "clean": "del-cli build/ \"*.tsbuildinfo\""
+    "clean": "del-cli build/ \"*.tsbuildinfo\"",
+    "test:ts": "vitest"
   },
   "devDependencies": {
     "@types/w3c-web-serial": "^1.0.8",
     "@typescript/native": "npm:typescript@7.0.2",
+    "@zwave-js/core": "workspace:*",
     "@zwave-js/serial": "workspace:*",
     "@zwave-js/shared": "workspace:*",
+    "alcalzone-shared": "^5.0.0",
     "del-cli": "^7.0.0",
+    "vitest": "~4.0.18",
     "zwave-js": "workspace:*"
   }
 }

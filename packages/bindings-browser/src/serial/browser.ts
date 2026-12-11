@@ -1,52 +1,65 @@
 import { type ZWaveSerialBindingFactory } from "@zwave-js/serial";
-import { BytesView } from "@zwave-js/shared";
+import type { BytesView } from "@zwave-js/shared";
 
 export function createWebSerialPortFactory(
 	port: SerialPort,
 ): ZWaveSerialBindingFactory {
 	let writer: WritableStreamDefaultWriter<BytesView> | undefined;
+	let reader: ReadableStreamDefaultReader<BytesView> | undefined;
+	let readerReleased: Promise<void> | undefined;
+
+	/**
+	 * Releases the locks on the port's streams and leaves the port open, because
+	 * its owner may reuse it for another driver. Resolves only after both locks
+	 * are released, so the owner can call `port.close()` right away.
+	 */
+	async function releaseLocks(): Promise<void> {
+		const w = writer;
+		writer = undefined;
+		w?.releaseLock();
+
+		const r = reader;
+		if (r) {
+			reader = undefined;
+			readerReleased = r
+				.cancel()
+				// cancel() rejects when source.start() has already released the reader
+				.catch(() => {})
+				.then(() => r.releaseLock());
+		}
+		// A second caller must wait for a cancel that is still running
+		await readerReleased;
+	}
 
 	const sink: UnderlyingSink<BytesView> = {
-		async close() {
-			writer?.releaseLock();
-			// Cancel and release the reader lock before returning. The port
-			// itself is intentionally not closed here — its lifecycle is managed
-			// externally. If sink.close() called port.close() while source.start()
-			// still holds the reader lock it would throw "Cannot cancel a locked
-			// stream", and closing the port here would also prevent the binding
-			// from being reused across driver restarts.
-			const r = reader;
-			reader = undefined;
-			await r?.cancel();
-			r?.releaseLock();
-		},
 		async write(chunk) {
 			writer ??= port.writable!.getWriter();
 			await writer.write(chunk);
 		},
+		close: releaseLocks,
+		abort: releaseLocks,
 	};
-
-	let reader: ReadableStreamDefaultReader<BytesView> | undefined;
 
 	const source: UnderlyingDefaultSource<BytesView> = {
 		async start(controller) {
-			reader =
+			// Keep a local reference, because releaseLocks() clears `reader`
+			// while this loop still runs
+			const r =
 				port.readable!.getReader() as ReadableStreamDefaultReader<BytesView>;
+			reader = r;
 			try {
 				while (true) {
-					const { value, done } = await reader.read();
+					const { value, done } = await r.read();
 					if (done) {
 						break;
 					}
 					controller.enqueue(value);
 				}
 			} finally {
-				reader.releaseLock();
+				r.releaseLock();
 			}
 		},
-		async cancel() {
-			await reader?.cancel();
-		},
+		cancel: releaseLocks,
 	};
 
 	// Apparently the types flip-flop between being compatible and not being compatible

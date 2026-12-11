@@ -1363,8 +1363,8 @@ export class RCPHost
 		this.rcpLog.print("Destroying RCP host...");
 
 		if (this.serial != undefined) {
-			// Avoid spewing errors if the port was in the middle of receiving something
-			if (this.serial.isOpen) await this.serial.close();
+			// Close even after a read error, so the binding releases the port
+			await this.serial.close();
 			this.serial = undefined;
 		}
 
