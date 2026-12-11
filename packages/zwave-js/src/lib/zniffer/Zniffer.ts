@@ -89,6 +89,7 @@ import {
 	num2hex,
 	pick,
 	setTimer,
+	stripURLSecrets,
 } from "@zwave-js/shared";
 import {
 	type DeferredPromise,
@@ -427,7 +428,9 @@ export class Zniffer extends TypedEventTarget<ZnifferEventCallbacks> {
 			if (
 				typeof this.bindings.serial.createFactoryByPath === "function"
 			) {
-				this.znifferLog.print(`opening serial port ${this.port}`);
+				this.znifferLog.print(
+					`opening serial port ${stripURLSecrets(this.port)}`,
+				);
 				binding = await this.bindings.serial.createFactoryByPath(
 					this.port,
 				);
