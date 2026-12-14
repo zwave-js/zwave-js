@@ -48,10 +48,9 @@ export function assertProvisioningEntry(
 	if (!isArray(arg.securityClasses)) {
 		fail("securityClasses must be an array");
 	} else if (
-		// Convert holes in sparse arrays to undefined
-		!Array.from(arg.securityClasses)
-			// because every() skips them
-			.every((sc: any) => typeof sc === "number" && sc in SecurityClass)
+		!arg.securityClasses.every(
+			(sc: any) => typeof sc === "number" && sc in SecurityClass,
+		)
 	) {
 		fail("securityClasses contains invalid entries");
 	} else if (
