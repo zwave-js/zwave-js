@@ -3,7 +3,7 @@ export class Timer {
 	readonly #delay?: number;
 	readonly #args: any[];
 
-	readonly #inner: NodeJS.Timeout;
+	#inner: NodeJS.Timeout;
 
 	/** @internal */
 	constructor(
@@ -35,7 +35,11 @@ export class Timer {
 			this.#inner.refresh();
 		} else {
 			globalThis.clearTimeout(this.#inner);
-			globalThis.setTimeout(this.#callback, this.#delay, ...this.#args);
+			this.#inner = globalThis.setTimeout(
+				this.#callback,
+				this.#delay,
+				...this.#args,
+			);
 		}
 		return this;
 	}
