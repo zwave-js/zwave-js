@@ -43,7 +43,10 @@ export function assertProvisioningEntry(
 	if (!isArray(arg.securityClasses)) {
 		fail("securityClasses must be an array");
 	} else if (
-		!arg.securityClasses.every((sc: any) => securityClassOrder.includes(sc))
+		// Convert holes in sparse arrays to undefined, because every() skips them
+		!Array.from(arg.securityClasses).every((sc: any) =>
+			securityClassOrder.includes(sc),
+		)
 	) {
 		fail("securityClasses contains invalid entries");
 	}
@@ -52,7 +55,7 @@ export function assertProvisioningEntry(
 		if (!isArray(arg.requestedSecurityClasses)) {
 			fail("requestedSecurityClasses must be an array");
 		} else if (
-			!arg.requestedSecurityClasses.every(
+			!Array.from(arg.requestedSecurityClasses).every(
 				(sc: any) => typeof sc === "number" && sc in SecurityClass,
 			)
 		) {
@@ -73,7 +76,7 @@ export function assertProvisioningEntry(
 		if (!isArray(arg.supportedProtocols)) {
 			fail("supportedProtocols must be an array");
 		} else if (
-			!arg.supportedProtocols.every(
+			!Array.from(arg.supportedProtocols).every(
 				(p: any) => typeof p === "number" && p in Protocols,
 			)
 		) {

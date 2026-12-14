@@ -96,6 +96,17 @@ test("should throw if the securityClasses are invalid", (t) => {
 			}),
 		{ messageMatches: "securityClasses contains invalid entries" },
 	);
+	assertZWaveError(
+		t.expect,
+		() =>
+			assertProvisioningEntry({
+				dsk,
+				status,
+				// oxlint-disable-next-line no-sparse-arrays
+				securityClasses: [SecurityClass.S2_Unauthenticated, ,],
+			}),
+		{ messageMatches: "securityClasses contains invalid entries" },
+	);
 });
 
 test("should throw if the requestedSecurityClasses are invalid", (t) => {
