@@ -9881,9 +9881,9 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 					// ignore
 				}
 			}
+			discardReceivedKeys();
 			// Forget the security classes the including node granted us
 			unGrantSecurityClasses();
-			discardReceivedKeys();
 			deleteTempKey();
 		};
 
@@ -10385,9 +10385,9 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 				errorMessage,
 				"warn",
 			);
+			discardReceivedKeys();
 			// Remember that we were NOT granted any S2 security classes
 			unGrantSecurityClasses();
-			discardReceivedKeys();
 			bootstrappingNode.removeCC(CommandClasses["Security 2"]);
 
 			return result;
