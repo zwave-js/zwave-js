@@ -145,12 +145,15 @@ export class SecurityManager {
 		this._nonceTimers.get(key)?.clear();
 		this._nonceStore.set(key, entry);
 		if (free) this._freeNonceIDs.add(key);
-		this._nonceTimers.set(
-			key,
-			setTimer(() => {
-				this.expireNonce(key);
-			}, this.nonceTimeout).unref(),
-		);
+		// Skip the expiry timer for an infinite timeout because timers clamp such a delay to 1 ms
+		if (Number.isFinite(this.nonceTimeout)) {
+			this._nonceTimers.set(
+				key,
+				setTimer(() => {
+					this.expireNonce(key);
+				}, this.nonceTimeout).unref(),
+			);
+		}
 	}
 
 	/** Deletes ALL nonces that were issued for a given node */
