@@ -399,7 +399,7 @@ export class CCAPI {
 			);
 			let ret = false;
 			for (const node of supportingNodes) {
-				ret ||= this.host.schedulePoll(
+				const scheduled = this.host.schedulePoll(
 					node.id,
 					{
 						commandClass: this.ccId,
@@ -409,6 +409,7 @@ export class CCAPI {
 					},
 					{ timeoutMs, expectedValue },
 				);
+				ret ||= scheduled;
 			}
 			return ret;
 		} else {
