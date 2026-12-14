@@ -962,10 +962,15 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 
 		// And that the entry contains valid data
 		assertProvisioningEntry(entry);
-		this.assertProvisionedKeysConfigured(
-			entry,
-			entry.protocol ?? entry.supportedProtocols?.[0] ?? Protocols.ZWave,
-		);
+		// Inactive entries are not included, so their keys are checked when they are activated again
+		if (entry.status !== ProvisioningEntryStatus.Inactive) {
+			this.assertProvisionedKeysConfigured(
+				entry,
+				entry.protocol
+					?? entry.supportedProtocols?.[0]
+					?? Protocols.ZWave,
+			);
+		}
 
 		const provisioningList = [...this.provisioningList];
 		const index = provisioningList.findIndex((e) => e.dsk === entry.dsk);

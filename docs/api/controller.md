@@ -249,7 +249,7 @@ If the `protocol` field is set to `Protocols.ZWaveLongRange`, the node will be i
 
 > [!ATTENTION] This method will throw when SmartStart is not supported by the controller!
 
-> [!ATTENTION] This method will also throw when the entry grants a security class that has no network key configured for the entry's protocol.
+> [!ATTENTION] This method will also throw when an active entry grants a security class that has no network key configured for the entry's protocol.
 
 The parameter has the following shape:
 
