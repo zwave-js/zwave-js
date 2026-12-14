@@ -107,13 +107,16 @@ export function handleAssociationRemove(
 		return;
 	}
 
+	// Association Remove only targets NodeID destinations. The controller
+	// supports Multi Channel Association, so it must keep End Point destinations.
 	if (!command.nodeIds?.length) {
-		// clear
-		controller.associations = [];
+		controller.associations = controller.associations.filter(
+			({ endpoint }) => endpoint !== undefined,
+		);
 	} else {
 		controller.associations = controller.associations.filter(
 			({ nodeId, endpoint }) =>
-				endpoint === undefined && !command.nodeIds!.includes(nodeId),
+				endpoint !== undefined || !command.nodeIds!.includes(nodeId),
 		);
 	}
 }
