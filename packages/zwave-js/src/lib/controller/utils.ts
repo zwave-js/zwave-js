@@ -4,6 +4,7 @@ import {
 	ZWaveError,
 	ZWaveErrorCodes,
 	isValidDSK,
+	securityClassOrder,
 } from "@zwave-js/core";
 import { isArray, isObject } from "alcalzone-shared/typeguards";
 
@@ -14,8 +15,14 @@ import {
 	ProvisioningEntryStatus,
 } from "./Inclusion.js";
 
+/**
+ * Throws if the argument is not a valid provisioning entry.
+ * @param isUsedForInclusion Set this when the entry is used to include a node right away, ignoring its status.
+ * The entry must then grant only security classes that can be used for inclusion, even when it is inactive.
+ */
 export function assertProvisioningEntry(
-	arg: any,
+	arg: unknown,
+	isUsedForInclusion: boolean = false,
 ): asserts arg is PlannedProvisioningEntry {
 	function fail(why: string): never {
 		throw new ZWaveError(
@@ -44,6 +51,14 @@ export function assertProvisioningEntry(
 	} else if (
 		!arg.securityClasses.every(
 			(sc: any) => typeof sc === "number" && sc in SecurityClass,
+		)
+	) {
+		fail("securityClasses contains invalid entries");
+	} else if (
+		// Allow deactivating entries with unusable security classes
+		(isUsedForInclusion || arg.status !== ProvisioningEntryStatus.Inactive)
+		&& !arg.securityClasses.every((sc: any) =>
+			securityClassOrder.includes(sc),
 		)
 	) {
 		fail("securityClasses contains invalid entries");

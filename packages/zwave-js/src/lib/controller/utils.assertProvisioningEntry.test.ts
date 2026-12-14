@@ -76,6 +76,51 @@ test("should throw if the securityClasses are invalid", (t) => {
 			}),
 		{ messageMatches: "securityClasses contains invalid entries" },
 	);
+	assertZWaveError(
+		t.expect,
+		() =>
+			assertProvisioningEntry({
+				dsk,
+				status: ProvisioningEntryStatus.Active,
+				securityClasses: [SecurityClass.None],
+			}),
+		{ messageMatches: "securityClasses contains invalid entries" },
+	);
+	assertZWaveError(
+		t.expect,
+		() =>
+			assertProvisioningEntry({
+				dsk,
+				status: ProvisioningEntryStatus.Active,
+				securityClasses: [SecurityClass.Temporary],
+			}),
+		{ messageMatches: "securityClasses contains invalid entries" },
+	);
+});
+
+test("should accept unusable securityClasses for inactive entries, unless they are included now", (t) => {
+	const entry = {
+		dsk,
+		status: ProvisioningEntryStatus.Inactive,
+		securityClasses: [SecurityClass.None, SecurityClass.Temporary],
+	};
+	t.expect(() => assertProvisioningEntry(entry)).not.toThrow();
+	assertZWaveError(t.expect, () => assertProvisioningEntry(entry, true), {
+		messageMatches: "securityClasses contains invalid entries",
+	});
+});
+
+test("should throw for unknown securityClasses in inactive entries", (t) => {
+	assertZWaveError(
+		t.expect,
+		() =>
+			assertProvisioningEntry({
+				dsk,
+				status: ProvisioningEntryStatus.Inactive,
+				securityClasses: [99],
+			}),
+		{ messageMatches: "securityClasses contains invalid entries" },
+	);
 });
 
 test("should throw if the requestedSecurityClasses are invalid", (t) => {

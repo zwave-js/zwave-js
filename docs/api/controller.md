@@ -51,6 +51,8 @@ The options parameter is used to specify the inclusion strategy and provide call
 
 > [!NOTE] We've compiled some [guidelines](usage/s2-inclusion.md) how to tackle inclusion from the UI side, especially for Security S2.
 
+> [!ATTENTION] When a `provisioning` entry is passed, this method throws if the entry grants a security class that has no network key configured. The same applies to `replaceFailedNode`.
+
 Depending on the chosen inclusion strategy, the options object requires additional properties:
 
 <!-- #import InclusionOptions from "zwave-js" -->
@@ -246,6 +248,8 @@ Adds the given entry (DSK and security classes) to the controller's SmartStart p
 If the `protocol` field is set to `Protocols.ZWaveLongRange`, the node will be included using Z-Wave Long Range instead of Z-Wave Classic.
 
 > [!ATTENTION] This method will throw when SmartStart is not supported by the controller!
+
+> [!ATTENTION] This method will also throw when an active entry grants a security class that has no network key configured for the entry's protocol.
 
 The parameter has the following shape:
 
