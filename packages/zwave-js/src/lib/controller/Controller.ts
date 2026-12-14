@@ -9849,6 +9849,16 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 			receivedKeys.clear();
 		};
 
+		// The cache can still hold keys from an earlier membership in this network
+		const cacheReceivedKeys = () => {
+			for (const secClass of securityClassOrder) {
+				this.driver.cacheSet(
+					cacheKeys.controller.securityKeys(secClass),
+					receivedKeys.get(secClass),
+				);
+			}
+		};
+
 		let dskHidden = false;
 		const applicationHideDSK = () => {
 			if (dskHidden) return;
@@ -9872,6 +9882,7 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 			// Forget the security classes the including node granted us
 			unGrantSecurityClasses();
 			discardReceivedKeys();
+			cacheReceivedKeys();
 			deleteTempKey();
 		};
 
@@ -10192,11 +10203,12 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 							&& (cc instanceof Security2CCNetworkKeyReport
 								|| cc instanceof Security2CCKEXFail),
 						inclusionTimeouts.TB4,
+						this.destroyed.signal,
 					)
 					.catch(() => "timeout" as const);
 
 				await api.requestNetworkKey(key);
-				const keyReport = await keyReportPromise;
+				const keyReport = await this.raceDestroyed(keyReportPromise);
 
 				if (keyReport === "timeout") return abortTimeout();
 				if (keyReport instanceof Security2CCKEXFail) {
@@ -10272,17 +10284,20 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 				securityManager.deleteNonce(bootstrappingNode.id);
 
 				// Wait for including node to send its public key
-				const transferEnd = await this.driver
-					.waitForCommand<
-						Security2CCTransferEnd | Security2CCKEXFail
-					>(
-						(cc) =>
-							cc.nodeId === bootstrappingNode.id
-							&& (cc instanceof Security2CCTransferEnd
-								|| cc instanceof Security2CCKEXFail),
-						inclusionTimeouts.TB5,
-					)
-					.catch(() => "timeout" as const);
+				const transferEnd = await this.raceDestroyed(
+					this.driver
+						.waitForCommand<
+							Security2CCTransferEnd | Security2CCKEXFail
+						>(
+							(cc) =>
+								cc.nodeId === bootstrappingNode.id
+								&& (cc instanceof Security2CCTransferEnd
+									|| cc instanceof Security2CCKEXFail),
+							inclusionTimeouts.TB5,
+							this.destroyed.signal,
+						)
+						.catch(() => "timeout" as const),
+				);
 
 				if (transferEnd === "timeout") return abortTimeout();
 				if (transferEnd instanceof Security2CCKEXFail) {
@@ -10327,12 +10342,7 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 				);
 			}
 			// And store the keys
-			for (const [secClass, key] of receivedKeys) {
-				this.driver.cacheSet(
-					cacheKeys.controller.securityKeys(secClass),
-					key,
-				);
-			}
+			cacheReceivedKeys();
 
 			this.driver.driverLog.print(
 				logText(
@@ -10353,6 +10363,7 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 		} catch (e) {
 			if (isControllerTeardownError(e)) {
 				applicationHideDSK();
+				discardReceivedKeys();
 				throw e;
 			}
 			let errorMessage = `Security S2 bootstrapping failed, no S2 security classes were granted`;
@@ -10376,6 +10387,7 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 			// Remember that we were NOT granted any S2 security classes
 			unGrantSecurityClasses();
 			discardReceivedKeys();
+			cacheReceivedKeys();
 			bootstrappingNode.removeCC(CommandClasses["Security 2"]);
 
 			return result;
