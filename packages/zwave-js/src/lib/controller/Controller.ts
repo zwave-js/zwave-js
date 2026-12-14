@@ -9907,10 +9907,6 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 			return SecurityBootstrapFailure.NodeCanceled;
 		};
 
-		// Remove keys from an earlier membership in this network from the cache.
-		// Only a successful bootstrapping stores the received keys.
-		cacheReceivedKeys();
-
 		try {
 			// Send with our desired keys
 			await api.requestKeys({
@@ -10454,6 +10450,19 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 
 			// Nodes keep references to the databases they are created with
 			await this.driver.prepareForJoinedNetwork();
+
+			// Remove keys from an earlier membership in this network from the cache.
+			// Only a successful security bootstrapping stores the received keys.
+			for (const secClass of securityClassOrder) {
+				this.driver.cacheSet(
+					cacheKeys.controller.securityKeys(secClass),
+					undefined,
+				);
+				this.driver.cacheSet(
+					cacheKeys.controller.securityKeysLongRange(secClass),
+					undefined,
+				);
+			}
 
 			// Figure out the controller's network role
 			await this.getControllerCapabilities();
