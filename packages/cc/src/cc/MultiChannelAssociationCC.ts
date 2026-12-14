@@ -308,28 +308,43 @@ export class MultiChannelAssociationCCAPI extends PhysicalCCAPI {
 				);
 			const removeAll =
 				!options.nodeIds?.length && !options.endpoints?.length;
+
+			const isNodeInGroup = (
+				nodeId: number,
+				destinations: readonly AssociationAddress[],
+			): boolean =>
+				destinations.some(
+					(d) => d.nodeId === nodeId && d.endpoint == undefined,
+				);
+			// The cache stores bit-addressed endpoints as single endpoints
+			const isEndpointInGroup = (
+				address: EndpointAddress,
+				destinations: readonly AssociationAddress[],
+			): boolean => {
+				const endpoints = new Set([address.endpoint].flat());
+				return destinations.some(
+					(d) =>
+						d.nodeId === address.nodeId
+						&& d.endpoint != undefined
+						&& endpoints.has(d.endpoint),
+				);
+			};
+
 			for (const [group, destinations] of currentDestinations) {
-				const nodeIds =
-					options.nodeIds?.filter((id) =>
-						destinations.some(
-							(d) => d.nodeId === id && d.endpoint == undefined,
-						),
-					) ?? [];
-				const endpoints =
-					options.endpoints?.filter((e) =>
-						destinations.some(
-							(d) =>
-								d.nodeId === e.nodeId
-								&& d.endpoint != undefined
-								&& [e.endpoint].flat().includes(d.endpoint),
-						),
-					) ?? [];
+				// Find the requested destinations that are in this group
+				const nodeIds = (options.nodeIds ?? []).filter((id) =>
+					isNodeInGroup(id, destinations),
+				);
+				const endpoints = (options.endpoints ?? []).filter((e) =>
+					isEndpointInGroup(e, destinations),
+				);
 				// Skip groups without a requested destination because
 				// a Remove with empty lists clears the whole group
 				if (!removeAll && !nodeIds.length && !endpoints.length) {
 					continue;
 				}
 
+				// Remove them from this group
 				const cc = new MultiChannelAssociationCCRemove({
 					nodeId: this.endpoint.nodeId,
 					endpointIndex: this.endpoint.index,
