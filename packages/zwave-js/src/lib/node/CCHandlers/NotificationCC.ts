@@ -250,22 +250,30 @@ export function handleNotificationReport(
 			});
 		}
 
-		// Skip the whole report for enum values the registry does not define.
-		// The bare state value would map to a wrong enum label for "replace" enums,
-		// and the heuristics below would update the synthetic door/window values.
 		if (
 			valueConfig?.type === "state"
 			&& valueConfig.parameter?.type === "enum"
 			&& typeof command.eventParameters === "number"
 			&& !(command.eventParameters in valueConfig.parameter.values)
 		) {
+			const message = `[handleNotificationReport] ignoring undefined enum value ${num2hex(
+				command.eventParameters,
+			)} for ${notificationName} - ${valueConfig.label}`;
+			if (
+				getNotificationEnumBehavior(notification, valueConfig)
+				=== "replace"
+			) {
+				// Skip the whole report because the bare state value would map
+				// to a wrong enum label
+				ctx.logNode(node.id, { message, level: "warn" });
+				return;
+			}
+			// The state is still valid without the enum value
 			ctx.logNode(node.id, {
-				message: `[handleNotificationReport] ignoring undefined enum value ${num2hex(
-					command.eventParameters,
-				)} for ${notificationName} - ${valueConfig.label}`,
+				message: `${message}, keeping the state`,
 				level: "warn",
 			});
-			return;
+			command.eventParameters = undefined;
 		}
 
 		// Perform some heuristics on the known notification
