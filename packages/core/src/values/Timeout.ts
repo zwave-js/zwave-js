@@ -46,24 +46,28 @@ export class Timeout {
 		);
 	}
 
-	/** Parses a timeout as represented in Report commands */
-	public static parse(payload: number): Timeout;
-	public static parse(payload: undefined): undefined;
+	/**
+	 * Parses a timeout as represented in Report commands.
+	 * Returns `undefined` for the reserved values 0x3D-0x40.
+	 */
 	public static parse(payload?: number): Timeout | undefined {
 		if (payload == undefined) return undefined;
+		if (payload === 0x00) return new Timeout(0, "none");
 		if (payload === 0xff) return new Timeout(0, "infinite");
-		const isMinutes = !!(payload & 0b0100_0000);
-		const value = (payload & 0b0011_1111) + (isMinutes ? 1 : 0); // minutes start at 1
-		return new Timeout(value, isMinutes ? "minutes" : "seconds");
+		if (payload <= 0x3c) return new Timeout(payload, "seconds");
+		// 0x41 encodes 2 minutes
+		if (payload >= 0x41) return new Timeout(payload - 0x3f, "minutes");
 	}
 
 	/** Serializes a timeout for a Set command */
 	public serialize(): number {
 		if (this.unit === "infinite") return 0xff;
-		if (this.unit === "none") return 0x00;
+		if (this.unit === "none" || this._value === 0) return 0x00;
 
-		const isMinutes = this.unit === "minutes";
-		return (isMinutes ? 0b0100_0000 : 0) | (this._value & 0b0011_1111);
+		if (this.unit === "seconds") return clamp(this._value, 1, 60);
+		// The minutes range starts at 2, so send 1 minute as 60 seconds
+		if (this._value < 2) return 0x3c;
+		return 0x3f + clamp(this._value, 2, 191);
 	}
 
 	public toJSON(): string | JSONObject {
