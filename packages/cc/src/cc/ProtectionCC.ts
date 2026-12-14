@@ -896,7 +896,12 @@ export class ProtectionCCTimeoutReport extends ProtectionCC {
 		ctx: CCParsingContext,
 	): ProtectionCCTimeoutReport {
 		validatePayload(raw.payload.length >= 1);
-		const timeout: Timeout = Timeout.parse(raw.payload[0]);
+		const timeout = Timeout.parse(raw.payload[0]);
+		if (!timeout) {
+			validatePayload.fail(
+				`Reserved Protection timeout value 0x${raw.payload[0].toString(16)}`,
+			);
+		}
 
 		return new this({
 			nodeId: ctx.sourceNodeId,
@@ -942,9 +947,16 @@ export class ProtectionCCTimeoutSet extends ProtectionCC {
 		ctx: CCParsingContext,
 	): ProtectionCCTimeoutSet {
 		validatePayload(raw.payload.length >= 1);
+		const timeout = Timeout.parse(raw.payload[0]);
+		if (!timeout) {
+			validatePayload.fail(
+				`Reserved Protection timeout value 0x${raw.payload[0].toString(16)}`,
+			);
+		}
+
 		return new this({
 			nodeId: ctx.sourceNodeId,
-			timeout: Timeout.parse(raw.payload[0]),
+			timeout,
 		});
 	}
 
