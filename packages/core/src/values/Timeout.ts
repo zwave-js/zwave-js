@@ -15,7 +15,9 @@ export class Timeout {
 		value: number,
 		public unit: TimeoutUnit,
 	) {
-		if (value === 0) this.unit = "none";
+		if (value === 0 && (unit === "seconds" || unit === "minutes")) {
+			this.unit = "none";
+		}
 		switch (unit) {
 			case "none":
 			case "infinite":
