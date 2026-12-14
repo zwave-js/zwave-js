@@ -15,6 +15,7 @@
 
 ## Tools and Tasks
 
+- In a fresh checkout or worktree, run `yarn`, then `yarn bootstrap`, then `yarn build` before anything else. Without `yarn bootstrap`, linting and the pre-commit hook fail because `@zwave-js/eslint-plugin` is not built.
 - To compile the project, prefer building the entire project with `yarn build`. If absolutely necessary, you can build a single package with `yarn build <package-name>`.
 - For any task that authors or reviews device configuration files, use the repository's `zwave-dev` MCP tools as the primary interface. Do not replace its template resolution and targeted diagnostics with manual `$import` tracing or repository-wide lint commands.
 
