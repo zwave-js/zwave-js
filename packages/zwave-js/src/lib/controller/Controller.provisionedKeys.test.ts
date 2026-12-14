@@ -127,6 +127,28 @@ test("provisionSmartStartNode() skips the check for inactive entries, but not wh
 	);
 });
 
+test("A rejected update of an entry returned by getProvisioningEntry() keeps the stored entry unchanged", ({
+	context,
+	expect,
+}) => {
+	const { driver } = context;
+	driver.controller.provisionSmartStartNode({
+		dsk,
+		securityClasses: [SecurityClass.S2_Unauthenticated],
+	});
+
+	const entry = driver.controller.getProvisioningEntry(dsk)!;
+	entry.securityClasses.push(SecurityClass.S2_AccessControl);
+	assertZWaveError(
+		expect,
+		() => driver.controller.provisionSmartStartNode(entry),
+		{ errorCode: ZWaveErrorCodes.Argument_Invalid },
+	);
+	expect(
+		driver.controller.getProvisioningEntry(dsk)?.securityClasses,
+	).toStrictEqual([SecurityClass.S2_Unauthenticated]);
+});
+
 test("provisionSmartStartNode() checks Long Range entries only for the security classes Long Range supports", ({
 	context,
 	expect,

@@ -1084,6 +1084,7 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 		if (entry) {
 			const ret: SmartStartProvisioningEntry = {
 				...entry,
+				securityClasses: [...entry.securityClasses],
 			};
 			const node =
 				typeof dskOrNodeId === "string"
