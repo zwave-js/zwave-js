@@ -4084,17 +4084,21 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 		// * use no encryption otherwise
 		if (newNode.supportsCC(CommandClasses["Security 2"])) {
 			bootstrapFailure = await this.secureBootstrapS2(newNode);
-			if (bootstrapFailure == undefined) {
-				const actualSecurityClass = newNode.getHighestSecurityClass();
-				if (
-					actualSecurityClass == undefined
-					|| actualSecurityClass < SecurityClass.S2_Unauthenticated
-				) {
-					bootstrapFailure = SecurityBootstrapFailure.Unknown;
-				}
-			}
 			if (bootstrapFailure != undefined) {
 				newNode.failedS2Bootstrapping = true;
+			} else {
+				const actualSecurityClass = newNode.getHighestSecurityClass();
+				if (actualSecurityClass == SecurityClass.S0_Legacy) {
+					// S0 is considered insecure if both controller and node are S2-capable
+					bootstrapFailure = SecurityBootstrapFailure.S0Downgrade;
+					this.driver.controllerLog.logNode(newNode.id, {
+						message: "Possible S0 downgrade attack detected!",
+						level: "warn",
+					});
+				} else if (!securityClassIsS2(actualSecurityClass)) {
+					bootstrapFailure = SecurityBootstrapFailure.Unknown;
+					newNode.failedS2Bootstrapping = true;
+				}
 			}
 		} else if (
 			newNode.supportsCC(CommandClasses.Security)
@@ -4477,16 +4481,49 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 				return SecurityBootstrapFailure.ParameterMismatch;
 			}
 
-			const supportedKeys = kexParams.requestedKeys.filter((k) =>
+			const knownKeys = kexParams.requestedKeys.filter((k) =>
 				securityClassOrder.includes(k as any),
 			);
-			if (!supportedKeys.length) {
+			if (!knownKeys.length) {
 				this.driver.controllerLog.logNode(node.id, {
 					message: `Security S2 bootstrapping failed: None of the requested security classes are supported.`,
 					level: "warn",
 				});
 				await abort(KEXFailType.NoKeyMatch);
 				return SecurityBootstrapFailure.ParameterMismatch;
+			}
+
+			const supportedKeys = knownKeys.filter((k) =>
+				securityManager.hasKeysForSecurityClass(k),
+			);
+			const missingKeys = knownKeys.filter(
+				(k) => !supportedKeys.includes(k),
+			);
+			// A provisioning entry grants its classes without asking the user,
+			// so a missing key must not silently lower the granted security
+			const provisionedKeys =
+				inclusionOptions && "provisioning" in inclusionOptions
+					? inclusionOptions.provisioning?.securityClasses
+					: undefined;
+			if (
+				!supportedKeys.length
+				|| missingKeys.some((k) => provisionedKeys?.includes(k))
+			) {
+				this.driver.controllerLog.logNode(node.id, {
+					message: logText(
+						"Security S2 bootstrapping failed: No network key is configured for these requested security classes:",
+						{
+							nested: logList(
+								missingKeys.map((k) =>
+									getEnumMemberName(SecurityClass, k),
+								),
+							),
+						},
+					),
+					level: "warn",
+				});
+				await abort(KEXFailType.NoKeyMatch);
+				return SecurityBootstrapFailure.NoKeysConfigured;
 			}
 
 			// TODO: Validate client-side auth if requested
@@ -7114,17 +7151,21 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 				options,
 				true,
 			);
-			if (bootstrapFailure == undefined) {
-				const actualSecurityClass = newNode.getHighestSecurityClass();
-				if (
-					actualSecurityClass == undefined
-					|| actualSecurityClass < SecurityClass.S2_Unauthenticated
-				) {
-					bootstrapFailure = SecurityBootstrapFailure.Unknown;
-				}
-			}
 			if (bootstrapFailure != undefined) {
 				newNode.failedS2Bootstrapping = true;
+			} else {
+				const actualSecurityClass = newNode.getHighestSecurityClass();
+				if (actualSecurityClass == SecurityClass.S0_Legacy) {
+					// S0 is considered insecure if both controller and node are S2-capable
+					bootstrapFailure = SecurityBootstrapFailure.S0Downgrade;
+					this.driver.controllerLog.logNode(newNode.id, {
+						message: "Possible S0 downgrade attack detected!",
+						level: "warn",
+					});
+				} else if (!securityClassIsS2(actualSecurityClass)) {
+					bootstrapFailure = SecurityBootstrapFailure.Unknown;
+					newNode.failedS2Bootstrapping = true;
+				}
 			}
 		} else if (strategy === InclusionStrategy.Security_S0) {
 			bootstrapFailure = await this.secureBootstrapS0(
