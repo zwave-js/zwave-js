@@ -2113,6 +2113,13 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 		return false;
 	}
 
+	/** Starts the hardware watchdog again if the `watchdog` feature is enabled */
+	private async restartWatchdog(): Promise<void> {
+		if (this.driver.options.features.watchdog) {
+			await this.startWatchdog();
+		}
+	}
+
 	private _inclusionState: InclusionState = InclusionState.Idle;
 	public get inclusionState(): InclusionState {
 		return this._inclusionState;
@@ -8586,6 +8593,7 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 		const self = this;
 
 		let rfRestored = false;
+		let watchdogRestored = false;
 
 		return {
 			priority: TaskPriority.Normal,
@@ -8615,6 +8623,7 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 						// resulting in extremely strange controller behavior after a backup. To work around this, restart the stick if possible
 						yield* waitFor(self.driver.trySoftReset());
 						// Soft-resetting will enable the watchdog again
+						watchdogRestored = true;
 					} else {
 						ret = yield* waitFor(self.backupNVMRaw500(onProgress));
 					}
@@ -8623,6 +8632,10 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 					// Whatever happens, turn Z-Wave radio back on
 					yield* waitFor(self.toggleRF(true));
 					rfRestored = true;
+					if (!watchdogRestored) {
+						yield* waitFor(self.restartWatchdog());
+						watchdogRestored = true;
+					}
 				}
 
 				// TODO: You can also get away with eliding all the 0xff pages. The NVR also holds the page size of the NVM (NVMP),
@@ -8635,6 +8648,9 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 				// Turn the radio back on when the task is dropped before it could do so itself
 				if (!rfRestored) {
 					await self.toggleRF(true);
+				}
+				if (!watchdogRestored) {
+					await self.restartWatchdog();
 				}
 			},
 		};
@@ -8805,6 +8821,7 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 		const self = this;
 
 		let rfRestored = false;
+		let watchdogRestored = false;
 
 		return {
 			priority: TaskPriority.Normal,
@@ -8852,6 +8869,8 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 					// If the process fails, at least turn the Z-Wave radio back on
 					yield* waitFor(self.toggleRF(true));
 					rfRestored = true;
+					yield* waitFor(self.restartWatchdog());
+					watchdogRestored = true;
 
 					// And re-throw the error with a more descriptive message
 					const message =
@@ -8886,6 +8905,8 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 					// If the process fails, at least turn the Z-Wave radio back on
 					yield* waitFor(self.toggleRF(true));
 					rfRestored = true;
+					yield* waitFor(self.restartWatchdog());
+					watchdogRestored = true;
 
 					// And re-throw the error with a more descriptive message
 					const message =
@@ -8895,8 +8916,9 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 					throw e;
 				}
 
-				// The soft reset that follows a successful restore re-enables the radio
+				// The soft reset that follows a successful restore re-enables the radio and the watchdog
 				rfRestored = true;
+				watchdogRestored = true;
 
 				// After restoring an NVM backup, the controller's capabilities may have changed.
 				// Also, we could be talking to different nodes than the cache file contains.
@@ -8909,6 +8931,9 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 				// Turn the radio back on when the task is dropped before it could do so itself
 				if (!rfRestored) {
 					await self.toggleRF(true);
+				}
+				if (!watchdogRestored) {
+					await self.restartWatchdog();
 				}
 			},
 		};
