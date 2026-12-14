@@ -2212,7 +2212,7 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 			);
 		}
 		if ("provisioning" in options && options.provisioning) {
-			assertProvisioningEntry(options.provisioning);
+			assertProvisioningEntry(options.provisioning, true);
 			// Copy the entry, so changes the caller makes later cannot skip these checks
 			const provisioning = cloneDeep(options.provisioning);
 			this.assertProvisionedKeysConfigured(provisioning, Protocols.ZWave);
@@ -6914,7 +6914,7 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 
 		const node = this._nodes.getOrThrow(nodeId);
 		if ("provisioning" in options && options.provisioning) {
-			assertProvisioningEntry(options.provisioning);
+			assertProvisioningEntry(options.provisioning, true);
 			// Copy the entry, so changes the caller makes later cannot skip these checks
 			const provisioning = cloneDeep(options.provisioning);
 			this.assertProvisionedKeysConfigured(provisioning, Protocols.ZWave);

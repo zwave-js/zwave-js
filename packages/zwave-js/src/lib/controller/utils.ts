@@ -15,8 +15,13 @@ import {
 	ProvisioningEntryStatus,
 } from "./Inclusion.js";
 
+/**
+ * Throws if the argument is not a valid provisioning entry.
+ * Inactive entries may grant security classes that cannot be used for inclusion, unless `includeNow` is set.
+ */
 export function assertProvisioningEntry(
 	arg: any,
+	includeNow: boolean = false,
 ): asserts arg is PlannedProvisioningEntry {
 	function fail(why: string): never {
 		throw new ZWaveError(
@@ -43,8 +48,14 @@ export function assertProvisioningEntry(
 	if (!isArray(arg.securityClasses)) {
 		fail("securityClasses must be an array");
 	} else if (
-		// Allow deactivating entries with invalid security classes
-		arg.status !== ProvisioningEntryStatus.Inactive
+		!arg.securityClasses.every(
+			(sc: any) => typeof sc === "number" && sc in SecurityClass,
+		)
+	) {
+		fail("securityClasses contains invalid entries");
+	} else if (
+		// Allow deactivating entries with unusable security classes
+		(includeNow || arg.status !== ProvisioningEntryStatus.Inactive)
 		// Convert holes in sparse arrays to undefined
 		&& !Array.from(arg.securityClasses)
 			// because every() skips them
@@ -57,7 +68,7 @@ export function assertProvisioningEntry(
 		if (!isArray(arg.requestedSecurityClasses)) {
 			fail("requestedSecurityClasses must be an array");
 		} else if (
-			!Array.from(arg.requestedSecurityClasses).every(
+			!arg.requestedSecurityClasses.every(
 				(sc: any) => typeof sc === "number" && sc in SecurityClass,
 			)
 		) {
@@ -78,7 +89,7 @@ export function assertProvisioningEntry(
 		if (!isArray(arg.supportedProtocols)) {
 			fail("supportedProtocols must be an array");
 		} else if (
-			!Array.from(arg.supportedProtocols).every(
+			!arg.supportedProtocols.every(
 				(p: any) => typeof p === "number" && p in Protocols,
 			)
 		) {
