@@ -991,13 +991,13 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 		const securityManager = isLongRange
 			? this.driver.securityManagerLR
 			: this.driver.securityManager2;
+		// Inclusion via Long Range discards all other security classes
+		const usedSecurityClasses: readonly SecurityClass[] = isLongRange
+			? [SecurityClass.S2_AccessControl, SecurityClass.S2_Authenticated]
+			: securityClassOrder;
 		const missingKeys = entry.securityClasses.filter(
 			(sc) =>
-				// Inclusion via Long Range discards all other security classes
-				(isLongRange
-					? sc === SecurityClass.S2_AccessControl
-						|| sc === SecurityClass.S2_Authenticated
-					: securityClassOrder.includes(sc as any))
+				usedSecurityClasses.includes(sc)
 				&& !securityManager?.hasKeysForSecurityClass(sc),
 		);
 		if (missingKeys.length > 0) {
