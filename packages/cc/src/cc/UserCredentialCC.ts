@@ -1185,6 +1185,7 @@ export class UserCredentialCC extends CommandClass {
 			// Iterate all users starting from UUID 0
 			let nextUserId = 0;
 			let previousUserId = 0;
+			let reachedEndOfList = false;
 			do {
 				ctx.logNode(node.id, {
 					endpoint: this.endpointIndex,
@@ -1192,7 +1193,12 @@ export class UserCredentialCC extends CommandClass {
 					direction: "outbound",
 				});
 				const user = await api.getUser(nextUserId);
-				if (!user?.userId) break; // No user found, stop iterating
+				if (!user) break;
+				if (!user.userId) {
+					// The device reports UUID 0 when it has no users
+					reachedEndOfList = true;
+					break;
+				}
 
 				const currentUserId = user.userId;
 
@@ -1251,7 +1257,19 @@ export class UserCredentialCC extends CommandClass {
 
 				previousUserId = currentUserId;
 				nextUserId = user.nextUserId ?? 0;
+				if (nextUserId === 0) reachedEndOfList = true;
 			} while (nextUserId > 0);
+
+			// The device has no users after the last reported one. Purge
+			// cached users above it. Skip this when a User Get went
+			// unanswered, because the list is then incomplete.
+			if (reachedEndOfList) {
+				for (const userId of this.getCachedUserIds(ctx)) {
+					if (userId > previousUserId) {
+						this.purgeUserFromCache(ctx, userId);
+					}
+				}
+			}
 		}
 
 		// After querying all users, save the checksum for the next refresh.
@@ -1292,6 +1310,22 @@ export class UserCredentialCC extends CommandClass {
 				}
 			}
 		}
+	}
+
+	private getCachedUserIds(ctx: RefreshValuesContext): Set<number> {
+		const userIds = new Set<number>();
+		const values = this.getValueDB(ctx).findValues(
+			(vid) =>
+				vid.endpoint === this.endpointIndex
+				&& (UserCredentialCCValues.userType.is(vid)
+					|| UserCredentialCCValues.credentialOwner.is(vid)),
+		);
+		for (const { property, propertyKey, value } of values) {
+			// Credentials are keyed by type and slot. Their value is the owner.
+			const userId = property === "credentialOwner" ? value : propertyKey;
+			if (typeof userId === "number") userIds.add(userId);
+		}
+		return userIds;
 	}
 
 	private purgeUserFromCache(

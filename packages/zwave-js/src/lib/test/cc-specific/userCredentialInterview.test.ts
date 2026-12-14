@@ -22,7 +22,7 @@ import {
 } from "@zwave-js/cc/UserCredentialCC";
 import { CommandClasses } from "@zwave-js/core";
 import { Bytes, stringToUint8ArrayUTF16BE } from "@zwave-js/shared";
-import { MockZWaveFrameType, ccCaps } from "@zwave-js/testing";
+import { type MockNode, MockZWaveFrameType, ccCaps } from "@zwave-js/testing";
 
 import { integrationTest } from "../integrationTestSuite.js";
 
@@ -1081,6 +1081,149 @@ integrationTest(
 						"Should have sent CredentialGet during interview",
 				},
 			);
+		},
+	},
+);
+
+// ==========================================================================
+// Full sync: purging users that were deleted on the device
+// ==========================================================================
+
+function staleUserNodeCapabilities() {
+	return {
+		commandClasses: [
+			ccCaps({
+				ccId: CommandClasses["User Credential"],
+				isSupported: true,
+				version: 1,
+				numberOfSupportedUsers: 10,
+				supportedCredentialRules: [UserCredentialRule.Single],
+				maxUserNameLength: 32,
+				supportsAllUsersChecksum: false,
+				supportsUserChecksum: false,
+				supportsAdminCode: false,
+				supportedCredentialTypes: new Map([
+					[
+						UserCredentialType.PINCode,
+						{
+							numberOfCredentialSlots: 10,
+							minCredentialLength: 4,
+							maxCredentialLength: 10,
+							maxCredentialHashLength: 0,
+							supportsCredentialLearn: false,
+						} satisfies UserCredentialCapability,
+					],
+				]),
+			}),
+		],
+	};
+}
+
+function addUsersWithPINCodes(mockNode: MockNode, userIds: number[]) {
+	for (const userId of userIds) {
+		mockNode.state.set(`UserCredential_user_${userId}`, {
+			userType: UserCredentialUserType.General,
+			active: true,
+			credentialRule: UserCredentialRule.Single,
+			expiringTimeoutMinutes: 0,
+			nameEncoding: UserCredentialNameEncoding.ASCII,
+			userName: `User ${userId}`,
+			modifierType: UserCredentialModifierType.Locally,
+			modifierNodeId: 0,
+		});
+		mockNode.state.set(`UserCredential_cred_1_${userId}`, {
+			userId,
+			credentialData: Bytes.from(`${userId}`.repeat(4), "ascii"),
+			modifierType: UserCredentialModifierType.Locally,
+			modifierNodeId: 0,
+		});
+	}
+}
+
+integrationTest(
+	"Full sync purges cached users after the last user the device reports",
+	{
+		nodeCapabilities: staleUserNodeCapabilities(),
+
+		customSetup: async (_driver, _controller, mockNode) => {
+			addUsersWithPINCodes(mockNode, [1, 3, 5]);
+		},
+
+		testBody: async (t, driver, node, mockController, mockNode) => {
+			t.expect(
+				node.getValue(UserCredentialCCValues.userName(5).endpoint(0)),
+			).toBe("User 5");
+
+			mockNode.state.delete("UserCredential_user_5");
+			mockNode.state.delete("UserCredential_cred_1_5");
+
+			await node.refreshCCValues(CommandClasses["User Credential"]);
+
+			t.expect(
+				node.getValue(UserCredentialCCValues.userName(3).endpoint(0)),
+			).toBe("User 3");
+			t.expect(
+				node.getValue(UserCredentialCCValues.userType(5).endpoint(0)),
+			).toBeUndefined();
+			t.expect(
+				node.getValue(UserCredentialCCValues.userName(5).endpoint(0)),
+			).toBeUndefined();
+			t.expect(
+				node.getValue(
+					UserCredentialCCValues.credential(
+						UserCredentialType.PINCode,
+						5,
+					).endpoint(0),
+				),
+			).toBeUndefined();
+			t.expect(
+				node.getValue(
+					UserCredentialCCValues.credentialOwner(
+						UserCredentialType.PINCode,
+						5,
+					).endpoint(0),
+				),
+			).toBeUndefined();
+		},
+	},
+);
+
+integrationTest(
+	"Full sync purges all cached users when the device has no users",
+	{
+		nodeCapabilities: staleUserNodeCapabilities(),
+
+		customSetup: async (_driver, _controller, mockNode) => {
+			addUsersWithPINCodes(mockNode, [1, 3]);
+		},
+
+		testBody: async (t, driver, node, mockController, mockNode) => {
+			t.expect(
+				node.getValue(UserCredentialCCValues.userName(1).endpoint(0)),
+			).toBe("User 1");
+
+			for (const userId of [1, 3]) {
+				mockNode.state.delete(`UserCredential_user_${userId}`);
+				mockNode.state.delete(`UserCredential_cred_1_${userId}`);
+			}
+
+			await node.refreshCCValues(CommandClasses["User Credential"]);
+
+			for (const userId of [1, 3]) {
+				t.expect(
+					node.getValue(
+						UserCredentialCCValues.userType(userId).endpoint(0),
+					),
+				).toBeUndefined();
+				t.expect(
+					node.getValue(
+						UserCredentialCCValues.credentialOwner(
+							UserCredentialType.PINCode,
+							userId,
+						).endpoint(0),
+					),
+				).toBeUndefined();
+			}
 		},
 	},
 );
