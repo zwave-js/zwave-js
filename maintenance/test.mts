@@ -1,9 +1,10 @@
 // Test runner that automatically chooses which workspace to run tests in
 
+import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { execa } from "execa";
+import spawn from "nano-spawn";
 
 import { readJSON } from "../packages/shared/src/fs";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -35,7 +36,7 @@ for (const filename of filenames) {
 }
 
 async function runAll() {
-	await execa("yarn", ["test:ts"], {
+	await spawn("yarn", ["test:ts"], {
 		cwd: repoRoot,
 		stdio: "inherit",
 	});
@@ -47,12 +48,13 @@ async function runFiles() {
 		console.log(`Running tests in ${workspaceFolder}...`);
 
 		const packageJson = await readJSON(
+			fs,
 			path.join(repoRoot, workspaceFolder, "package.json"),
 		);
 		const workspaceName = packageJson.name;
 
 		try {
-			await execa(
+			await spawn(
 				"yarn",
 				["workspace", workspaceName, "run", "test:ts", ...filenames],
 				{
