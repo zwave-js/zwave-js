@@ -4477,12 +4477,14 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 				return SecurityBootstrapFailure.ParameterMismatch;
 			}
 
-			const supportedKeys = kexParams.requestedKeys.filter((k) =>
-				securityClassOrder.includes(k as any),
+			const supportedKeys = kexParams.requestedKeys.filter(
+				(k) =>
+					securityClassOrder.includes(k as any)
+					&& securityManager.hasKeysForSecurityClass(k),
 			);
 			if (!supportedKeys.length) {
 				this.driver.controllerLog.logNode(node.id, {
-					message: `Security S2 bootstrapping failed: None of the requested security classes are supported.`,
+					message: `Security S2 bootstrapping failed: None of the requested security classes are supported or have a network key configured.`,
 					level: "warn",
 				});
 				await abort(KEXFailType.NoKeyMatch);
