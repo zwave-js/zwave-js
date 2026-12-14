@@ -4477,18 +4477,49 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 				return SecurityBootstrapFailure.ParameterMismatch;
 			}
 
-			const supportedKeys = kexParams.requestedKeys.filter(
-				(k) =>
-					securityClassOrder.includes(k as any)
-					&& securityManager.hasKeysForSecurityClass(k),
+			const knownKeys = kexParams.requestedKeys.filter((k) =>
+				securityClassOrder.includes(k as any),
 			);
-			if (!supportedKeys.length) {
+			if (!knownKeys.length) {
 				this.driver.controllerLog.logNode(node.id, {
-					message: `Security S2 bootstrapping failed: None of the requested security classes are supported or have a network key configured.`,
+					message: `Security S2 bootstrapping failed: None of the requested security classes are supported.`,
 					level: "warn",
 				});
 				await abort(KEXFailType.NoKeyMatch);
 				return SecurityBootstrapFailure.ParameterMismatch;
+			}
+
+			const supportedKeys = knownKeys.filter((k) =>
+				securityManager.hasKeysForSecurityClass(k),
+			);
+			const missingKeys = knownKeys.filter(
+				(k) => !supportedKeys.includes(k),
+			);
+			// A provisioning entry grants its classes without asking the user,
+			// so a missing key must not silently lower the granted security
+			const provisionedKeys =
+				inclusionOptions && "provisioning" in inclusionOptions
+					? inclusionOptions.provisioning?.securityClasses
+					: undefined;
+			if (
+				!supportedKeys.length
+				|| missingKeys.some((k) => provisionedKeys?.includes(k))
+			) {
+				this.driver.controllerLog.logNode(node.id, {
+					message: logText(
+						"Security S2 bootstrapping failed: No network key is configured for these requested security classes:",
+						{
+							nested: logList(
+								missingKeys.map((k) =>
+									getEnumMemberName(SecurityClass, k),
+								),
+							),
+						},
+					),
+					level: "warn",
+				});
+				await abort(KEXFailType.NoKeyMatch);
+				return SecurityBootstrapFailure.NoKeysConfigured;
 			}
 
 			// TODO: Validate client-side auth if requested
