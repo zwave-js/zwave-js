@@ -4016,6 +4016,7 @@ ${formatRouteHealthCheckSummary(this.id, otherNode.id, summary)}`,
 				const rtt = Date.now() - lastStart;
 				result.rtt.min = Math.min(result.rtt.min, rtt);
 				result.rtt.max = Math.max(result.rtt.max, rtt);
+				// incrementally update the average rtt
 				// Failed rounds have no RTT and must not count as samples
 				result.rtt.average +=
 					(rtt - result.rtt.average) / result.commandsSent;
@@ -4032,6 +4033,7 @@ ${formatRouteHealthCheckSummary(this.id, otherNode.id, summary)}`,
 							result.latency.max,
 							latency,
 						);
+						// incrementally update the average latency
 						result.latency.average +=
 							(latency - result.latency.average) / latencySamples;
 					} else {
@@ -4074,6 +4076,7 @@ ${formatRouteHealthCheckSummary(this.id, otherNode.id, summary)}`,
 					txReport.ackRSSI,
 				);
 				ackRSSISamples++;
+				// incrementally update the average RSSI
 				if (Number.isFinite(result.ackRSSI.average)) {
 					result.ackRSSI.average +=
 						(txReport.ackRSSI - result.ackRSSI.average)
