@@ -1000,16 +1000,24 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 		const possibleSecurityClasses: readonly SecurityClass[] = isLongRange
 			? [SecurityClass.S2_AccessControl, SecurityClass.S2_Authenticated]
 			: securityClassOrder;
-		const missingKeys = entry.securityClasses.filter(
-			(sc) =>
-				possibleSecurityClasses.includes(sc)
-				&& !securityManager?.hasKeysForSecurityClass(sc),
+		const grantedSecurityClasses = entry.securityClasses.filter((sc) =>
+			possibleSecurityClasses.includes(sc),
+		);
+		if (grantedSecurityClasses.length === 0) return;
+
+		const protocolSuffix = isLongRange ? " for Z-Wave Long Range" : "";
+		if (!securityManager) {
+			throw new ZWaveError(
+				`The provisioning entry grants security classes, but Security S2 is not set up${protocolSuffix} because no S2 network key is configured`,
+				ZWaveErrorCodes.Argument_Invalid,
+			);
+		}
+		const missingKeys = grantedSecurityClasses.filter(
+			(sc) => !securityManager.hasKeysForSecurityClass(sc),
 		);
 		if (missingKeys.length > 0) {
 			throw new ZWaveError(
-				`The provisioning entry grants security classes without a configured network key${
-					isLongRange ? " for Z-Wave Long Range" : ""
-				}: ${missingKeys
+				`The provisioning entry grants security classes without a configured network key${protocolSuffix}: ${missingKeys
 					.map((sc) => getEnumMemberName(SecurityClass, sc))
 					.join(", ")}`,
 				ZWaveErrorCodes.Argument_Invalid,

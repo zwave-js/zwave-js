@@ -4,6 +4,7 @@ import {
 	ZWaveError,
 	ZWaveErrorCodes,
 	isValidDSK,
+	securityClassOrder,
 } from "@zwave-js/core";
 import { isArray, isObject } from "alcalzone-shared/typeguards";
 
@@ -42,9 +43,7 @@ export function assertProvisioningEntry(
 	if (!isArray(arg.securityClasses)) {
 		fail("securityClasses must be an array");
 	} else if (
-		!arg.securityClasses.every(
-			(sc: any) => typeof sc === "number" && sc in SecurityClass,
-		)
+		!arg.securityClasses.every((sc: any) => securityClassOrder.includes(sc))
 	) {
 		fail("securityClasses contains invalid entries");
 	}

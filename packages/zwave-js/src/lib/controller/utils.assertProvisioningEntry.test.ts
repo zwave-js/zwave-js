@@ -76,6 +76,26 @@ test("should throw if the securityClasses are invalid", (t) => {
 			}),
 		{ messageMatches: "securityClasses contains invalid entries" },
 	);
+	assertZWaveError(
+		t.expect,
+		() =>
+			assertProvisioningEntry({
+				dsk,
+				status,
+				securityClasses: [SecurityClass.None],
+			}),
+		{ messageMatches: "securityClasses contains invalid entries" },
+	);
+	assertZWaveError(
+		t.expect,
+		() =>
+			assertProvisioningEntry({
+				dsk,
+				status,
+				securityClasses: [SecurityClass.Temporary],
+			}),
+		{ messageMatches: "securityClasses contains invalid entries" },
+	);
 });
 
 test("should throw if the requestedSecurityClasses are invalid", (t) => {
