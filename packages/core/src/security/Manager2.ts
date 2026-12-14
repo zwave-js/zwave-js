@@ -148,6 +148,19 @@ export class SecurityManager2 {
 		return this.multicastGroups.get(group);
 	}
 
+	/** Removes the network key for the given security class and invalidates all SPANs that use it */
+	public deleteKey(securityClass: SecurityClass): void {
+		this.networkKeys.delete(securityClass);
+		for (const [peerNodeID, spanState] of this.spanTable) {
+			if (
+				spanState.type === SPANState.SPAN
+				&& spanState.securityClass === securityClass
+			) {
+				this.deleteNonce(peerNodeID);
+			}
+		}
+	}
+
 	public hasKeysForSecurityClass(securityClass: SecurityClass): boolean {
 		return this.networkKeys.has(securityClass);
 	}

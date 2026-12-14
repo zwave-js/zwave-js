@@ -9837,6 +9837,18 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 			securityManager.tempKeys.delete(bootstrappingNode.id);
 		};
 
+		// The keys are installed as soon as they are received, because each key
+		// must be verified with itself. A failed bootstrapping must not keep them.
+		const discardReceivedKeys = () => {
+			for (const secClass of receivedKeys.keys()) {
+				securityManager.deleteKey(secClass);
+			}
+			if (receivedKeys.has(SecurityClass.S0_Legacy)) {
+				this.driver["_securityManager"] = undefined;
+			}
+			receivedKeys.clear();
+		};
+
 		let dskHidden = false;
 		const applicationHideDSK = () => {
 			if (dskHidden) return;
@@ -9859,6 +9871,7 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 			}
 			// Un-grant S2 security classes we might have granted
 			unGrantSecurityClasses();
+			discardReceivedKeys();
 			deleteTempKey();
 		};
 
@@ -10362,6 +10375,7 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 			);
 			// Remember that we were NOT granted any S2 security classes
 			unGrantSecurityClasses();
+			discardReceivedKeys();
 			bootstrappingNode.removeCC(CommandClasses["Security 2"]);
 
 			return result;
