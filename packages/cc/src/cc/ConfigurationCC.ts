@@ -1040,9 +1040,13 @@ export class ConfigurationCCAPI extends CCAPI {
 						resetToDefault: true,
 					}),
 			);
+			const supervisionResults: (SupervisionResult | undefined)[] = [];
 			for (const cc of CCs) {
-				await this.host.sendCommand(cc, this.commandOptions);
+				supervisionResults.push(
+					await this.host.sendCommand(cc, this.commandOptions),
+				);
 			}
+			return mergeSupervisionResults(supervisionResults);
 		}
 	}
 
