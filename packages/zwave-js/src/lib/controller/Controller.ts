@@ -6905,10 +6905,20 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 
 		const node = this._nodes.getOrThrow(nodeId);
 		if ("provisioning" in options && options.provisioning) {
-			this.assertProvisionedKeysConfigured(
-				options.provisioning,
-				node.protocol,
-			);
+			let provisioning = options.provisioning;
+			if (node.protocol === Protocols.ZWaveLongRange) {
+				// Like SmartStart, discard the security classes Z-Wave Long Range does not support
+				provisioning = {
+					...provisioning,
+					securityClasses: provisioning.securityClasses.filter(
+						(sc) =>
+							sc === SecurityClass.S2_AccessControl
+							|| sc === SecurityClass.S2_Authenticated,
+					),
+				};
+				options = { ...options, provisioning };
+			}
+			this.assertProvisionedKeysConfigured(provisioning, node.protocol);
 		}
 
 		const startedPromise = createDeferredPromise<void>();
