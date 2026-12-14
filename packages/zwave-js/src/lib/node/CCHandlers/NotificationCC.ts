@@ -250,6 +250,24 @@ export function handleNotificationReport(
 			});
 		}
 
+		// Skip the whole report for enum values the registry does not define.
+		// The bare state value would map to a wrong enum label for "replace" enums,
+		// and the heuristics below would update the synthetic door/window values.
+		if (
+			valueConfig?.type === "state"
+			&& valueConfig.parameter?.type === "enum"
+			&& typeof command.eventParameters === "number"
+			&& !(command.eventParameters in valueConfig.parameter.values)
+		) {
+			ctx.logNode(node.id, {
+				message: `[handleNotificationReport] ignoring undefined enum value ${num2hex(
+					command.eventParameters,
+				)} for ${notificationName} - ${valueConfig.label}`,
+				level: "warn",
+			});
+			return;
+		}
+
 		// Perform some heuristics on the known notification
 		handleKnownNotification(ctx, node, command);
 
@@ -332,22 +350,6 @@ export function handleNotificationReport(
 					setStateIdle(variable);
 				}
 			}
-			return;
-		}
-
-		// Skip the whole update for enum values the registry does not define.
-		// The bare state value would map to a wrong enum label for "replace" enums.
-		if (
-			valueConfig?.parameter?.type === "enum"
-			&& typeof command.eventParameters === "number"
-			&& !(command.eventParameters in valueConfig.parameter.values)
-		) {
-			ctx.logNode(node.id, {
-				message: `[handleNotificationReport] ignoring undefined enum value ${num2hex(
-					command.eventParameters,
-				)} for ${notificationName} - ${valueConfig.label}`,
-				level: "warn",
-			});
 			return;
 		}
 
