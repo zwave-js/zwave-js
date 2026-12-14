@@ -154,12 +154,10 @@ test("Entries returned by getProvisioningEntries() do not share the protocol lis
 	expect,
 }) => {
 	const { driver } = context;
-	const metadata = { scannedAt: new Date() };
 	driver.controller.provisionSmartStartNode({
 		dsk,
 		supportedProtocols: [Protocols.ZWave],
 		securityClasses: [SecurityClass.S2_Unauthenticated],
-		metadata,
 	});
 
 	const [entry] = driver.controller.getProvisioningEntries();
@@ -167,8 +165,6 @@ test("Entries returned by getProvisioningEntries() do not share the protocol lis
 	expect(
 		driver.controller.getProvisioningEntry(dsk)?.supportedProtocols,
 	).toStrictEqual([Protocols.ZWave]);
-	// Additional properties are user data and keep their identity
-	expect(entry.metadata).toBe(metadata);
 });
 
 test("provisionSmartStartNode() checks Long Range entries only for the security classes Long Range supports", ({

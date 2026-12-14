@@ -376,7 +376,6 @@ import type {
 } from "./_Types.js";
 import {
 	assertProvisioningEntry,
-	copyProvisioningEntry,
 	getInitial500SeriesNVMBackupChunkSize,
 	isRebuildRoutesTask,
 } from "./utils.js";
@@ -964,8 +963,8 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 		// And that the entry contains valid data
 		assertProvisioningEntry(entry);
 		// Copy the entry, so changes the caller makes later cannot skip these checks
-		entry = copyProvisioningEntry(entry);
-		// Inactive entries are not included, so their keys are checked when they are activated again
+		entry = cloneDeep(entry);
+		// Allow deactivating invalid entries
 		if (entry.status !== ProvisioningEntryStatus.Inactive) {
 			this.assertProvisionedKeysConfigured(
 				entry,
@@ -1083,8 +1082,7 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 		const entry = this.getProvisioningEntryInternal(dskOrNodeId);
 		// Try to look up the node ID for this entry
 		if (entry) {
-			const ret: SmartStartProvisioningEntry =
-				copyProvisioningEntry(entry);
+			const ret: SmartStartProvisioningEntry = cloneDeep(entry);
 			const node =
 				typeof dskOrNodeId === "string"
 					? this.getNodeByDSK(dskOrNodeId)
@@ -1103,9 +1101,9 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 		for (const node of this.nodes.values()) {
 			if (node.dsk) dskNodeMap.set(dskToString(node.dsk), node.id);
 		}
-		// Make copies so no one can modify the internal list (except for user info)
+		// Make copies so no one can modify the internal list
 		return this.provisioningList.map((e) => {
-			const { nodeId, ...rest } = copyProvisioningEntry(e);
+			const { nodeId, ...rest } = cloneDeep(e);
 			return {
 				...rest,
 				...(dskNodeMap.has(e.dsk)
@@ -2216,7 +2214,7 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 		if ("provisioning" in options && options.provisioning) {
 			assertProvisioningEntry(options.provisioning);
 			// Copy the entry, so changes the caller makes later cannot skip these checks
-			const provisioning = copyProvisioningEntry(options.provisioning);
+			const provisioning = cloneDeep(options.provisioning);
 			this.assertProvisionedKeysConfigured(provisioning, Protocols.ZWave);
 			options = { ...options, provisioning };
 		}
@@ -6923,19 +6921,8 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 		if ("provisioning" in options && options.provisioning) {
 			assertProvisioningEntry(options.provisioning);
 			// Copy the entry, so changes the caller makes later cannot skip these checks
-			let provisioning = copyProvisioningEntry(options.provisioning);
-			if (node.protocol === Protocols.ZWaveLongRange) {
-				// Like SmartStart, discard the security classes Z-Wave Long Range does not support
-				provisioning = {
-					...provisioning,
-					securityClasses: provisioning.securityClasses.filter(
-						(sc) =>
-							sc === SecurityClass.S2_AccessControl
-							|| sc === SecurityClass.S2_Authenticated,
-					),
-				};
-			}
-			this.assertProvisionedKeysConfigured(provisioning, node.protocol);
+			const provisioning = cloneDeep(options.provisioning);
+			this.assertProvisionedKeysConfigured(provisioning, Protocols.ZWave);
 			options = { ...options, provisioning };
 		}
 

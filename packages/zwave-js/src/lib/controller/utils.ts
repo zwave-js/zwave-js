@@ -43,10 +43,10 @@ export function assertProvisioningEntry(
 	if (!isArray(arg.securityClasses)) {
 		fail("securityClasses must be an array");
 	} else if (
-		// Convert holes in sparse arrays to undefined, because every() skips them
-		!Array.from(arg.securityClasses).every((sc: any) =>
-			securityClassOrder.includes(sc),
-		)
+		// Convert holes in sparse arrays to undefined
+		!Array.from(arg.securityClasses)
+			// because every() skips them
+			.every((sc: any) => securityClassOrder.includes(sc))
 	) {
 		fail("securityClasses contains invalid entries");
 	}
@@ -83,26 +83,6 @@ export function assertProvisioningEntry(
 			fail("supportedProtocols contains invalid entries");
 		}
 	}
-}
-
-/**
- * Copies a provisioning entry and the arrays the driver relies on.
- * Additional properties are copied by reference, because they may hold arbitrary user data.
- */
-export function copyProvisioningEntry<T extends PlannedProvisioningEntry>(
-	entry: T,
-): T {
-	const ret: T = {
-		...entry,
-		securityClasses: [...entry.securityClasses],
-	};
-	if (entry.requestedSecurityClasses) {
-		ret.requestedSecurityClasses = [...entry.requestedSecurityClasses];
-	}
-	if (entry.supportedProtocols) {
-		ret.supportedProtocols = [...entry.supportedProtocols];
-	}
-	return ret;
 }
 
 /** Checks if a task belongs to a route rebuilding process */
