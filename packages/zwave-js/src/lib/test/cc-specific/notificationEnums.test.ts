@@ -726,3 +726,61 @@ integrationTest.sequential(
 		},
 	},
 );
+
+integrationTest.sequential(
+	"Notifications with an undefined enum event parameter do not update the value",
+	{
+		// debug: true,
+
+		nodeCapabilities: {
+			commandClasses: [
+				{
+					ccId: CommandClasses.Notification,
+					version: 8,
+					supportsV1Alarm: false,
+					notificationTypesAndEvents: {
+						// Water Valve - Valve operation status
+						[0x0f]: [0x01],
+					},
+				},
+			],
+		},
+
+		testBody: async (t, driver, node, mockController, mockNode) => {
+			const valveOperationStatusId =
+				NotificationCCValues.notificationVariable(
+					"Water Valve",
+					"Valve operation status",
+				).id;
+
+			let cc = new NotificationCCReport({
+				nodeId: mockController.ownNodeId,
+				notificationType: 0x0f,
+				notificationEvent: 0x01,
+				eventParameters: Uint8Array.from([0x00]), // Off / Closed
+			});
+			await mockNode.sendToController(
+				createMockZWaveRequestFrame(cc, {
+					ackRequested: false,
+				}),
+			);
+			await wait(100);
+			t.expect(node.getValue(valveOperationStatusId)).toBe(0x00);
+
+			// The Zooz ZAC36 answers Notification Get with a random byte
+			cc = new NotificationCCReport({
+				nodeId: mockController.ownNodeId,
+				notificationType: 0x0f,
+				notificationEvent: 0x01,
+				eventParameters: Uint8Array.from([0xc9]),
+			});
+			await mockNode.sendToController(
+				createMockZWaveRequestFrame(cc, {
+					ackRequested: false,
+				}),
+			);
+			await wait(100);
+			t.expect(node.getValue(valveOperationStatusId)).toBe(0x00);
+		},
+	},
+);

@@ -35,6 +35,7 @@ import {
 	type BytesView,
 	type Timer,
 	isUint8Array,
+	num2hex,
 	setTimer,
 	stringify,
 } from "@zwave-js/shared";
@@ -331,6 +332,22 @@ export function handleNotificationReport(
 					setStateIdle(variable);
 				}
 			}
+			return;
+		}
+
+		// Skip the whole update for enum values the registry does not define.
+		// The bare state value would map to a wrong enum label for "replace" enums.
+		if (
+			valueConfig?.parameter?.type === "enum"
+			&& typeof command.eventParameters === "number"
+			&& !(command.eventParameters in valueConfig.parameter.values)
+		) {
+			ctx.logNode(node.id, {
+				message: `[handleNotificationReport] ignoring undefined enum value ${num2hex(
+					command.eventParameters,
+				)} for ${notificationName} - ${valueConfig.label}`,
+				level: "warn",
+			});
 			return;
 		}
 
