@@ -5698,13 +5698,8 @@ ${handlers.length} registered`,
 		const handlers = this.requestHandlers.has(fnType)
 			? this.requestHandlers.get(fnType)!
 			: [];
-		for (let i = 0, entry = handlers[i]; i < handlers.length; i++) {
-			// remove the handler if it was found
-			if (entry.invoke === handler) {
-				handlers.splice(i, 1);
-				break;
-			}
-		}
+		const index = handlers.findIndex((e) => e.invoke === handler);
+		if (index !== -1) handlers.splice(index, 1);
 		this.driverLog.print(
 			`removed request handler for ${FunctionType[fnType]} (${fnType})...
 ${handlers.length} left`,
