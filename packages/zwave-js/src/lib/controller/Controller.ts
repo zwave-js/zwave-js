@@ -960,6 +960,8 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 		// Make sure the controller supports SmartStart
 		this.assertFeature(ZWaveFeature.SmartStart);
 
+		// Copy the entry, so changes the caller makes later cannot skip these checks
+		entry = cloneDeep(entry);
 		// And that the entry contains valid data
 		assertProvisioningEntry(entry);
 		// Inactive entries are not included, so their keys are checked when they are activated again
@@ -2214,10 +2216,11 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 			);
 		}
 		if ("provisioning" in options && options.provisioning) {
-			this.assertProvisionedKeysConfigured(
-				options.provisioning,
-				Protocols.ZWave,
-			);
+			// Copy the entry, so changes the caller makes later cannot skip these checks
+			const provisioning = cloneDeep(options.provisioning);
+			assertProvisioningEntry(provisioning);
+			this.assertProvisionedKeysConfigured(provisioning, Protocols.ZWave);
+			options = { ...options, provisioning };
 		}
 
 		const startedPromise = createDeferredPromise<void>();
@@ -3444,8 +3447,15 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 			case ExclusionStrategy.DisableProvisioningEntry: {
 				const entry = this.getProvisioningEntryInternal(nodeId);
 				if (entry) {
-					entry.status = ProvisioningEntryStatus.Inactive;
-					this.provisionSmartStartNode(entry);
+					// The node is already gone at this point. Validating the stored entry
+					// again could throw and leave the controller in the Excluding state.
+					this.provisioningList = this.provisioningList.map((e) =>
+						e === entry
+							? { ...e, status: ProvisioningEntryStatus.Inactive }
+							: e,
+					);
+					this.resetSmartStartFailureCount(entry.dsk);
+					this.autoProvisionSmartStart();
 				}
 				break;
 			}
@@ -6913,7 +6923,9 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 
 		const node = this._nodes.getOrThrow(nodeId);
 		if ("provisioning" in options && options.provisioning) {
-			let provisioning = options.provisioning;
+			// Copy the entry, so changes the caller makes later cannot skip these checks
+			let provisioning = cloneDeep(options.provisioning);
+			assertProvisioningEntry(provisioning);
 			if (node.protocol === Protocols.ZWaveLongRange) {
 				// Like SmartStart, discard the security classes Z-Wave Long Range does not support
 				provisioning = {
@@ -6924,9 +6936,9 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 							|| sc === SecurityClass.S2_Authenticated,
 					),
 				};
-				options = { ...options, provisioning };
 			}
 			this.assertProvisionedKeysConfigured(provisioning, node.protocol);
+			options = { ...options, provisioning };
 		}
 
 		const startedPromise = createDeferredPromise<void>();
