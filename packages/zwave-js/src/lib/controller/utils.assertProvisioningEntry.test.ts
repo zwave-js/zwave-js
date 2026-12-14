@@ -71,7 +71,7 @@ test("should throw if the securityClasses are invalid", (t) => {
 		() =>
 			assertProvisioningEntry({
 				dsk,
-				status,
+				status: ProvisioningEntryStatus.Active,
 				securityClasses: [1, "1"],
 			}),
 		{ messageMatches: "securityClasses contains invalid entries" },
@@ -81,7 +81,7 @@ test("should throw if the securityClasses are invalid", (t) => {
 		() =>
 			assertProvisioningEntry({
 				dsk,
-				status,
+				status: ProvisioningEntryStatus.Active,
 				securityClasses: [SecurityClass.None],
 			}),
 		{ messageMatches: "securityClasses contains invalid entries" },
@@ -91,7 +91,7 @@ test("should throw if the securityClasses are invalid", (t) => {
 		() =>
 			assertProvisioningEntry({
 				dsk,
-				status,
+				status: ProvisioningEntryStatus.Active,
 				securityClasses: [SecurityClass.Temporary],
 			}),
 		{ messageMatches: "securityClasses contains invalid entries" },
@@ -101,12 +101,22 @@ test("should throw if the securityClasses are invalid", (t) => {
 		() =>
 			assertProvisioningEntry({
 				dsk,
-				status,
+				status: ProvisioningEntryStatus.Active,
 				// oxlint-disable-next-line no-sparse-arrays
 				securityClasses: [SecurityClass.S2_Unauthenticated, ,],
 			}),
 		{ messageMatches: "securityClasses contains invalid entries" },
 	);
+});
+
+test("should accept invalid securityClasses for inactive entries", (t) => {
+	t.expect(() =>
+		assertProvisioningEntry({
+			dsk,
+			status: ProvisioningEntryStatus.Inactive,
+			securityClasses: [SecurityClass.None, SecurityClass.Temporary],
+		}),
+	).not.toThrow();
 });
 
 test("should throw if the requestedSecurityClasses are invalid", (t) => {
