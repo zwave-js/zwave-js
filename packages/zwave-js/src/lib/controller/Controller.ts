@@ -9849,11 +9849,13 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 			receivedKeys.clear();
 		};
 
-		// The cache can still hold keys from an earlier membership in this network
 		const cacheReceivedKeys = () => {
+			const getCacheKey = isLongRangeNodeId(this._ownNodeId!)
+				? cacheKeys.controller.securityKeysLongRange
+				: cacheKeys.controller.securityKeys;
 			for (const secClass of securityClassOrder) {
 				this.driver.cacheSet(
-					cacheKeys.controller.securityKeys(secClass),
+					getCacheKey(secClass),
 					receivedKeys.get(secClass),
 				);
 			}
@@ -9882,7 +9884,6 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 			// Forget the security classes the including node granted us
 			unGrantSecurityClasses();
 			discardReceivedKeys();
-			cacheReceivedKeys();
 			deleteTempKey();
 		};
 
@@ -9905,6 +9906,10 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 			await abort();
 			return SecurityBootstrapFailure.NodeCanceled;
 		};
+
+		// Remove keys from an earlier membership in this network from the cache.
+		// Only a successful bootstrapping stores the received keys.
+		cacheReceivedKeys();
 
 		try {
 			// Send with our desired keys
@@ -10387,7 +10392,6 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 			// Remember that we were NOT granted any S2 security classes
 			unGrantSecurityClasses();
 			discardReceivedKeys();
-			cacheReceivedKeys();
 			bootstrappingNode.removeCC(CommandClasses["Security 2"]);
 
 			return result;
