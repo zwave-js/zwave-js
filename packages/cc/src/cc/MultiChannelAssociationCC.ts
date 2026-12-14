@@ -321,6 +321,7 @@ export class MultiChannelAssociationCCAPI extends PhysicalCCAPI {
 				address: EndpointAddress,
 				destinations: readonly AssociationAddress[],
 			): boolean => {
+				// Normalize the endpoint field, which holds a single endpoint or a bit address
 				const endpoints = new Set([address.endpoint].flat());
 				return destinations.some(
 					(d) =>
