@@ -82,6 +82,26 @@ export function assertProvisioningEntry(
 	}
 }
 
+/**
+ * Copies a provisioning entry and the arrays the driver relies on.
+ * Additional properties are copied by reference, because they may hold arbitrary user data.
+ */
+export function copyProvisioningEntry<T extends PlannedProvisioningEntry>(
+	entry: T,
+): T {
+	const ret: T = {
+		...entry,
+		securityClasses: [...entry.securityClasses],
+	};
+	if (entry.requestedSecurityClasses) {
+		ret.requestedSecurityClasses = [...entry.requestedSecurityClasses];
+	}
+	if (entry.supportedProtocols) {
+		ret.supportedProtocols = [...entry.supportedProtocols];
+	}
+	return ret;
+}
+
 /** Checks if a task belongs to a route rebuilding process */
 export function isRebuildRoutesTask(t: Task<unknown>): boolean {
 	return (

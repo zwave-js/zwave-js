@@ -149,6 +149,28 @@ test("A rejected update of an entry returned by getProvisioningEntry() keeps the
 	).toStrictEqual([SecurityClass.S2_Unauthenticated]);
 });
 
+test("Entries returned by getProvisioningEntries() do not share the protocol list with the stored entry", ({
+	context,
+	expect,
+}) => {
+	const { driver } = context;
+	const metadata = { scannedAt: new Date() };
+	driver.controller.provisionSmartStartNode({
+		dsk,
+		supportedProtocols: [Protocols.ZWave],
+		securityClasses: [SecurityClass.S2_Unauthenticated],
+		metadata,
+	});
+
+	const [entry] = driver.controller.getProvisioningEntries();
+	(entry.supportedProtocols as Protocols[]).unshift(Protocols.ZWaveLongRange);
+	expect(
+		driver.controller.getProvisioningEntry(dsk)?.supportedProtocols,
+	).toStrictEqual([Protocols.ZWave]);
+	// Additional properties are user data and keep their identity
+	expect(entry.metadata).toBe(metadata);
+});
+
 test("provisionSmartStartNode() checks Long Range entries only for the security classes Long Range supports", ({
 	context,
 	expect,

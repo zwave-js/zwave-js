@@ -376,6 +376,7 @@ import type {
 } from "./_Types.js";
 import {
 	assertProvisioningEntry,
+	copyProvisioningEntry,
 	getInitial500SeriesNVMBackupChunkSize,
 	isRebuildRoutesTask,
 } from "./utils.js";
@@ -960,10 +961,10 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 		// Make sure the controller supports SmartStart
 		this.assertFeature(ZWaveFeature.SmartStart);
 
-		// Copy the entry, so changes the caller makes later cannot skip these checks
-		entry = cloneDeep(entry);
 		// And that the entry contains valid data
 		assertProvisioningEntry(entry);
+		// Copy the entry, so changes the caller makes later cannot skip these checks
+		entry = copyProvisioningEntry(entry);
 		// Inactive entries are not included, so their keys are checked when they are activated again
 		if (entry.status !== ProvisioningEntryStatus.Inactive) {
 			this.assertProvisionedKeysConfigured(
@@ -1082,10 +1083,8 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 		const entry = this.getProvisioningEntryInternal(dskOrNodeId);
 		// Try to look up the node ID for this entry
 		if (entry) {
-			const ret: SmartStartProvisioningEntry = {
-				...entry,
-				securityClasses: [...entry.securityClasses],
-			};
+			const ret: SmartStartProvisioningEntry =
+				copyProvisioningEntry(entry);
 			const node =
 				typeof dskOrNodeId === "string"
 					? this.getNodeByDSK(dskOrNodeId)
@@ -1106,14 +1105,12 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 		}
 		// Make copies so no one can modify the internal list (except for user info)
 		return this.provisioningList.map((e) => {
-			const { dsk, securityClasses, nodeId, ...rest } = e;
+			const { nodeId, ...rest } = copyProvisioningEntry(e);
 			return {
-				dsk,
-				securityClasses: [...securityClasses],
-				...(dskNodeMap.has(dsk)
-					? { nodeId: dskNodeMap.get(dsk)! }
-					: {}),
 				...rest,
+				...(dskNodeMap.has(e.dsk)
+					? { nodeId: dskNodeMap.get(e.dsk)! }
+					: {}),
 			};
 		});
 	}
@@ -2217,9 +2214,9 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 			);
 		}
 		if ("provisioning" in options && options.provisioning) {
+			assertProvisioningEntry(options.provisioning);
 			// Copy the entry, so changes the caller makes later cannot skip these checks
-			const provisioning = cloneDeep(options.provisioning);
-			assertProvisioningEntry(provisioning);
+			const provisioning = copyProvisioningEntry(options.provisioning);
 			this.assertProvisionedKeysConfigured(provisioning, Protocols.ZWave);
 			options = { ...options, provisioning };
 		}
@@ -6924,9 +6921,9 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 
 		const node = this._nodes.getOrThrow(nodeId);
 		if ("provisioning" in options && options.provisioning) {
+			assertProvisioningEntry(options.provisioning);
 			// Copy the entry, so changes the caller makes later cannot skip these checks
-			let provisioning = cloneDeep(options.provisioning);
-			assertProvisioningEntry(provisioning);
+			let provisioning = copyProvisioningEntry(options.provisioning);
 			if (node.protocol === Protocols.ZWaveLongRange) {
 				// Like SmartStart, discard the security classes Z-Wave Long Range does not support
 				provisioning = {
