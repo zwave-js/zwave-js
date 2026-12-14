@@ -3444,10 +3444,8 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 			case ExclusionStrategy.DisableProvisioningEntry: {
 				const entry = this.getProvisioningEntryInternal(nodeId);
 				if (entry) {
-					this.provisionSmartStartNode({
-						...entry,
-						status: ProvisioningEntryStatus.Inactive,
-					});
+					entry.status = ProvisioningEntryStatus.Inactive;
+					this.provisionSmartStartNode(entry);
 				}
 				break;
 			}

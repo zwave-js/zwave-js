@@ -71,7 +71,7 @@ test("should throw if the securityClasses are invalid", (t) => {
 		() =>
 			assertProvisioningEntry({
 				dsk,
-				status: ProvisioningEntryStatus.Active,
+				status,
 				securityClasses: [1, "1"],
 			}),
 		{ messageMatches: "securityClasses contains invalid entries" },
