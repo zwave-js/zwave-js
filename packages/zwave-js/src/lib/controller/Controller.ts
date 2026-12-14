@@ -1103,12 +1103,13 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 		}
 		// Make copies so no one can modify the internal list
 		return this.provisioningList.map((e) => {
-			const { nodeId, ...rest } = cloneDeep(e);
+			const { dsk, nodeId, ...rest } = cloneDeep(e);
 			return {
-				...rest,
-				...(dskNodeMap.has(e.dsk)
-					? { nodeId: dskNodeMap.get(e.dsk)! }
+				dsk,
+				...(dskNodeMap.has(dsk)
+					? { nodeId: dskNodeMap.get(dsk)! }
 					: {}),
+				...rest,
 			};
 		});
 	}
