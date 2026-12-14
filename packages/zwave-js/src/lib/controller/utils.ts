@@ -17,11 +17,12 @@ import {
 
 /**
  * Throws if the argument is not a valid provisioning entry.
- * Inactive entries may grant security classes that cannot be used for inclusion, unless `includeNow` is set.
+ * @param isUsedForInclusion Set this when the entry is used to include a node right away, ignoring its status.
+ * The entry must then grant only security classes that can be used for inclusion, even when it is inactive.
  */
 export function assertProvisioningEntry(
-	arg: any,
-	includeNow: boolean = false,
+	arg: unknown,
+	isUsedForInclusion: boolean = false,
 ): asserts arg is PlannedProvisioningEntry {
 	function fail(why: string): never {
 		throw new ZWaveError(
@@ -55,7 +56,7 @@ export function assertProvisioningEntry(
 		fail("securityClasses contains invalid entries");
 	} else if (
 		// Allow deactivating entries with unusable security classes
-		(includeNow || arg.status !== ProvisioningEntryStatus.Inactive)
+		(isUsedForInclusion || arg.status !== ProvisioningEntryStatus.Inactive)
 		&& !arg.securityClasses.every((sc: any) =>
 			securityClassOrder.includes(sc),
 		)
