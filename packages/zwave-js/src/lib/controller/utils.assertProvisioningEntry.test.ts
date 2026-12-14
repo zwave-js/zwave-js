@@ -113,8 +113,7 @@ test("should accept unusable securityClasses for inactive entries, unless they a
 	const entry = {
 		dsk,
 		status: ProvisioningEntryStatus.Inactive,
-		// oxlint-disable-next-line no-sparse-arrays
-		securityClasses: [SecurityClass.None, SecurityClass.Temporary, ,],
+		securityClasses: [SecurityClass.None, SecurityClass.Temporary],
 	};
 	t.expect(() => assertProvisioningEntry(entry)).not.toThrow();
 	assertZWaveError(t.expect, () => assertProvisioningEntry(entry, true), {
@@ -122,7 +121,18 @@ test("should accept unusable securityClasses for inactive entries, unless they a
 	});
 });
 
-test("should throw for unknown securityClasses in inactive entries", (t) => {
+test("should throw for unknown securityClasses and holes in inactive entries", (t) => {
+	assertZWaveError(
+		t.expect,
+		() =>
+			assertProvisioningEntry({
+				dsk,
+				status: ProvisioningEntryStatus.Inactive,
+				// oxlint-disable-next-line no-sparse-arrays
+				securityClasses: [SecurityClass.None, ,],
+			}),
+		{ messageMatches: "securityClasses contains invalid entries" },
+	);
 	assertZWaveError(
 		t.expect,
 		() =>

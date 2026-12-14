@@ -48,18 +48,18 @@ export function assertProvisioningEntry(
 	if (!isArray(arg.securityClasses)) {
 		fail("securityClasses must be an array");
 	} else if (
-		!arg.securityClasses.every(
-			(sc: any) => typeof sc === "number" && sc in SecurityClass,
-		)
+		// Convert holes in sparse arrays to undefined
+		!Array.from(arg.securityClasses)
+			// because every() skips them
+			.every((sc: any) => typeof sc === "number" && sc in SecurityClass)
 	) {
 		fail("securityClasses contains invalid entries");
 	} else if (
 		// Allow deactivating entries with unusable security classes
 		(includeNow || arg.status !== ProvisioningEntryStatus.Inactive)
-		// Convert holes in sparse arrays to undefined
-		&& !Array.from(arg.securityClasses)
-			// because every() skips them
-			.every((sc: any) => securityClassOrder.includes(sc))
+		&& !arg.securityClasses.every((sc: any) =>
+			securityClassOrder.includes(sc),
+		)
 	) {
 		fail("securityClasses contains invalid entries");
 	}

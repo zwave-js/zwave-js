@@ -210,3 +210,41 @@ test("beginInclusion() throws for a provisioning entry without keys and does not
 	).rejects.toMatchObject({ code: ZWaveErrorCodes.Argument_Invalid });
 	expect(driver.controller.inclusionState).toBe(InclusionState.Idle);
 });
+
+test("replaceFailedNode() throws for a provisioning entry without keys and does not start the replacement", async ({
+	context,
+	expect,
+}) => {
+	const { driver } = context;
+	await expect(
+		driver.controller.replaceFailedNode(driver.controller.ownNodeId!, {
+			strategy: InclusionStrategy.Security_S2,
+			provisioning: {
+				dsk,
+				securityClasses: [SecurityClass.S2_AccessControl],
+			},
+		}),
+	).rejects.toMatchObject({ code: ZWaveErrorCodes.Argument_Invalid });
+	expect(driver.controller.inclusionState).toBe(InclusionState.Idle);
+});
+
+test("A stored active entry with unusable security classes can be disabled", ({
+	context,
+	expect,
+}) => {
+	const { driver } = context;
+	// Entries like this could be stored by older versions
+	const entry = {
+		dsk,
+		securityClasses: [SecurityClass.S2_AccessControl, SecurityClass.None],
+	};
+	(driver.controller as any).provisioningList = [entry];
+
+	driver.controller.provisionSmartStartNode({
+		...entry,
+		status: ProvisioningEntryStatus.Inactive,
+	});
+	expect(driver.controller.getProvisioningEntry(dsk)?.status).toBe(
+		ProvisioningEntryStatus.Inactive,
+	);
+});
