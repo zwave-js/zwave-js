@@ -9869,7 +9869,7 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 					// ignore
 				}
 			}
-			// Un-grant S2 security classes we might have granted
+			// Forget the security classes the including node granted us
 			unGrantSecurityClasses();
 			discardReceivedKeys();
 			deleteTempKey();
