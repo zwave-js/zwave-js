@@ -1922,10 +1922,19 @@ export class Driver
 			attempt <= this._options.attempts.openSerialPort;
 			attempt++
 		) {
+			// A destroyed driver must not open the serial port again
+			if (this.wasDestroyed) break;
+
 			try {
 				// The previous stream must release the port before it can be reopened
 				await this.serial?.close();
-				this.serial = await this.serialFactory!.createStream();
+				const serial = await this.serialFactory!.createStream();
+				if (this.wasDestroyed) {
+					// Close the stream because destroy() ran while it was opening
+					await serial.close();
+					break;
+				}
+				this.serial = serial;
 				// Start reading from the serial port
 				void this.handleSerialData(this.serial);
 
@@ -1950,6 +1959,13 @@ export class Driver
 		}
 
 		this._isOpeningSerialPort = false;
+
+		if (this.wasDestroyed) {
+			throw new ZWaveError(
+				"The driver was destroyed",
+				ZWaveErrorCodes.Driver_Destroyed,
+			);
+		}
 
 		const message = `Failed to open the serial port: ${getErrorMessage(
 			lastError,
@@ -3625,6 +3641,7 @@ export class Driver
 				await this.destroyWithMessage(
 					"The Serial API did not respond after soft-reset",
 				);
+				return;
 			} else {
 				throw new ZWaveError(
 					"The Serial API did not respond after soft-reset",
@@ -3675,6 +3692,7 @@ export class Driver
 			await this.destroyWithMessage(
 				"The Serial API did not respond after soft-reset",
 			);
+			return;
 		}
 
 		this.isSoftResetting = false;
@@ -4164,6 +4182,7 @@ export class Driver
 		try {
 			await this.openSerialport();
 		} catch (ee) {
+			if (this.wasDestroyed) return;
 			void this.destroyWithMessage(getErrorMessage(ee));
 			return;
 		}
@@ -4813,6 +4832,7 @@ export class Driver
 				// connection to the controller is gone. The driver cannot
 				// recover from this, so notify applications that it failed,
 				// allowing them to clean up and restart.
+				if (this.wasDestroyed) return;
 				void this.destroyWithMessage(getErrorMessage(e));
 				return;
 			}
