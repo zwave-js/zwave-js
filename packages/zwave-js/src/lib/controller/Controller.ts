@@ -962,6 +962,10 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 
 		// And that the entry contains valid data
 		assertProvisioningEntry(entry);
+		this.assertProvisionedKeysConfigured(
+			entry,
+			entry.protocol ?? entry.supportedProtocols?.[0] ?? Protocols.ZWave,
+		);
 
 		const provisioningList = [...this.provisioningList];
 		const index = provisioningList.findIndex((e) => e.dsk === entry.dsk);
@@ -976,6 +980,36 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 		this.resetSmartStartFailureCount(entry.dsk);
 
 		this.autoProvisionSmartStart();
+	}
+
+	/** Throws if the provisioning entry grants a security class that has no network key configured for the given protocol */
+	private assertProvisionedKeysConfigured(
+		entry: PlannedProvisioningEntry,
+		protocol: Protocols,
+	): void {
+		const isLongRange = protocol === Protocols.ZWaveLongRange;
+		const securityManager = isLongRange
+			? this.driver.securityManagerLR
+			: this.driver.securityManager2;
+		const missingKeys = entry.securityClasses.filter(
+			(sc) =>
+				// Inclusion via Long Range discards all other security classes
+				(isLongRange
+					? sc === SecurityClass.S2_AccessControl
+						|| sc === SecurityClass.S2_Authenticated
+					: securityClassOrder.includes(sc as any))
+				&& !securityManager?.hasKeysForSecurityClass(sc),
+		);
+		if (missingKeys.length > 0) {
+			throw new ZWaveError(
+				`The provisioning entry grants security classes without a configured network key${
+					isLongRange ? " for Z-Wave Long Range" : ""
+				}: ${missingKeys
+					.map((sc) => getEnumMemberName(SecurityClass, sc))
+					.join(", ")}`,
+				ZWaveErrorCodes.Argument_Invalid,
+			);
+		}
 	}
 
 	/**
@@ -2164,6 +2198,12 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 			throw new ZWaveError(
 				`Invalid inclusion strategy: ${options.strategy}`,
 				ZWaveErrorCodes.Argument_Invalid,
+			);
+		}
+		if ("provisioning" in options && options.provisioning) {
+			this.assertProvisionedKeysConfigured(
+				options.provisioning,
+				Protocols.ZWave,
 			);
 		}
 
@@ -6859,6 +6899,12 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 		}
 
 		const node = this._nodes.getOrThrow(nodeId);
+		if ("provisioning" in options && options.provisioning) {
+			this.assertProvisionedKeysConfigured(
+				options.provisioning,
+				node.protocol,
+			);
+		}
 
 		const startedPromise = createDeferredPromise<void>();
 		void this.driver.scheduler
