@@ -106,6 +106,21 @@ test("generateNonce() -> the nonces should expire after the given timeout", (t) 
 	clock.restore();
 });
 
+test("generateNonce() -> the nonces should not expire with an infinite timeout", (t) => {
+	const clock = sinon.useFakeTimers(Date.now());
+	const man = new SecurityManager({
+		...options,
+		nonceTimeout: Number.POSITIVE_INFINITY,
+	});
+	const nonce = man.generateNonce(2, 8);
+	const nonceId = nonce[0];
+	clock.tick(24 * 60 * 60 * 1000);
+	const storedNonce = man.getNonce(nonceId);
+	clock.restore();
+
+	t.expect(storedNonce).toStrictEqual(nonce);
+});
+
 test(`generateNonce() -> should be marked as "reserved"`, (t) => {
 	const man = new SecurityManager(options);
 	man.generateNonce(2, 8);
