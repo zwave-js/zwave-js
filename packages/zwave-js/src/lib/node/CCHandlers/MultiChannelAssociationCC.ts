@@ -165,8 +165,8 @@ export function handleMultiChannelAssociationRemove(
 		if (command.nodeIds?.length) {
 			associations = associations.filter(
 				({ nodeId, endpoint }) =>
-					endpoint === undefined
-					&& !command.nodeIds!.includes(nodeId),
+					endpoint !== undefined
+					|| !command.nodeIds!.includes(nodeId),
 			);
 		}
 		if (command.endpoints?.length) {
