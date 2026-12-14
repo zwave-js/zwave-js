@@ -726,3 +726,119 @@ integrationTest.sequential(
 		},
 	},
 );
+
+integrationTest.sequential(
+	"Notifications with an undefined enum event parameter do not update the value",
+	{
+		// debug: true,
+
+		nodeCapabilities: {
+			commandClasses: [
+				{
+					ccId: CommandClasses.Notification,
+					version: 8,
+					supportsV1Alarm: false,
+					notificationTypesAndEvents: {
+						// Water Valve - Valve operation status
+						[0x0f]: [0x01],
+					},
+				},
+			],
+		},
+
+		testBody: async (t, driver, node, mockController, mockNode) => {
+			const valveOperationStatusId =
+				NotificationCCValues.notificationVariable(
+					"Water Valve",
+					"Valve operation status",
+				).id;
+
+			let cc = new NotificationCCReport({
+				nodeId: mockController.ownNodeId,
+				notificationType: 0x0f,
+				notificationEvent: 0x01,
+				eventParameters: Uint8Array.from([0x00]), // Off / Closed
+			});
+			await mockNode.sendToController(
+				createMockZWaveRequestFrame(cc, {
+					ackRequested: false,
+				}),
+			);
+			await wait(100);
+			t.expect(node.getValue(valveOperationStatusId)).toBe(0x00);
+
+			// The Zooz ZAC36 answers Notification Get with a random byte
+			cc = new NotificationCCReport({
+				nodeId: mockController.ownNodeId,
+				notificationType: 0x0f,
+				notificationEvent: 0x01,
+				eventParameters: Uint8Array.from([0xc9]),
+			});
+			await mockNode.sendToController(
+				createMockZWaveRequestFrame(cc, {
+					ackRequested: false,
+				}),
+			);
+			await wait(100);
+			t.expect(node.getValue(valveOperationStatusId)).toBe(0x00);
+		},
+	},
+);
+
+integrationTest.sequential(
+	"Door state notifications with an undefined enum event parameter are treated as having none",
+	{
+		// debug: true,
+
+		nodeCapabilities: {
+			commandClasses: [
+				{
+					ccId: CommandClasses.Notification,
+					version: 8,
+					supportsV1Alarm: false,
+					notificationTypesAndEvents: {
+						// Access Control - Window/door is open/closed
+						[0x06]: [0x16, 0x17],
+					},
+				},
+			],
+		},
+
+		testBody: async (t, driver, node, mockController, mockNode) => {
+			const doorStateId = NotificationCCValues.notificationVariable(
+				"Access Control",
+				"Door state",
+			).id;
+			const openingStateId = NotificationCCValues.openingState.id;
+
+			let cc = new NotificationCCReport({
+				nodeId: mockController.ownNodeId,
+				notificationType: 0x06,
+				notificationEvent: 0x17, // Window/door is closed
+			});
+			await mockNode.sendToController(
+				createMockZWaveRequestFrame(cc, {
+					ackRequested: false,
+				}),
+			);
+			await wait(100);
+			t.expect(node.getValue(doorStateId)).toBe(0x17);
+			t.expect(node.getValue(openingStateId)).toBe(0x00);
+
+			cc = new NotificationCCReport({
+				nodeId: mockController.ownNodeId,
+				notificationType: 0x06,
+				notificationEvent: 0x16, // Window/door is open
+				eventParameters: Uint8Array.from([0xff]),
+			});
+			await mockNode.sendToController(
+				createMockZWaveRequestFrame(cc, {
+					ackRequested: false,
+				}),
+			);
+			await wait(100);
+			t.expect(node.getValue(doorStateId)).toBe(0x16);
+			t.expect(node.getValue(openingStateId)).toBe(0x01);
+		},
+	},
+);

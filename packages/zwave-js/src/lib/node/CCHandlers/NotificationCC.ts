@@ -35,6 +35,7 @@ import {
 	type BytesView,
 	type Timer,
 	isUint8Array,
+	num2hex,
 	setTimer,
 	stringify,
 } from "@zwave-js/shared";
@@ -247,6 +248,31 @@ export function handleNotificationReport(
 				message: `[handleNotificationReport] valueConfig: undefined`,
 				level: "silly",
 			});
+		}
+
+		if (
+			valueConfig?.type === "state"
+			&& valueConfig.parameter?.type === "enum"
+			&& typeof command.eventParameters === "number"
+			&& !(command.eventParameters in valueConfig.parameter.values)
+		) {
+			const message = `[handleNotificationReport] ignoring undefined enum value ${num2hex(
+				command.eventParameters,
+			)} for ${notificationName} - ${valueConfig.label}`;
+			// Skip reports where the (invalid) event parameter replaces the state value
+			if (
+				getNotificationEnumBehavior(notification, valueConfig)
+				=== "replace"
+			) {
+				ctx.logNode(node.id, { message, level: "warn" });
+				return;
+			}
+			// For "extend" enums, the state is still valid without the enum value
+			ctx.logNode(node.id, {
+				message: `${message}, keeping the state`,
+				level: "warn",
+			});
+			command.eventParameters = undefined;
 		}
 
 		// Perform some heuristics on the known notification
