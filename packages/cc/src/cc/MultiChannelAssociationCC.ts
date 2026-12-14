@@ -306,18 +306,36 @@ export class MultiChannelAssociationCCAPI extends PhysicalCCAPI {
 					this.host,
 					this.endpoint,
 				);
+			const removeAll =
+				!options.nodeIds?.length && !options.endpoints?.length;
 			for (const [group, destinations] of currentDestinations) {
+				const nodeIds =
+					options.nodeIds?.filter((id) =>
+						destinations.some(
+							(d) => d.nodeId === id && d.endpoint == undefined,
+						),
+					) ?? [];
+				const endpoints =
+					options.endpoints?.filter((e) =>
+						destinations.some(
+							(d) =>
+								d.nodeId === e.nodeId
+								&& d.endpoint != undefined
+								&& [e.endpoint].flat().includes(d.endpoint),
+						),
+					) ?? [];
+				// Skip groups without a requested destination because
+				// a Remove with empty lists clears the whole group
+				if (!removeAll && !nodeIds.length && !endpoints.length) {
+					continue;
+				}
+
 				const cc = new MultiChannelAssociationCCRemove({
 					nodeId: this.endpoint.nodeId,
 					endpointIndex: this.endpoint.index,
 					groupId: group,
-					nodeIds: destinations
-						.filter((d) => d.endpoint != undefined)
-						.map((d) => d.nodeId),
-					endpoints: destinations.filter(
-						(d): d is AssociationAddress & { endpoint: number } =>
-							d.endpoint != undefined,
-					),
+					nodeIds,
+					endpoints,
 				});
 				// TODO: evaluate intermediate supervision results
 				await this.host.sendCommand(cc, this.commandOptions);
