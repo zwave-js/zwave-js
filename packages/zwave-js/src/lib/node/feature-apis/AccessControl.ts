@@ -499,9 +499,10 @@ export class AccessControlAPI extends FeatureAPI {
 			let reachedEndOfList = false;
 			do {
 				const result = await api.getUser(nextUserId);
+				// Abort when the response is missing
 				if (!result) break;
 				await this.endpoint.tryGetNode()?.handleCommand(result);
-				if (!result.userId) {
+				if (result.userId === 0) {
 					// The node reports UUID 0 when it has no users
 					reachedEndOfList = true;
 					break;

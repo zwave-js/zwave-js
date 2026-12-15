@@ -1209,8 +1209,9 @@ export class UserCredentialCC extends CommandClass {
 					direction: "outbound",
 				});
 				const user = await api.getUser(nextUserId);
+				// Abort when the response is missing
 				if (!user) break;
-				if (!user.userId) {
+				if (user.userId === 0) {
 					// The device reports UUID 0 when it has no users
 					reachedEndOfList = true;
 					break;
@@ -1277,9 +1278,7 @@ export class UserCredentialCC extends CommandClass {
 				if (nextUserId === 0) reachedEndOfList = true;
 			} while (nextUserId > 0);
 
-			// The device has no users after the last reported one. Purge
-			// cached users above it. Skip this when a User Get went
-			// unanswered, because the list is then incomplete.
+			// Purge cached users after the last reported one
 			if (reachedEndOfList) {
 				for (const userId of cache.keys()) {
 					if (userId > previousUserId) {
@@ -1330,9 +1329,9 @@ export class UserCredentialCC extends CommandClass {
 	}
 
 	/**
-	 * Returns the IDs of all cached users, each with the property keys of their
-	 * cached credentials. This scans the value DB once, so the sync does not
-	 * have to scan it for every user.
+	 * Returns the cached users of this endpoint. Each key is a user ID. Each
+	 * value is the set of property keys (`type << 16 | slot`) of the
+	 * credentials cached for that user, which is empty if there are none.
 	 */
 	private getCachedUsersAndCredentials(
 		ctx: RefreshValuesContext,
@@ -1437,8 +1436,9 @@ export class UserCredentialCC extends CommandClass {
 				nextCredType,
 				nextCredSlot,
 			);
+			// Abort when the response is missing
 			if (!cred) break;
-			if (!cred.credentialSlot) {
+			if (cred.credentialSlot === 0) {
 				// The node reports slot 0 when the user has no credentials
 				reachedEndOfList = true;
 				break;
