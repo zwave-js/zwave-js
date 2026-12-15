@@ -17,9 +17,7 @@ import {
 	type UserCredentialCCUserReport,
 	UserCredentialCCValues,
 	encodeCredentialData,
-	getCachedUserIds,
 	normalizeCredentialData,
-	purgeUserFromCache,
 } from "@zwave-js/cc/UserCredentialCC";
 import {
 	CommandClasses,
@@ -1656,13 +1654,45 @@ export class AccessControlAPI extends FeatureAPI {
 		const valueDB = this.endpoint.tryGetNode()?.valueDB;
 		if (!valueDB) return;
 
+		// Include owners of cached credentials so orphaned credentials get purged
+		const cachedUserIds = new Set<number>();
+		for (const { property, propertyKey, value } of valueDB.findValues(
+			(vid) =>
+				vid.endpoint === this.endpoint.index
+				&& (UserCredentialCCValues.userType.is(vid)
+					|| UserCredentialCCValues.credentialOwner.is(vid)),
+		)) {
+			const userId = property === "credentialOwner" ? value : propertyKey;
+			if (typeof userId === "number") cachedUserIds.add(userId);
+		}
+
 		const reportedUserIds = new Set(reportedUsers.map((u) => u.userId));
 		const lastReportedUserId = reportedUsers.at(-1)?.userId ?? 0;
-		for (const userId of getCachedUserIds(valueDB, this.endpoint.index)) {
+		for (const userId of cachedUserIds) {
 			if (reportedUserIds.has(userId)) continue;
 			if (!reachedEndOfList && userId > lastReportedUserId) continue;
-			purgeUserFromCache(valueDB, this.endpoint.index, userId);
+			this.#purgeCachedUser(userId);
 		}
+	}
+
+	/** Removes the cached values of the given user and all their credentials */
+	#purgeCachedUser(userId: number): void {
+		const valueDB = this.endpoint.tryGetNode()?.valueDB;
+		if (!valueDB) return;
+
+		for (const valueId of [
+			UserCredentialCCValues.userType(userId),
+			UserCredentialCCValues.userActive(userId),
+			UserCredentialCCValues.credentialRule(userId),
+			UserCredentialCCValues.expiringTimeoutMinutes(userId),
+			UserCredentialCCValues.userName(userId),
+			UserCredentialCCValues.userModifierType(userId),
+			UserCredentialCCValues.userModifierNodeId(userId),
+			UserCredentialCCValues.userChecksum(userId),
+		]) {
+			valueDB.removeValue(valueId.endpoint(this.endpoint.index));
+		}
+		this.#purgeCachedCredentials(userId);
 	}
 
 	/**
