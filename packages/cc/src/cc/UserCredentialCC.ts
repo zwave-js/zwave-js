@@ -320,6 +320,20 @@ export const UserCredentialCCValues = V.defineCCValues(
 	},
 );
 
+/** Returns the CC values that store the data of the given user */
+export function getUserCCValues(userId: number) {
+	return [
+		UserCredentialCCValues.userType(userId),
+		UserCredentialCCValues.userActive(userId),
+		UserCredentialCCValues.credentialRule(userId),
+		UserCredentialCCValues.expiringTimeoutMinutes(userId),
+		UserCredentialCCValues.userName(userId),
+		UserCredentialCCValues.userModifierType(userId),
+		UserCredentialCCValues.userModifierNodeId(userId),
+		UserCredentialCCValues.userChecksum(userId),
+	];
+}
+
 // API class
 @API(CommandClasses["User Credential"])
 export class UserCredentialCCAPI extends PhysicalCCAPI {
@@ -1332,22 +1346,9 @@ export class UserCredentialCC extends CommandClass {
 		ctx: RefreshValuesContext,
 		userId: number,
 	): void {
-		// Remove all per-user values
-		this.removeValue(ctx, UserCredentialCCValues.userType(userId));
-		this.removeValue(ctx, UserCredentialCCValues.userActive(userId));
-		this.removeValue(ctx, UserCredentialCCValues.credentialRule(userId));
-		this.removeValue(
-			ctx,
-			UserCredentialCCValues.expiringTimeoutMinutes(userId),
-		);
-		this.removeValue(ctx, UserCredentialCCValues.userName(userId));
-		this.removeValue(ctx, UserCredentialCCValues.userModifierType(userId));
-		this.removeValue(
-			ctx,
-			UserCredentialCCValues.userModifierNodeId(userId),
-		);
-		this.removeValue(ctx, UserCredentialCCValues.userChecksum(userId));
-
+		for (const value of getUserCCValues(userId)) {
+			this.removeValue(ctx, value);
+		}
 		this.purgeCredentialsFromCache(ctx, userId);
 	}
 
@@ -2560,28 +2561,10 @@ export class UserCredentialCCUserReport extends UserCredentialCC {
 			|| this.reportType
 				=== UserCredentialUserReportType.UserModifyRejectedLocationEmpty
 		) {
-			// Remove all values for this user
 			const userId = this.userId;
-			this.removeValue(ctx, UserCredentialCCValues.userType(userId));
-			this.removeValue(ctx, UserCredentialCCValues.userActive(userId));
-			this.removeValue(
-				ctx,
-				UserCredentialCCValues.credentialRule(userId),
-			);
-			this.removeValue(
-				ctx,
-				UserCredentialCCValues.expiringTimeoutMinutes(userId),
-			);
-			this.removeValue(ctx, UserCredentialCCValues.userName(userId));
-			this.removeValue(
-				ctx,
-				UserCredentialCCValues.userModifierType(userId),
-			);
-			this.removeValue(
-				ctx,
-				UserCredentialCCValues.userModifierNodeId(userId),
-			);
-			this.removeValue(ctx, UserCredentialCCValues.userChecksum(userId));
+			for (const value of getUserCCValues(userId)) {
+				this.removeValue(ctx, value);
+			}
 			this.removeValue(ctx, UserCredentialCCValues.allUsersChecksum);
 
 			// Deleting a user also deletes all credentials assigned to them.
