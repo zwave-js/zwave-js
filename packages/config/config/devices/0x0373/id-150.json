@@ -2,7 +2,7 @@
 	"manufacturer": "ID Lock AS",
 	"manufacturerId": "0x0373",
 	"label": "ID-150",
-	"description": "Z Wave Module for ID Lock 150 and 101",
+	"description": "Z Wave Module for ID Lock 101, 150 and 202",
 	"devices": [
 		{
 			"productType": "0x0003",
@@ -61,7 +61,7 @@
 		{
 			"#": "3",
 			"label": "Door Hinge Position Mode",
-			"description": "Tell the lock which side your hinges are on",
+			"description": "Tell the lock which side your hinges are on. Not used on ID Lock 202",
 			"valueSize": 1,
 			"defaultValue": 0,
 			"allowManualEntry": false,
@@ -230,11 +230,12 @@
 		{
 			"#": "7",
 			"label": "Door Lock Model Type",
-			"description": "Sends information if the model of the lock is 101 or 150",
+			"description": "Reports the lock model (101, 150 or 202)",
 			"valueSize": 1,
 			"minValue": 0,
-			"maxValue": 0,
+			"maxValue": 255,
 			"defaultValue": 0,
+			"unsigned": true,
 			"readOnly": true
 		},
 		{
