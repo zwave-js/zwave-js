@@ -2,6 +2,7 @@ import {
 	type UserCredentialCapability,
 	UserCredentialCommand,
 	UserCredentialCredentialReportType,
+	UserCredentialModifierType,
 	UserCredentialOperationType,
 	UserCredentialRule,
 	UserCredentialType,
@@ -452,7 +453,13 @@ export class AccessControlAPI extends FeatureAPI {
 			const api = this.#u3cAPI();
 			const result = await api.getUser(userId);
 			if (result) await this.endpoint.tryGetNode()?.handleCommand(result);
-			if (!result?.userId) return undefined;
+			if (
+				!result?.userId
+				|| result.modifierType
+					=== UserCredentialModifierType.DoesNotExist
+			) {
+				return undefined;
+			}
 			return {
 				userId: result.userId,
 				active: result.active ?? false,
@@ -500,7 +507,13 @@ export class AccessControlAPI extends FeatureAPI {
 				if (result) {
 					await this.endpoint.tryGetNode()?.handleCommand(result);
 				}
-				if (!result?.userId) break;
+				if (
+					!result?.userId
+					|| result.modifierType
+						=== UserCredentialModifierType.DoesNotExist
+				) {
+					break;
+				}
 				users.push({
 					userId: result.userId,
 					active: result.active ?? false,
@@ -1730,7 +1743,12 @@ export class AccessControlAPI extends FeatureAPI {
 	#mapCredentialData(
 		result: UserCredentialCCCredentialReport | undefined,
 	): CredentialData | undefined {
-		if (!result?.credentialSlot) return undefined;
+		if (
+			!result?.credentialSlot
+			|| result.modifierType === UserCredentialModifierType.DoesNotExist
+		) {
+			return undefined;
+		}
 		return {
 			userId: result.userId,
 			type: result.credentialType,

@@ -2479,11 +2479,15 @@ export class UserCredentialCCUserReport extends UserCredentialCC {
 		}
 
 		// A UserModifyRejectedLocationEmpty report means we have a stale cache
-		// entry for a user that no longer exists on the device.
+		// entry for a user that no longer exists on the device. A User Get for
+		// a user that does not exist is answered with modifier type DNE.
 		if (
 			this.reportType === UserCredentialUserReportType.UserDeleted
 			|| this.reportType
 				=== UserCredentialUserReportType.UserModifyRejectedLocationEmpty
+			|| (this.reportType === UserCredentialUserReportType.ResponseToGet
+				&& this.modifierType
+					=== UserCredentialModifierType.DoesNotExist)
 		) {
 			// Remove all values for this user
 			const userId = this.userId;

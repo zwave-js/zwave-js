@@ -1290,7 +1290,11 @@ integrationTest("getCredential for an empty slot does not cache a credential", {
 	},
 
 	testBody: async (t, driver, node, mockController, mockNode) => {
-		await node.accessControl!.getCredential(UserCredentialType.PINCode, 5);
+		const result = await node.accessControl!.getCredential(
+			UserCredentialType.PINCode,
+			5,
+		);
+		t.expect(result).toBeUndefined();
 		mockNode.assertReceivedControllerFrame(
 			(frame) =>
 				frame.type === MockZWaveFrameType.Request
@@ -1362,10 +1366,11 @@ integrationTest(
 				),
 			).toBeDefined();
 
-			await node.accessControl!.getCredential(
+			const result = await node.accessControl!.getCredential(
 				UserCredentialType.PINCode,
 				5,
 			);
+			t.expect(result).toBeUndefined();
 
 			for (const valueId of credentialValueIds(
 				UserCredentialType.PINCode,
@@ -1379,6 +1384,135 @@ integrationTest(
 					5,
 				),
 			).toBeUndefined();
+		},
+	},
+);
+
+const userValueIds = (userId: number) =>
+	[
+		UserCredentialCCValues.userType(userId),
+		UserCredentialCCValues.userActive(userId),
+		UserCredentialCCValues.credentialRule(userId),
+		UserCredentialCCValues.expiringTimeoutMinutes(userId),
+		UserCredentialCCValues.userName(userId),
+		UserCredentialCCValues.userModifierType(userId),
+		UserCredentialCCValues.userModifierNodeId(userId),
+	].map((value) => value.id);
+
+integrationTest("getUser for a non-existing user does not cache a user", {
+	nodeCapabilities: {
+		commandClasses: [
+			CommandClasses.Version,
+			ccCaps({
+				ccId: CommandClasses["User Credential"],
+				isSupported: true,
+				version: 1,
+				numberOfSupportedUsers: 10,
+				supportedCredentialRules: [UserCredentialRule.Single],
+				maxUserNameLength: 32,
+				supportsAllUsersChecksum: false,
+				supportsUserChecksum: false,
+				supportsAdminCode: false,
+				supportedCredentialTypes: new Map([
+					[UserCredentialType.PINCode, defaultPINCapability],
+				]),
+			}),
+		],
+	},
+
+	testBody: async (t, driver, node, mockController, mockNode) => {
+		const result = await node.accessControl!.getUser(3);
+		t.expect(result).toBeUndefined();
+
+		for (const valueId of userValueIds(3)) {
+			t.expect(node.getValue(valueId)).toBeUndefined();
+		}
+		t.expect(node.accessControl!.getUsersCached()).toEqual([]);
+	},
+});
+
+integrationTest(
+	"getUser for a non-existing user removes the stale cached user and their credentials",
+	{
+		nodeCapabilities: {
+			commandClasses: [
+				CommandClasses.Version,
+				ccCaps({
+					ccId: CommandClasses["User Credential"],
+					isSupported: true,
+					version: 1,
+					numberOfSupportedUsers: 10,
+					supportedCredentialRules: [UserCredentialRule.Single],
+					maxUserNameLength: 32,
+					supportsAllUsersChecksum: false,
+					supportsUserChecksum: false,
+					supportsAdminCode: false,
+					supportedCredentialTypes: new Map([
+						[UserCredentialType.PINCode, defaultPINCapability],
+					]),
+				}),
+			],
+		},
+
+		testBody: async (t, driver, node, mockController, mockNode) => {
+			// Prime the driver cache with a user and credential that don't
+			// exist on the mock device
+			const userAdded = createDeferredPromise<void>();
+			node.once("user added", () => userAdded.resolve());
+			await mockNode.sendToController(
+				createMockZWaveRequestFrame(
+					new UserCredentialCCUserReport({
+						nodeId: mockController.ownNodeId,
+						reportType: UserCredentialUserReportType.UserAdded,
+						modifierType: UserCredentialModifierType.Locally,
+						modifierNodeId: 0,
+						userId: 3,
+						userType: UserCredentialUserType.General,
+						active: true,
+						credentialRule: UserCredentialRule.Single,
+						expiringTimeoutMinutes: 0,
+						nameEncoding: UserCredentialNameEncoding.ASCII,
+						userName: "Bob",
+					}),
+					{ ackRequested: false },
+				),
+			);
+			await userAdded;
+
+			const credentialAdded = createDeferredPromise<void>();
+			node.once("credential added", () => credentialAdded.resolve());
+			await mockNode.sendToController(
+				createMockZWaveRequestFrame(
+					new UserCredentialCCCredentialReport({
+						nodeId: mockController.ownNodeId,
+						reportType:
+							UserCredentialCredentialReportType.CredentialAdded,
+						userId: 3,
+						credentialType: UserCredentialType.PINCode,
+						credentialSlot: 1,
+						credentialReadBack: true,
+						credentialData: Bytes.from("1111", "ascii"),
+						modifierType: UserCredentialModifierType.Locally,
+						modifierNodeId: 0,
+					}),
+					{ ackRequested: false },
+				),
+			);
+			await credentialAdded;
+			t.expect(node.accessControl!.getUserCached(3)).toBeDefined();
+
+			const result = await node.accessControl!.getUser(3);
+			t.expect(result).toBeUndefined();
+
+			for (const valueId of userValueIds(3)) {
+				t.expect(node.getValue(valueId)).toBeUndefined();
+			}
+			for (const valueId of credentialValueIds(
+				UserCredentialType.PINCode,
+				1,
+			)) {
+				t.expect(node.getValue(valueId)).toBeUndefined();
+			}
 		},
 	},
 );
