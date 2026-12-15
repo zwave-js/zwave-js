@@ -1044,6 +1044,13 @@ export class UserCredentialCCAPI extends PhysicalCCAPI {
 	}
 }
 
+/**
+ * Cached users of an endpoint. Each key is a user ID. Each value is the set of
+ * property keys of the credentials cached for that user, which is empty if
+ * there are none.
+ */
+type CachedUsersAndCredentials = Map<number, Set<number>>;
+
 @commandClass(CommandClasses["User Credential"])
 @implementedVersion(2)
 @ccValues(UserCredentialCCValues)
@@ -1289,8 +1296,7 @@ export class UserCredentialCC extends CommandClass {
 					}
 				}
 
-				// Save the checksum only after a complete walk, so the next
-				// refresh repeats an incomplete one
+				// After querying all users, save the checksum for the next refresh.
 				if (allUsersChecksum != undefined) {
 					this.setValue(
 						ctx,
@@ -1332,15 +1338,11 @@ export class UserCredentialCC extends CommandClass {
 		}
 	}
 
-	/**
-	 * Returns the cached users of this endpoint. Each key is a user ID. Each
-	 * value is the set of property keys (`type << 16 | slot`) of the
-	 * credentials cached for that user, which is empty if there are none.
-	 */
+	/** Returns the cached users of this endpoint with their cached credentials */
 	private getCachedUsersAndCredentials(
 		ctx: RefreshValuesContext,
-	): Map<number, Set<number>> {
-		const cache = new Map<number, Set<number>>();
+	): CachedUsersAndCredentials {
+		const cache: CachedUsersAndCredentials = new Map();
 		const values = this.getValueDB(ctx).findValues(
 			(vid) =>
 				vid.endpoint === this.endpointIndex
@@ -1368,7 +1370,7 @@ export class UserCredentialCC extends CommandClass {
 	private purgeUserFromCache(
 		ctx: RefreshValuesContext,
 		userId: number,
-		cache: Map<number, Set<number>>,
+		cache: CachedUsersAndCredentials,
 	): void {
 		for (const value of getCCValuesForUser(userId)) {
 			this.removeValue(ctx, value);
