@@ -12,6 +12,7 @@ import {
 import {
 	UserCredentialCCAdminPinCodeGet,
 	UserCredentialCCAdminPinCodeSet,
+	UserCredentialCCCredentialGet,
 	UserCredentialCCCredentialReport,
 	UserCredentialCCCredentialSet,
 	UserCredentialCCUserReport,
@@ -1253,6 +1254,129 @@ integrationTest(
 				node.accessControl!.getCredentialCached(
 					UserCredentialType.PINCode,
 					1,
+				),
+			).toBeUndefined();
+		},
+	},
+);
+
+const credentialValueIds = (type: UserCredentialType, slot: number) =>
+	[
+		UserCredentialCCValues.credential(type, slot),
+		UserCredentialCCValues.credentialOwner(type, slot),
+		UserCredentialCCValues.credentialModifierType(type, slot),
+		UserCredentialCCValues.credentialModifierNodeId(type, slot),
+	].map((value) => value.id);
+
+integrationTest("getCredential for an empty slot does not cache a credential", {
+	nodeCapabilities: {
+		commandClasses: [
+			CommandClasses.Version,
+			ccCaps({
+				ccId: CommandClasses["User Credential"],
+				isSupported: true,
+				version: 1,
+				numberOfSupportedUsers: 10,
+				supportedCredentialRules: [UserCredentialRule.Single],
+				maxUserNameLength: 0,
+				supportsAllUsersChecksum: false,
+				supportsUserChecksum: false,
+				supportsAdminCode: false,
+				supportedCredentialTypes: new Map([
+					[UserCredentialType.PINCode, defaultPINCapability],
+				]),
+			}),
+		],
+	},
+
+	testBody: async (t, driver, node, mockController, mockNode) => {
+		await node.accessControl!.getCredential(UserCredentialType.PINCode, 5);
+		mockNode.assertReceivedControllerFrame(
+			(frame) =>
+				frame.type === MockZWaveFrameType.Request
+				&& frame.payload instanceof UserCredentialCCCredentialGet
+				&& frame.payload.credentialSlot === 5,
+			{ errorMessage: "Expected a Credential Get for slot 5" },
+		);
+
+		for (const valueId of credentialValueIds(
+			UserCredentialType.PINCode,
+			5,
+		)) {
+			t.expect(node.getValue(valueId)).toBeUndefined();
+		}
+		t.expect(node.accessControl!.getAllCredentialsCached()).toEqual([]);
+	},
+});
+
+integrationTest(
+	"getCredential for an empty slot removes a stale cached credential",
+	{
+		nodeCapabilities: {
+			commandClasses: [
+				CommandClasses.Version,
+				ccCaps({
+					ccId: CommandClasses["User Credential"],
+					isSupported: true,
+					version: 1,
+					numberOfSupportedUsers: 10,
+					supportedCredentialRules: [UserCredentialRule.Single],
+					maxUserNameLength: 0,
+					supportsAllUsersChecksum: false,
+					supportsUserChecksum: false,
+					supportsAdminCode: false,
+					supportedCredentialTypes: new Map([
+						[UserCredentialType.PINCode, defaultPINCapability],
+					]),
+				}),
+			],
+		},
+
+		testBody: async (t, driver, node, mockController, mockNode) => {
+			// Prime the driver cache with a credential that doesn't exist
+			// on the mock device
+			const priming = createDeferredPromise<void>();
+			node.once("credential added", () => priming.resolve());
+			await mockNode.sendToController(
+				createMockZWaveRequestFrame(
+					new UserCredentialCCCredentialReport({
+						nodeId: mockController.ownNodeId,
+						reportType:
+							UserCredentialCredentialReportType.CredentialAdded,
+						userId: 1,
+						credentialType: UserCredentialType.PINCode,
+						credentialSlot: 5,
+						credentialReadBack: true,
+						credentialData: Bytes.from("1111", "ascii"),
+						modifierType: UserCredentialModifierType.Locally,
+						modifierNodeId: 0,
+					}),
+					{ ackRequested: false },
+				),
+			);
+			await priming;
+			t.expect(
+				node.accessControl!.getCredentialCached(
+					UserCredentialType.PINCode,
+					5,
+				),
+			).toBeDefined();
+
+			await node.accessControl!.getCredential(
+				UserCredentialType.PINCode,
+				5,
+			);
+
+			for (const valueId of credentialValueIds(
+				UserCredentialType.PINCode,
+				5,
+			)) {
+				t.expect(node.getValue(valueId)).toBeUndefined();
+			}
+			t.expect(
+				node.accessControl!.getCredentialCached(
+					UserCredentialType.PINCode,
+					5,
 				),
 			).toBeUndefined();
 		},

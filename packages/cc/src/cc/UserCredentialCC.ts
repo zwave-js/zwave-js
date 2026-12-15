@@ -3040,34 +3040,7 @@ export class UserCredentialCCCredentialReport extends UserCredentialCC {
 			) {
 				// Single credential. The (type, slot) tuple uniquely identifies
 				// the entry in the value DB, so the userId is not needed.
-				this.removeValue(
-					ctx,
-					UserCredentialCCValues.credential(
-						this.credentialType,
-						this.credentialSlot,
-					),
-				);
-				this.removeValue(
-					ctx,
-					UserCredentialCCValues.credentialOwner(
-						this.credentialType,
-						this.credentialSlot,
-					),
-				);
-				this.removeValue(
-					ctx,
-					UserCredentialCCValues.credentialModifierType(
-						this.credentialType,
-						this.credentialSlot,
-					),
-				);
-				this.removeValue(
-					ctx,
-					UserCredentialCCValues.credentialModifierNodeId(
-						this.credentialType,
-						this.credentialSlot,
-					),
-				);
+				this.removeCachedCredential(ctx);
 			} else {
 				// Bulk delete. Walk all cached credentials and remove those
 				// matching the (userId, type) filter (zero means wildcard).
@@ -3136,6 +3109,26 @@ export class UserCredentialCCCredentialReport extends UserCredentialCC {
 			return true;
 		}
 
+		// A Credential Get for an empty slot is answered with modifier type DNE
+		if (
+			this.reportType === UserCredentialCredentialReportType.ResponseToGet
+			&& this.modifierType === UserCredentialModifierType.DoesNotExist
+		) {
+			// With a non-zero UUID, the report only says that this user has no
+			// credential in the slot. It may still belong to another user.
+			const cachedOwner = this.getValue<number>(
+				ctx,
+				UserCredentialCCValues.credentialOwner(
+					this.credentialType,
+					this.credentialSlot,
+				),
+			);
+			if (this.userId === 0 || cachedOwner === this.userId) {
+				this.removeCachedCredential(ctx);
+			}
+			return true;
+		}
+
 		// A CredentialAddRejectedLocationOccupied report includes the actual
 		// credential data in the read-back field when the device chooses to
 		// reveal it, so we can update our cache with the real state.
@@ -3200,6 +3193,20 @@ export class UserCredentialCCCredentialReport extends UserCredentialCC {
 		);
 
 		return true;
+	}
+
+	private removeCachedCredential(ctx: PersistValuesContext): void {
+		for (const ccValue of [
+			UserCredentialCCValues.credential,
+			UserCredentialCCValues.credentialOwner,
+			UserCredentialCCValues.credentialModifierType,
+			UserCredentialCCValues.credentialModifierNodeId,
+		]) {
+			this.removeValue(
+				ctx,
+				ccValue(this.credentialType, this.credentialSlot),
+			);
+		}
 	}
 
 	public toLogEntry(ctx?: GetValueDB): MessageOrCCLogEntry {
