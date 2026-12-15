@@ -17,6 +17,9 @@ import {
 	MessageHeaders,
 	MessageOrigin,
 	type MessageParsingContext,
+	SerialAPIParser,
+	type ZWaveSerialFrame,
+	ZWaveSerialFrameType,
 	type ZWaveSerialStream,
 } from "@zwave-js/serial";
 import type { MockPort } from "@zwave-js/serial/mock";
@@ -317,26 +320,28 @@ export class MockController {
 	public corruptACK: boolean = false;
 
 	private async handleSerialData(): Promise<void> {
-		try {
-			read: for await (const data of this.mockPort.readable) {
-				// Execute hooks for inspecting the raw data first
-				for (const behavior of this.behaviors) {
-					if (await behavior.onHostData?.(this, data)) {
-						continue read;
-					}
-				}
+		// Behaviors like the bootloader emulation need the raw data.
+		// Everything they don't handle is split into Serial API frames,
+		// because a single chunk may contain multiple frames or only part of one.
+		const frames: ReadableStream<ZWaveSerialFrame> = this.mockPort.readable
+			.pipeThrough(
+				new TransformStream<BytesView, BytesView>({
+					transform: async (data, controller) => {
+						for (const behavior of this.behaviors) {
+							if (await behavior.onHostData?.(this, data)) {
+								return;
+							}
+						}
+						controller.enqueue(data);
+					},
+				}),
+			)
+			.pipeThrough(new SerialAPIParser());
 
-				if (data.length === 1) {
-					const header = data[0];
-					switch (header) {
-						case MessageHeaders.ACK:
-						case MessageHeaders.NAK:
-						case MessageHeaders.CAN:
-							void this.serialOnData(header);
-							continue;
-					}
-				}
-				void this.serialOnData(data);
+		try {
+			for await (const frame of frames) {
+				if (frame.type !== ZWaveSerialFrameType.SerialAPI) continue;
+				void this.serialOnData(frame.data);
 			}
 		} catch (e) {
 			if (isAbortError(e)) return;
