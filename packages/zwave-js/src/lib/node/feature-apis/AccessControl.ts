@@ -1664,7 +1664,10 @@ export class AccessControlAPI extends FeatureAPI {
 					|| UserCredentialCCValues.credentialOwner.is(vid)),
 		)) {
 			const userId = property === "credentialOwner" ? value : propertyKey;
-			if (typeof userId === "number") cachedUserIds.add(userId);
+			// UUID 0 is no user. Reports for empty credential slots cache it as the owner.
+			if (typeof userId === "number" && userId > 0) {
+				cachedUserIds.add(userId);
+			}
 		}
 
 		const reportedUserIds = new Set(reportedUsers.map((u) => u.userId));
@@ -1684,6 +1687,12 @@ export class AccessControlAPI extends FeatureAPI {
 		for (const value of getCCValuesForUser(userId)) {
 			valueDB.removeValue(value.endpoint(this.endpoint.index));
 		}
+		// Drop the checksum so the next refresh does a full sync
+		valueDB.removeValue(
+			UserCredentialCCValues.allUsersChecksum.endpoint(
+				this.endpoint.index,
+			),
+		);
 		this.#purgeCachedCredentials(userId);
 	}
 

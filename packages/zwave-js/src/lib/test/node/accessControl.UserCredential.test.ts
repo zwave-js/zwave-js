@@ -2560,3 +2560,34 @@ integrationTest("getUsers keeps cached users after an unanswered User Get", {
 		).toStrictEqual([1, 2, 3]);
 	},
 });
+
+integrationTest(
+	"getUsers keeps credentials when an empty slot was cached with owner 0",
+	{
+		nodeCapabilities: {
+			commandClasses: [
+				CommandClasses.Version,
+				ccCaps(defaultDeleteTestCaps),
+			],
+		},
+
+		testBody: async (t, driver, node, mockController, mockNode) => {
+			await populateUserAndCredential(node);
+
+			// Querying an empty slot caches its owner as UUID 0
+			await node.accessControl!.getCredential(
+				UserCredentialType.PINCode,
+				5,
+			);
+
+			const fresh = await node.accessControl!.getUsers();
+			t.expect(fresh.map((u) => u.userId)).toStrictEqual([1]);
+			t.expect(
+				node.accessControl!.getCredentialCached(
+					UserCredentialType.PINCode,
+					1,
+				),
+			).toBeDefined();
+		},
+	},
+);

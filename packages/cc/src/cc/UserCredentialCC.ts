@@ -1337,7 +1337,8 @@ export class UserCredentialCC extends CommandClass {
 		for (const { property, propertyKey, value } of values) {
 			// Credentials are keyed by type and slot. Their value is the owner.
 			const userId = property === "credentialOwner" ? value : propertyKey;
-			if (typeof userId === "number") userIds.add(userId);
+			// UUID 0 is no user. Reports for empty credential slots cache it as the owner.
+			if (typeof userId === "number" && userId > 0) userIds.add(userId);
 		}
 		return userIds;
 	}
