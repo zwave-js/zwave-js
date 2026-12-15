@@ -321,7 +321,7 @@ export const UserCredentialCCValues = V.defineCCValues(
 );
 
 /** Returns the CC values that store the data of the given user */
-export function getUserCCValues(userId: number) {
+export function getCCValuesForUser(userId: number) {
 	return [
 		UserCredentialCCValues.userType(userId),
 		UserCredentialCCValues.userActive(userId),
@@ -1346,7 +1346,7 @@ export class UserCredentialCC extends CommandClass {
 		ctx: RefreshValuesContext,
 		userId: number,
 	): void {
-		for (const value of getUserCCValues(userId)) {
+		for (const value of getCCValuesForUser(userId)) {
 			this.removeValue(ctx, value);
 		}
 		this.purgeCredentialsFromCache(ctx, userId);
@@ -2562,7 +2562,7 @@ export class UserCredentialCCUserReport extends UserCredentialCC {
 				=== UserCredentialUserReportType.UserModifyRejectedLocationEmpty
 		) {
 			const userId = this.userId;
-			for (const value of getUserCCValues(userId)) {
+			for (const value of getCCValuesForUser(userId)) {
 				this.removeValue(ctx, value);
 			}
 			this.removeValue(ctx, UserCredentialCCValues.allUsersChecksum);

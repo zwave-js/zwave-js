@@ -17,7 +17,7 @@ import {
 	type UserCredentialCCUserReport,
 	UserCredentialCCValues,
 	encodeCredentialData,
-	getUserCCValues,
+	getCCValuesForUser,
 	normalizeCredentialData,
 } from "@zwave-js/cc/UserCredentialCC";
 import {
@@ -1681,7 +1681,7 @@ export class AccessControlAPI extends FeatureAPI {
 		const valueDB = this.endpoint.tryGetNode()?.valueDB;
 		if (!valueDB) return;
 
-		for (const value of getUserCCValues(userId)) {
+		for (const value of getCCValuesForUser(userId)) {
 			valueDB.removeValue(value.endpoint(this.endpoint.index));
 		}
 		this.#purgeCachedCredentials(userId);
