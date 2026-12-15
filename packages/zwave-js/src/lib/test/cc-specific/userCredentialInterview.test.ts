@@ -1227,3 +1227,78 @@ integrationTest(
 		},
 	},
 );
+
+integrationTest(
+	"Full sync purges leading, interior, and trailing orphaned credentials of a user",
+	{
+		nodeCapabilities: staleUserNodeCapabilities(),
+
+		customSetup: async (_driver, _controller, mockNode) => {
+			addUsersWithPINCodes(mockNode, [1]);
+			for (const slot of [2, 3, 4]) {
+				mockNode.state.set(`UserCredential_cred_1_${slot}`, {
+					userId: 1,
+					credentialData: Bytes.from(`000${slot}`, "ascii"),
+					modifierType: UserCredentialModifierType.Locally,
+					modifierNodeId: 0,
+				});
+			}
+		},
+
+		testBody: async (t, driver, node, mockController, mockNode) => {
+			const cachedSlots = () =>
+				[1, 2, 3, 4].filter(
+					(slot) =>
+						node.getValue(
+							UserCredentialCCValues.credentialOwner(
+								UserCredentialType.PINCode,
+								slot,
+							).endpoint(0),
+						) != undefined,
+				);
+			t.expect(cachedSlots()).toStrictEqual([1, 2, 3, 4]);
+
+			// Delete slots 1 (leading), 3 (interior) and 4 (trailing)
+			// directly on the device so the driver's cache is stale.
+			for (const slot of [1, 3, 4]) {
+				mockNode.state.delete(`UserCredential_cred_1_${slot}`);
+			}
+
+			await node.refreshCCValues(CommandClasses["User Credential"]);
+
+			t.expect(cachedSlots()).toStrictEqual([2]);
+			t.expect(
+				node.getValue(UserCredentialCCValues.userName(1).endpoint(0)),
+			).toBe("User 1");
+		},
+	},
+);
+
+integrationTest(
+	"Full sync purges all cached credentials of a user who has none left",
+	{
+		nodeCapabilities: staleUserNodeCapabilities(),
+
+		customSetup: async (_driver, _controller, mockNode) => {
+			addUsersWithPINCodes(mockNode, [1]);
+		},
+
+		testBody: async (t, driver, node, mockController, mockNode) => {
+			mockNode.state.delete("UserCredential_cred_1_1");
+
+			await node.refreshCCValues(CommandClasses["User Credential"]);
+
+			t.expect(
+				node.getValue(
+					UserCredentialCCValues.credentialOwner(
+						UserCredentialType.PINCode,
+						1,
+					).endpoint(0),
+				),
+			).toBeUndefined();
+			t.expect(
+				node.getValue(UserCredentialCCValues.userName(1).endpoint(0)),
+			).toBe("User 1");
+		},
+	},
+);
