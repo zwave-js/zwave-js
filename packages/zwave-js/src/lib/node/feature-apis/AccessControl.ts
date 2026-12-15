@@ -17,7 +17,9 @@ import {
 	type UserCredentialCCUserReport,
 	UserCredentialCCValues,
 	encodeCredentialData,
+	getCachedUserIds,
 	normalizeCredentialData,
+	purgeUserFromCache,
 } from "@zwave-js/cc/UserCredentialCC";
 import {
 	CommandClasses,
@@ -495,12 +497,16 @@ export class AccessControlAPI extends FeatureAPI {
 			const users: UserData[] = [];
 			// Requesting userId 0 gives us the first user
 			let nextUserId = 0;
+			let reachedEndOfList = false;
 			do {
 				const result = await api.getUser(nextUserId);
-				if (result) {
-					await this.endpoint.tryGetNode()?.handleCommand(result);
+				if (!result) break;
+				await this.endpoint.tryGetNode()?.handleCommand(result);
+				if (!result.userId) {
+					// The node reports UUID 0 when it has no users
+					reachedEndOfList = true;
+					break;
 				}
-				if (!result?.userId) break;
 				users.push({
 					userId: result.userId,
 					active: result.active ?? false,
@@ -511,7 +517,9 @@ export class AccessControlAPI extends FeatureAPI {
 						result.expiringTimeoutMinutes || undefined,
 				});
 				nextUserId = result.nextUserId ?? 0;
+				if (nextUserId === 0) reachedEndOfList = true;
 			} while (nextUserId > 0);
+			this.#purgeUnreportedUsers(users, reachedEndOfList);
 			return users;
 		} else {
 			const api = this.#ucAPI();
@@ -1634,6 +1642,27 @@ export class AccessControlAPI extends FeatureAPI {
 		}
 
 		return { userId, active, userType };
+	}
+
+	/**
+	 * Removes cached users the node did not report during a user walk, together
+	 * with their credentials. Users after the last reported one are only removed
+	 * when the walk reached the end of the node's user list.
+	 */
+	#purgeUnreportedUsers(
+		reportedUsers: readonly UserData[],
+		reachedEndOfList: boolean,
+	): void {
+		const valueDB = this.endpoint.tryGetNode()?.valueDB;
+		if (!valueDB) return;
+
+		const reportedUserIds = new Set(reportedUsers.map((u) => u.userId));
+		const lastReportedUserId = reportedUsers.at(-1)?.userId ?? 0;
+		for (const userId of getCachedUserIds(valueDB, this.endpoint.index)) {
+			if (reportedUserIds.has(userId)) continue;
+			if (!reachedEndOfList && userId > lastReportedUserId) continue;
+			purgeUserFromCache(valueDB, this.endpoint.index, userId);
+		}
 	}
 
 	/**

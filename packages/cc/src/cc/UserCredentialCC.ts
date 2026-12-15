@@ -7,6 +7,7 @@ import {
 	MessagePriority,
 	type MessageRecord,
 	type SupervisionResult,
+	type ValueDB,
 	type WithAddress,
 	ZWaveError,
 	ZWaveErrorCodes,
@@ -1209,7 +1210,11 @@ export class UserCredentialCC extends CommandClass {
 					gapUserId < currentUserId;
 					gapUserId++
 				) {
-					this.purgeUserFromCache(ctx, gapUserId);
+					purgeUserFromCache(
+						this.getValueDB(ctx),
+						this.endpointIndex,
+						gapUserId,
+					);
 				}
 
 				// If possible use the checksum to determine whether to sync
@@ -1264,9 +1269,16 @@ export class UserCredentialCC extends CommandClass {
 			// cached users above it. Skip this when a User Get went
 			// unanswered, because the list is then incomplete.
 			if (reachedEndOfList) {
-				for (const userId of this.getCachedUserIds(ctx)) {
+				for (const userId of getCachedUserIds(
+					this.getValueDB(ctx),
+					this.endpointIndex,
+				)) {
 					if (userId > previousUserId) {
-						this.purgeUserFromCache(ctx, userId);
+						purgeUserFromCache(
+							this.getValueDB(ctx),
+							this.endpointIndex,
+							userId,
+						);
 					}
 				}
 			}
@@ -1309,83 +1321,6 @@ export class UserCredentialCC extends CommandClass {
 					await api.getKeyLockerEntry(entryType, slot);
 				}
 			}
-		}
-	}
-
-	private getCachedUserIds(ctx: RefreshValuesContext): Set<number> {
-		const userIds = new Set<number>();
-		const values = this.getValueDB(ctx).findValues(
-			(vid) =>
-				vid.endpoint === this.endpointIndex
-				&& (UserCredentialCCValues.userType.is(vid)
-					|| UserCredentialCCValues.credentialOwner.is(vid)),
-		);
-		for (const { property, propertyKey, value } of values) {
-			// Credentials are keyed by type and slot. Their value is the owner.
-			const userId = property === "credentialOwner" ? value : propertyKey;
-			if (typeof userId === "number") userIds.add(userId);
-		}
-		return userIds;
-	}
-
-	private purgeUserFromCache(
-		ctx: RefreshValuesContext,
-		userId: number,
-	): void {
-		// Remove all per-user values
-		this.removeValue(ctx, UserCredentialCCValues.userType(userId));
-		this.removeValue(ctx, UserCredentialCCValues.userActive(userId));
-		this.removeValue(ctx, UserCredentialCCValues.credentialRule(userId));
-		this.removeValue(
-			ctx,
-			UserCredentialCCValues.expiringTimeoutMinutes(userId),
-		);
-		this.removeValue(ctx, UserCredentialCCValues.userName(userId));
-		this.removeValue(ctx, UserCredentialCCValues.userModifierType(userId));
-		this.removeValue(
-			ctx,
-			UserCredentialCCValues.userModifierNodeId(userId),
-		);
-		this.removeValue(ctx, UserCredentialCCValues.userChecksum(userId));
-
-		// Remove all credential values for this user
-		const valueDB = this.getValueDB(ctx);
-		const credentialOwners = valueDB.findValues(
-			(vid) =>
-				UserCredentialCCValues.credentialOwner.is(vid)
-				&& vid.endpoint === this.endpointIndex,
-		);
-		for (const { endpoint, propertyKey, value } of credentialOwners) {
-			if (value !== userId) continue;
-
-			const key = propertyKey as number;
-			const credentialType = key >>> 16;
-			const credentialSlot = key & 0xffff;
-
-			valueDB.removeValue(
-				UserCredentialCCValues.credential(
-					credentialType,
-					credentialSlot,
-				).endpoint(endpoint),
-			);
-			valueDB.removeValue(
-				UserCredentialCCValues.credentialOwner(
-					credentialType,
-					credentialSlot,
-				).endpoint(endpoint),
-			);
-			valueDB.removeValue(
-				UserCredentialCCValues.credentialModifierType(
-					credentialType,
-					credentialSlot,
-				).endpoint(endpoint),
-			);
-			valueDB.removeValue(
-				UserCredentialCCValues.credentialModifierNodeId(
-					credentialType,
-					credentialSlot,
-				).endpoint(endpoint),
-			);
 		}
 	}
 
@@ -2040,6 +1975,76 @@ export type UserCredentialCCUserSetOptions = {
 			userName?: undefined;
 	  }
 );
+
+/** Returns the IDs of all users with cached values or credentials on the given endpoint */
+export function getCachedUserIds(
+	valueDB: ValueDB,
+	endpointIndex: number,
+): Set<number> {
+	const userIds = new Set<number>();
+	const values = valueDB.findValues(
+		(vid) =>
+			vid.endpoint === endpointIndex
+			&& (UserCredentialCCValues.userType.is(vid)
+				|| UserCredentialCCValues.credentialOwner.is(vid)),
+	);
+	for (const { property, propertyKey, value } of values) {
+		// Credentials are keyed by type and slot. Their value is the owner.
+		const userId = property === "credentialOwner" ? value : propertyKey;
+		if (typeof userId === "number") userIds.add(userId);
+	}
+	return userIds;
+}
+
+/** Removes all cached values of a user and their credentials on the given endpoint */
+export function purgeUserFromCache(
+	valueDB: ValueDB,
+	endpointIndex: number,
+	userId: number,
+): void {
+	for (const valueId of [
+		UserCredentialCCValues.userType(userId),
+		UserCredentialCCValues.userActive(userId),
+		UserCredentialCCValues.credentialRule(userId),
+		UserCredentialCCValues.expiringTimeoutMinutes(userId),
+		UserCredentialCCValues.userName(userId),
+		UserCredentialCCValues.userModifierType(userId),
+		UserCredentialCCValues.userModifierNodeId(userId),
+		UserCredentialCCValues.userChecksum(userId),
+	]) {
+		valueDB.removeValue(valueId.endpoint(endpointIndex));
+	}
+
+	const credentialOwners = valueDB.findValues(
+		(vid) =>
+			UserCredentialCCValues.credentialOwner.is(vid)
+			&& vid.endpoint === endpointIndex,
+	);
+	for (const { propertyKey, value } of credentialOwners) {
+		if (value !== userId) continue;
+
+		const key = propertyKey as number;
+		const credentialType = key >>> 16;
+		const credentialSlot = key & 0xffff;
+		for (const valueId of [
+			UserCredentialCCValues.credential(credentialType, credentialSlot),
+			UserCredentialCCValues.credentialOwner(
+				credentialType,
+				credentialSlot,
+			),
+			UserCredentialCCValues.credentialModifierType(
+				credentialType,
+				credentialSlot,
+			),
+			UserCredentialCCValues.credentialModifierNodeId(
+				credentialType,
+				credentialSlot,
+			),
+		]) {
+			valueDB.removeValue(valueId.endpoint(endpointIndex));
+		}
+	}
+}
 
 function testResponseForUserCredentialUserSet(
 	sent: UserCredentialCCUserSet,

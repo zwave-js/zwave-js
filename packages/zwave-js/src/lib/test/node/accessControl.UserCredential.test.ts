@@ -14,6 +14,7 @@ import {
 	UserCredentialCCAdminPinCodeSet,
 	UserCredentialCCCredentialReport,
 	UserCredentialCCCredentialSet,
+	UserCredentialCCUserGet,
 	UserCredentialCCUserReport,
 	UserCredentialCCUserSet,
 	UserCredentialCCValues,
@@ -2438,3 +2439,124 @@ integrationTest(
 		},
 	},
 );
+
+/** Creates users with the given IDs via the API, waits for the reports to be cached */
+async function populateUsers(
+	node: Parameters<Parameters<typeof integrationTest>[1]["testBody"]>[2],
+	userIds: number[],
+) {
+	for (const userId of userIds) {
+		const userCreated = createDeferredPromise<void>();
+		node.once("user added", () => userCreated.resolve());
+		await node.accessControl!.setUser(userId, {
+			active: true,
+			userType: UserCredentialUserType.General,
+			userName: `User ${userId}`,
+		});
+		await userCreated;
+	}
+}
+
+integrationTest(
+	"getUsers purges leading, interior, and trailing orphaned users",
+	{
+		nodeCapabilities: {
+			commandClasses: [
+				CommandClasses.Version,
+				ccCaps(defaultDeleteTestCaps),
+			],
+		},
+
+		testBody: async (t, driver, node, mockController, mockNode) => {
+			await populateUsers(node, [1, 2, 3, 4, 5]);
+
+			const credCreated = createDeferredPromise<void>();
+			node.once("credential added", () => credCreated.resolve());
+			await node.accessControl!.setCredential(
+				5,
+				UserCredentialType.PINCode,
+				1,
+				"1234",
+			);
+			await credCreated;
+
+			// Delete users 1 (leading), 3 (interior) and 5 (trailing) directly
+			// on the device so the driver's cache is stale.
+			for (const userId of [1, 3, 5]) {
+				mockNode.state.delete(`UserCredential_user_${userId}`);
+			}
+			mockNode.state.delete(
+				`UserCredential_cred_${UserCredentialType.PINCode}_1`,
+			);
+
+			const fresh = await node.accessControl!.getUsers();
+			t.expect(fresh.map((u) => u.userId)).toStrictEqual([2, 4]);
+
+			t.expect(
+				node
+					.accessControl!.getUsersCached()
+					.map((u) => u.userId)
+					.toSorted((a, b) => a - b),
+			).toStrictEqual([2, 4]);
+			t.expect(
+				node.accessControl!.getAllCredentialsCached(),
+			).toHaveLength(0);
+		},
+	},
+);
+
+integrationTest("getUsers purges all cached users when the node has no users", {
+	nodeCapabilities: {
+		commandClasses: [CommandClasses.Version, ccCaps(defaultDeleteTestCaps)],
+	},
+
+	testBody: async (t, driver, node, mockController, mockNode) => {
+		await populateUsers(node, [1, 2]);
+
+		for (const userId of [1, 2]) {
+			mockNode.state.delete(`UserCredential_user_${userId}`);
+		}
+
+		const fresh = await node.accessControl!.getUsers();
+		t.expect(fresh).toHaveLength(0);
+		t.expect(node.accessControl!.getUsersCached()).toHaveLength(0);
+	},
+});
+
+integrationTest("getUsers keeps cached users after an unanswered User Get", {
+	nodeCapabilities: {
+		commandClasses: [CommandClasses.Version, ccCaps(defaultDeleteTestCaps)],
+	},
+
+	customSetup: async (driver, controller, mockNode) => {
+		const dropUserGet3: MockNodeBehavior = {
+			handleCC(controller, self, receivedCC) {
+				if (
+					receivedCC instanceof UserCredentialCCUserGet
+					&& receivedCC.userId === 3
+				) {
+					return { action: "stop" };
+				}
+			},
+		};
+		mockNode.defineBehavior(dropUserGet3);
+	},
+
+	testBody: async (t, driver, node, mockController, mockNode) => {
+		await populateUsers(node, [1, 2, 3]);
+
+		// The node now reports 3 as the user after 1, but never answers
+		// the request for user 3.
+		mockNode.state.delete("UserCredential_user_2");
+
+		const fresh = await node.accessControl!.getUsers();
+		t.expect(fresh.map((u) => u.userId)).toStrictEqual([1]);
+
+		t.expect(
+			node
+				.accessControl!.getUsersCached()
+				.map((u) => u.userId)
+				.toSorted((a, b) => a - b),
+		).toStrictEqual([1, 2, 3]);
+	},
+});
