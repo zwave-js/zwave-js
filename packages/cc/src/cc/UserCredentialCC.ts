@@ -1255,14 +1255,17 @@ export class UserCredentialCC extends CommandClass {
 				}
 
 				if (syncCredentials) {
-					await this.queryCredentialsForUser(
-						ctx,
-						api,
-						node.id,
-						currentUserId,
-						cache.get(currentUserId) ?? new Set(),
-					);
-					if (userChecksum != undefined) {
+					const credentialsComplete =
+						await this.queryCredentialsForUser(
+							ctx,
+							api,
+							node.id,
+							currentUserId,
+							cache.get(currentUserId) ?? new Set(),
+						);
+					// Save the checksum only after a complete walk, so the
+					// next refresh repeats an incomplete one
+					if (credentialsComplete && userChecksum != undefined) {
 						this.setValue(
 							ctx,
 							UserCredentialCCValues.userChecksum(currentUserId),
@@ -1278,23 +1281,24 @@ export class UserCredentialCC extends CommandClass {
 				if (nextUserId === 0) reachedEndOfList = true;
 			} while (nextUserId > 0);
 
-			// Purge cached users after the last reported one
 			if (reachedEndOfList) {
+				// Purge cached users after the last reported one
 				for (const userId of cache.keys()) {
 					if (userId > previousUserId) {
 						this.purgeUserFromCache(ctx, userId, cache);
 					}
 				}
-			}
-		}
 
-		// After querying all users, save the checksum for the next refresh.
-		if (allUsersChecksum != undefined) {
-			this.setValue(
-				ctx,
-				UserCredentialCCValues.allUsersChecksum,
-				allUsersChecksum,
-			);
+				// Save the checksum only after a complete walk, so the next
+				// refresh repeats an incomplete one
+				if (allUsersChecksum != undefined) {
+					this.setValue(
+						ctx,
+						UserCredentialCCValues.allUsersChecksum,
+						allUsersChecksum,
+					);
+				}
+			}
 		}
 
 		// Query admin PIN code if supported
@@ -1412,13 +1416,17 @@ export class UserCredentialCC extends CommandClass {
 		}
 	}
 
+	/**
+	 * Queries all credentials of the given user and purges cached ones the node
+	 * no longer reports. Returns whether the walk reached the end of the list.
+	 */
 	private async queryCredentialsForUser(
 		ctx: RefreshValuesContext,
 		api: UserCredentialCCAPI,
 		nodeId: number,
 		userId: number,
 		cachedCredentialKeys: ReadonlySet<number>,
-	): Promise<void> {
+	): Promise<boolean> {
 		// Start with credential type 0, slot 0 to get the first credential for this user
 		let nextCredType: UserCredentialType = UserCredentialType.None;
 		let nextCredSlot = 0;
@@ -1467,6 +1475,7 @@ export class UserCredentialCC extends CommandClass {
 			if (!reachedEndOfList && key > lastReportedKey) continue;
 			this.purgeCredentialFromCache(ctx, userId, key);
 		}
+		return reachedEndOfList;
 	}
 
 	public static getSupportedUsersCached(

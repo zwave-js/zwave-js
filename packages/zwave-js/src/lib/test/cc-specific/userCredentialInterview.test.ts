@@ -1094,7 +1094,10 @@ integrationTest(
 // Full sync: purging users that were deleted on the device
 // ==========================================================================
 
-function staleUserNodeCapabilities() {
+function staleUserNodeCapabilities({
+	supportsAllUsersChecksum = false,
+	supportsUserChecksum = false,
+} = {}) {
 	return {
 		commandClasses: [
 			ccCaps({
@@ -1104,8 +1107,8 @@ function staleUserNodeCapabilities() {
 				numberOfSupportedUsers: 10,
 				supportedCredentialRules: [UserCredentialRule.Single],
 				maxUserNameLength: 32,
-				supportsAllUsersChecksum: false,
-				supportsUserChecksum: false,
+				supportsAllUsersChecksum,
+				supportsUserChecksum,
 				supportsAdminCode: false,
 				supportedCredentialTypes: new Map([
 					[
@@ -1434,6 +1437,87 @@ integrationTest(
 					).endpoint(0),
 				),
 			).toBe(1);
+		},
+	},
+);
+
+integrationTest(
+	"Full sync does not store the all-users checksum after an unanswered User Get",
+	{
+		nodeCapabilities: staleUserNodeCapabilities({
+			supportsAllUsersChecksum: true,
+		}),
+
+		customSetup: async (_driver, _controller, mockNode) => {
+			addUsersWithPINCodes(mockNode, [1, 2, 3]);
+		},
+
+		testBody: async (t, driver, node, mockController, mockNode) => {
+			const checksumValueId =
+				UserCredentialCCValues.allUsersChecksum.endpoint(0);
+			const checksumBefore = node.getValue(checksumValueId);
+			t.expect(checksumBefore).toBeDefined();
+
+			// Change the user list, then never answer the request for user 3
+			mockNode.state.delete("UserCredential_user_2");
+			mockNode.state.delete("UserCredential_cred_1_2");
+			const dropUserGet3: MockNodeBehavior = {
+				handleCC(controller, self, receivedCC) {
+					if (
+						receivedCC instanceof UserCredentialCCUserGet
+						&& receivedCC.userId === 3
+					) {
+						return { action: "stop" };
+					}
+				},
+			};
+			mockNode.defineBehavior(dropUserGet3);
+
+			await node.refreshCCValues(CommandClasses["User Credential"]);
+
+			t.expect(node.getValue(checksumValueId)).toBe(checksumBefore);
+		},
+	},
+);
+
+integrationTest(
+	"Full sync does not store a user checksum after an unanswered Credential Get",
+	{
+		nodeCapabilities: staleUserNodeCapabilities({
+			supportsUserChecksum: true,
+		}),
+
+		customSetup: async (_driver, _controller, mockNode) => {
+			addUsersWithPINCodes(mockNode, [1]);
+			addPINCodes(mockNode, 1, [2, 3]);
+		},
+
+		testBody: async (t, driver, node, mockController, mockNode) => {
+			const checksumValueId =
+				UserCredentialCCValues.userChecksum(1).endpoint(0);
+			const checksumBefore = node.getValue(checksumValueId);
+			t.expect(checksumBefore).toBeDefined();
+
+			// Change the user's credentials, then never answer the request
+			// for slot 3
+			mockNode.state.delete("UserCredential_cred_1_2");
+			const dropCredentialGet3: MockNodeBehavior = {
+				handleCC(controller, self, receivedCC) {
+					if (
+						receivedCC instanceof UserCredentialCCCredentialGet
+						&& receivedCC.credentialType
+							=== UserCredentialType.PINCode
+						&& receivedCC.credentialSlot === 3
+					) {
+						return { action: "stop" };
+					}
+				},
+			};
+			mockNode.defineBehavior(dropCredentialGet3);
+
+			await node.refreshCCValues(CommandClasses["User Credential"]);
+
+			t.expect(node.getValue(checksumValueId)).toBe(checksumBefore);
 		},
 	},
 );
