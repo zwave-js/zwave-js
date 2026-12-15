@@ -1405,3 +1405,35 @@ integrationTest(
 		},
 	},
 );
+
+integrationTest(
+	"Full sync keeps a credential that moved from a deleted user to another user",
+	{
+		nodeCapabilities: staleUserNodeCapabilities(),
+
+		customSetup: async (_driver, _controller, mockNode) => {
+			addUsersWithPINCodes(mockNode, [1, 3]);
+		},
+
+		testBody: async (t, driver, node, mockController, mockNode) => {
+			// Delete user 3 on the device and give its PIN to user 1
+			mockNode.state.delete("UserCredential_user_3");
+			addPINCodes(mockNode, 1, [3]);
+
+			await node.refreshCCValues(CommandClasses["User Credential"]);
+
+			t.expect(
+				node.getValue(UserCredentialCCValues.userType(3).endpoint(0)),
+			).toBeUndefined();
+			t.expect(getCachedPINSlots(node, [1, 3])).toStrictEqual([1, 3]);
+			t.expect(
+				node.getValue(
+					UserCredentialCCValues.credentialOwner(
+						UserCredentialType.PINCode,
+						3,
+					).endpoint(0),
+				),
+			).toBe(1);
+		},
+	},
+);

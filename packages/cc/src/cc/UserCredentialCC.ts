@@ -1371,17 +1371,29 @@ export class UserCredentialCC extends CommandClass {
 			this.removeValue(ctx, value);
 		}
 		for (const credentialKey of cache.get(userId) ?? []) {
-			this.purgeCredentialFromCache(ctx, credentialKey);
+			this.purgeCredentialFromCache(ctx, userId, credentialKey);
 		}
 		cache.delete(userId);
 	}
 
 	private purgeCredentialFromCache(
 		ctx: RefreshValuesContext,
+		userId: number,
 		credentialKey: number,
 	): void {
 		const credentialType = credentialKey >>> 16;
 		const credentialSlot = credentialKey & 0xffff;
+
+		// Keep the credential if it moved to another user since the cache snapshot
+		const owner = this.getValue<number>(
+			ctx,
+			UserCredentialCCValues.credentialOwner(
+				credentialType,
+				credentialSlot,
+			),
+		);
+		if (owner !== userId) return;
+
 		for (const value of [
 			UserCredentialCCValues.credential(credentialType, credentialSlot),
 			UserCredentialCCValues.credentialOwner(
@@ -1453,7 +1465,7 @@ export class UserCredentialCC extends CommandClass {
 		for (const key of cachedCredentialKeys) {
 			if (reportedKeys.has(key)) continue;
 			if (!reachedEndOfList && key > lastReportedKey) continue;
-			this.purgeCredentialFromCache(ctx, key);
+			this.purgeCredentialFromCache(ctx, userId, key);
 		}
 	}
 
