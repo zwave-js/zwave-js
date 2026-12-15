@@ -22,7 +22,12 @@ import {
 } from "@zwave-js/cc/UserCredentialCC";
 import { CommandClasses } from "@zwave-js/core";
 import { Bytes, stringToUint8ArrayUTF16BE } from "@zwave-js/shared";
-import { type MockNode, MockZWaveFrameType, ccCaps } from "@zwave-js/testing";
+import {
+	type MockNode,
+	type MockNodeBehavior,
+	MockZWaveFrameType,
+	ccCaps,
+} from "@zwave-js/testing";
 
 import { integrationTest } from "../integrationTestSuite.js";
 
@@ -1228,6 +1233,32 @@ integrationTest(
 	},
 );
 
+function addPINCodes(mockNode: MockNode, userId: number, slots: number[]) {
+	for (const slot of slots) {
+		mockNode.state.set(`UserCredential_cred_1_${slot}`, {
+			userId,
+			credentialData: Bytes.from(`000${slot}`, "ascii"),
+			modifierType: UserCredentialModifierType.Locally,
+			modifierNodeId: 0,
+		});
+	}
+}
+
+function getCachedPINSlots(
+	node: Parameters<Parameters<typeof integrationTest>[1]["testBody"]>[2],
+	slots: number[],
+): number[] {
+	return slots.filter(
+		(slot) =>
+			node.getValue(
+				UserCredentialCCValues.credentialOwner(
+					UserCredentialType.PINCode,
+					slot,
+				).endpoint(0),
+			) != undefined,
+	);
+}
+
 integrationTest(
 	"Full sync purges leading, interior, and trailing orphaned credentials of a user",
 	{
@@ -1235,38 +1266,26 @@ integrationTest(
 
 		customSetup: async (_driver, _controller, mockNode) => {
 			addUsersWithPINCodes(mockNode, [1]);
-			for (const slot of [2, 3, 4]) {
-				mockNode.state.set(`UserCredential_cred_1_${slot}`, {
-					userId: 1,
-					credentialData: Bytes.from(`000${slot}`, "ascii"),
-					modifierType: UserCredentialModifierType.Locally,
-					modifierNodeId: 0,
-				});
-			}
+			addPINCodes(mockNode, 1, [2, 3, 4]);
 		},
 
 		testBody: async (t, driver, node, mockController, mockNode) => {
-			const cachedSlots = () =>
-				[1, 2, 3, 4].filter(
-					(slot) =>
-						node.getValue(
-							UserCredentialCCValues.credentialOwner(
-								UserCredentialType.PINCode,
-								slot,
-							).endpoint(0),
-						) != undefined,
-				);
-			t.expect(cachedSlots()).toStrictEqual([1, 2, 3, 4]);
+			const allSlots = [1, 2, 3, 4];
+			t.expect(getCachedPINSlots(node, allSlots)).toStrictEqual(allSlots);
 
-			// Delete slots 1 (leading), 3 (interior) and 4 (trailing)
-			// directly on the device so the driver's cache is stale.
-			for (const slot of [1, 3, 4]) {
+			// Delete slots 1 (leading) and 3 (interior) directly on the device
+			// so the driver's cache is stale.
+			for (const slot of [1, 3]) {
 				mockNode.state.delete(`UserCredential_cred_1_${slot}`);
 			}
-
 			await node.refreshCCValues(CommandClasses["User Credential"]);
+			t.expect(getCachedPINSlots(node, allSlots)).toStrictEqual([2, 4]);
 
-			t.expect(cachedSlots()).toStrictEqual([2]);
+			// Then delete slot 4 (trailing)
+			mockNode.state.delete("UserCredential_cred_1_4");
+			await node.refreshCCValues(CommandClasses["User Credential"]);
+			t.expect(getCachedPINSlots(node, allSlots)).toStrictEqual([2]);
+
 			t.expect(
 				node.getValue(UserCredentialCCValues.userName(1).endpoint(0)),
 			).toBe("User 1");
@@ -1299,6 +1318,90 @@ integrationTest(
 			t.expect(
 				node.getValue(UserCredentialCCValues.userName(1).endpoint(0)),
 			).toBe("User 1");
+		},
+	},
+);
+
+integrationTest("Full sync keeps cached users after an unanswered User Get", {
+	nodeCapabilities: staleUserNodeCapabilities(),
+
+	customSetup: async (_driver, _controller, mockNode) => {
+		addUsersWithPINCodes(mockNode, [1, 2, 3, 4, 5]);
+	},
+
+	testBody: async (t, driver, node, mockController, mockNode) => {
+		// The device now reports 1, 3 and 4, but never answers the
+		// request for user 4.
+		for (const userId of [2, 5]) {
+			mockNode.state.delete(`UserCredential_user_${userId}`);
+			mockNode.state.delete(`UserCredential_cred_1_${userId}`);
+		}
+		const dropUserGet4: MockNodeBehavior = {
+			handleCC(controller, self, receivedCC) {
+				if (
+					receivedCC instanceof UserCredentialCCUserGet
+					&& receivedCC.userId === 4
+				) {
+					return { action: "stop" };
+				}
+			},
+		};
+		mockNode.defineBehavior(dropUserGet4);
+
+		await node.refreshCCValues(CommandClasses["User Credential"]);
+
+		// User 2 lies between two reported users. Users 4 and 5 were
+		// never reached.
+		const cachedUserIds = [1, 2, 3, 4, 5].filter(
+			(userId) =>
+				node.getValue(
+					UserCredentialCCValues.userType(userId).endpoint(0),
+				) != undefined,
+		);
+		t.expect(cachedUserIds).toStrictEqual([1, 3, 4, 5]);
+		t.expect(getCachedPINSlots(node, [1, 2, 3, 4, 5])).toStrictEqual([
+			1, 3, 4, 5,
+		]);
+	},
+});
+
+integrationTest(
+	"Full sync keeps cached credentials after an unanswered Credential Get",
+	{
+		nodeCapabilities: staleUserNodeCapabilities(),
+
+		customSetup: async (_driver, _controller, mockNode) => {
+			addUsersWithPINCodes(mockNode, [1]);
+			addPINCodes(mockNode, 1, [2, 3, 4, 5]);
+		},
+
+		testBody: async (t, driver, node, mockController, mockNode) => {
+			// The device now reports slots 1, 3 and 4, but never answers the
+			// request for slot 4.
+			for (const slot of [2, 5]) {
+				mockNode.state.delete(`UserCredential_cred_1_${slot}`);
+			}
+			const dropCredentialGet4: MockNodeBehavior = {
+				handleCC(controller, self, receivedCC) {
+					if (
+						receivedCC instanceof UserCredentialCCCredentialGet
+						&& receivedCC.credentialType
+							=== UserCredentialType.PINCode
+						&& receivedCC.credentialSlot === 4
+					) {
+						return { action: "stop" };
+					}
+				},
+			};
+			mockNode.defineBehavior(dropCredentialGet4);
+
+			await node.refreshCCValues(CommandClasses["User Credential"]);
+
+			// Slot 2 lies between two reported slots. Slots 4 and 5 were
+			// never reached.
+			t.expect(getCachedPINSlots(node, [1, 2, 3, 4, 5])).toStrictEqual([
+				1, 3, 4, 5,
+			]);
 		},
 	},
 );
