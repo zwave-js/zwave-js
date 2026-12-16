@@ -2,6 +2,7 @@ import {
 	type UserCredentialCapability,
 	UserCredentialCommand,
 	UserCredentialCredentialReportType,
+	UserCredentialModifierType,
 	UserCredentialOperationType,
 	UserCredentialRule,
 	UserCredentialType,
@@ -453,7 +454,13 @@ export class AccessControlAPI extends FeatureAPI {
 			const api = this.#u3cAPI();
 			const result = await api.getUser(userId);
 			if (result) await this.endpoint.tryGetNode()?.handleCommand(result);
-			if (!result?.userId) return undefined;
+			if (
+				!result?.userId
+				|| result.modifierType
+					=== UserCredentialModifierType.DoesNotExist
+			) {
+				return undefined;
+			}
 			return {
 				userId: result.userId,
 				active: result.active ?? false,
@@ -507,15 +514,23 @@ export class AccessControlAPI extends FeatureAPI {
 					reachedEndOfList = true;
 					break;
 				}
-				users.push({
-					userId: result.userId,
-					active: result.active ?? false,
-					userType: result.userType ?? UserCredentialUserType.General,
-					userName: result.userName ?? undefined,
-					credentialRule: result.credentialRule ?? undefined,
-					expiringTimeoutMinutes:
-						result.expiringTimeoutMinutes || undefined,
-				});
+				// A user deleted during the walk is reported as DNE. Its next
+				// user ID still points to the next existing user.
+				if (
+					result.modifierType
+					!== UserCredentialModifierType.DoesNotExist
+				) {
+					users.push({
+						userId: result.userId,
+						active: result.active ?? false,
+						userType:
+							result.userType ?? UserCredentialUserType.General,
+						userName: result.userName ?? undefined,
+						credentialRule: result.credentialRule ?? undefined,
+						expiringTimeoutMinutes:
+							result.expiringTimeoutMinutes || undefined,
+					});
+				}
 				nextUserId = result.nextUserId ?? 0;
 				if (nextUserId === 0) reachedEndOfList = true;
 			} while (nextUserId > 0);
@@ -1791,7 +1806,12 @@ export class AccessControlAPI extends FeatureAPI {
 	#mapCredentialData(
 		result: UserCredentialCCCredentialReport | undefined,
 	): CredentialData | undefined {
-		if (!result?.credentialSlot) return undefined;
+		if (
+			!result?.credentialSlot
+			|| result.modifierType === UserCredentialModifierType.DoesNotExist
+		) {
+			return undefined;
+		}
 		return {
 			userId: result.userId,
 			type: result.credentialType,
@@ -1843,25 +1863,37 @@ export class AccessControlAPI extends FeatureAPI {
 					scopeEnd,
 				);
 			}
+			// A credential deleted during the walk is reported as DNE. Per
+			// CC:0083.01.0C.11.016/.017, its next pointer still points to the
+			// next existing credential.
+			const deletedDuringWalk =
+				credentials.length > 0
+				&& !!result?.credentialSlot
+				&& result.modifierType
+					=== UserCredentialModifierType.DoesNotExist;
 			// No credential means the walk is exhausted or the current selector did
 			// not resolve to a valid entry on this node.
-			if (!result || !credential) break;
+			if (!result || (!credential && !deletedDuringWalk)) break;
+			const reportedType = result.credentialType;
+			const reportedSlot = result.credentialSlot;
 			// When iterating a single type, stop as soon as the node answers with a
 			// credential of another type instead of leaking unrelated results.
-			if (filterType != undefined && credential.type !== filterType) {
+			if (filterType != undefined && reportedType !== filterType) {
 				break;
 			}
 
-			// Purge all cached stale credentials before the first result
-			if (credentials.length === 0) {
-				this.#purgeCachedCredentials(
-					userId,
-					credentialPropertyKey(startType, startSlot),
-					credentialPropertyKey(credential.type, credential.slot),
-				);
-			}
+			if (credential) {
+				// Purge all cached stale credentials before the first result
+				if (credentials.length === 0) {
+					this.#purgeCachedCredentials(
+						userId,
+						credentialPropertyKey(startType, startSlot),
+						credentialPropertyKey(reportedType, reportedSlot),
+					);
+				}
 
-			credentials.push(credential);
+				credentials.push(credential);
+			}
 
 			const nextType =
 				result.nextCredentialType ?? UserCredentialType.None;
@@ -1871,7 +1903,7 @@ export class AccessControlAPI extends FeatureAPI {
 			if (nextType === UserCredentialType.None && nextSlot === 0) {
 				this.#purgeCachedCredentials(
 					userId,
-					credentialPropertyKey(credential.type, credential.slot + 1),
+					credentialPropertyKey(reportedType, reportedSlot + 1),
 					scopeEnd,
 				);
 				break;
@@ -1885,10 +1917,7 @@ export class AccessControlAPI extends FeatureAPI {
 				if (nextType > filterType) {
 					this.#purgeCachedCredentials(
 						userId,
-						credentialPropertyKey(
-							credential.type,
-							credential.slot + 1,
-						),
+						credentialPropertyKey(reportedType, reportedSlot + 1),
 						scopeEnd,
 					);
 				}
@@ -1901,7 +1930,7 @@ export class AccessControlAPI extends FeatureAPI {
 
 			this.#purgeCachedCredentials(
 				userId,
-				credentialPropertyKey(credential.type, credential.slot + 1),
+				credentialPropertyKey(reportedType, reportedSlot + 1),
 				credentialPropertyKey(nextType, nextSlot),
 			);
 
