@@ -19,13 +19,14 @@ import {
 } from "@zwave-js/core";
 import {
 	type MockNodeBehavior,
-	MockZWaveFrameType,
-	type MockZWaveRequestFrame,
 	createMockZWaveRequestFrame,
 } from "@zwave-js/testing";
 import { wait } from "alcalzone-shared/async";
 
 import { integrationTest } from "../integrationTestSuite.js";
+
+// Counts how often the complete datagram was received, which is how often the last segment arrived
+let completeDatagrams = 0;
 
 integrationTest(
 	"Unencrypted Transport Service replies from S2 nodes complete the TX session",
@@ -58,7 +59,7 @@ integrationTest(
 
 			// Reassemble the datagram, confirm it with an unencrypted Segment Complete
 			// and answer the encapsulated Supervision Get with an S2 encrypted report
-			let datagram: Uint8Array | undefined;
+			let datagram: Uint8Array<ArrayBuffer> | undefined;
 			const handleTransportService: MockNodeBehavior = {
 				async handleCC(controller, self, receivedCC) {
 					if (
@@ -85,6 +86,7 @@ integrationTest(
 					) {
 						return { action: "stop" };
 					}
+					completeDatagrams++;
 
 					await self.sendToController(
 						createMockZWaveRequestFrame(
@@ -145,7 +147,7 @@ integrationTest(
 				values: parameters.map((p) => p * 1000),
 			});
 
-			mockNode.clearReceivedControllerFrames();
+			completeDatagrams = 0;
 			const result = await driver.sendCommand(cc, {
 				maxSendAttempts: 1,
 			});
@@ -154,15 +156,7 @@ integrationTest(
 			});
 
 			// The Segment Complete must be accepted, so the last segment is sent only once
-			const lastSegments = mockNode.receivedControllerFrames.filter(
-				(f): f is MockZWaveRequestFrame =>
-					f.type === MockZWaveFrameType.Request
-					&& f.payload instanceof TransportServiceCCSubsequentSegment
-					&& f.payload.datagramOffset
-						+ f.payload.partialDatagram.length
-						=== f.payload.datagramSize,
-			);
-			t.expect(lastSegments.length).toBe(1);
+			t.expect(completeDatagrams).toBe(1);
 		},
 	},
 );
