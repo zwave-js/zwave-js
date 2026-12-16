@@ -18,6 +18,7 @@ import {
 	type UserCredentialCCUserReport,
 	UserCredentialCCValues,
 	encodeCredentialData,
+	getCCValuesForUser,
 	normalizeCredentialData,
 } from "@zwave-js/cc/UserCredentialCC";
 import {
@@ -502,15 +503,21 @@ export class AccessControlAPI extends FeatureAPI {
 			const users: UserData[] = [];
 			// Requesting userId 0 gives us the first user
 			let nextUserId = 0;
+			let reachedEndOfList = false;
 			do {
 				const result = await api.getUser(nextUserId);
-				if (result) {
-					await this.endpoint.tryGetNode()?.handleCommand(result);
+				// Abort when the response is missing
+				if (!result) break;
+				await this.endpoint.tryGetNode()?.handleCommand(result);
+				if (result.userId === 0) {
+					// The node reports UUID 0 when it has no users
+					reachedEndOfList = true;
+					break;
 				}
+				// A user deleted during the walk is reported as DNE
 				if (
-					!result?.userId
-					|| result.modifierType
-						=== UserCredentialModifierType.DoesNotExist
+					result.modifierType
+					=== UserCredentialModifierType.DoesNotExist
 				) {
 					break;
 				}
@@ -524,7 +531,9 @@ export class AccessControlAPI extends FeatureAPI {
 						result.expiringTimeoutMinutes || undefined,
 				});
 				nextUserId = result.nextUserId ?? 0;
+				if (nextUserId === 0) reachedEndOfList = true;
 			} while (nextUserId > 0);
+			this.#purgeUnreportedUsers(users, reachedEndOfList);
 			return users;
 		} else {
 			const api = this.#ucAPI();
@@ -1647,6 +1656,59 @@ export class AccessControlAPI extends FeatureAPI {
 		}
 
 		return { userId, active, userType };
+	}
+
+	/**
+	 * Removes cached users the node did not report during a user walk, together
+	 * with their credentials. Users after the last reported one are only removed
+	 * when the walk reached the end of the node's user list.
+	 */
+	#purgeUnreportedUsers(
+		reportedUsers: readonly UserData[],
+		reachedEndOfList: boolean,
+	): void {
+		const valueDB = this.endpoint.tryGetNode()?.valueDB;
+		if (!valueDB) return;
+
+		// Include owners of cached credentials so orphaned credentials get purged
+		const cachedUserIds = new Set<number>();
+		for (const { property, propertyKey, value } of valueDB.findValues(
+			(vid) =>
+				vid.endpoint === this.endpoint.index
+				&& (UserCredentialCCValues.userType.is(vid)
+					|| UserCredentialCCValues.credentialOwner.is(vid)),
+		)) {
+			const userId = property === "credentialOwner" ? value : propertyKey;
+			// UUID 0 is no user. Reports for empty credential slots cache it as the owner.
+			if (typeof userId === "number" && userId > 0) {
+				cachedUserIds.add(userId);
+			}
+		}
+
+		const reportedUserIds = new Set(reportedUsers.map((u) => u.userId));
+		const lastReportedUserId = reportedUsers.at(-1)?.userId ?? 0;
+		for (const userId of cachedUserIds) {
+			if (reportedUserIds.has(userId)) continue;
+			if (!reachedEndOfList && userId > lastReportedUserId) continue;
+			this.#purgeCachedUser(userId);
+		}
+	}
+
+	/** Removes the cached values of the given user and all their credentials */
+	#purgeCachedUser(userId: number): void {
+		const valueDB = this.endpoint.tryGetNode()?.valueDB;
+		if (!valueDB) return;
+
+		for (const value of getCCValuesForUser(userId)) {
+			valueDB.removeValue(value.endpoint(this.endpoint.index));
+		}
+		// Drop the checksum so the next refresh does a full sync
+		valueDB.removeValue(
+			UserCredentialCCValues.allUsersChecksum.endpoint(
+				this.endpoint.index,
+			),
+		);
+		this.#purgeCachedCredentials(userId);
 	}
 
 	/**
