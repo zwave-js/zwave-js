@@ -3,7 +3,7 @@ import { type ExpectStatic, test } from "vitest";
 
 import { serial } from "./node.js";
 
-const key = "Kx4Wz8Ld0pRj1vQs5yTn3mHb7cGf2eAu9iOk6xZw0Ns=";
+const key = Buffer.from("zwave-js test key, not a secret!").toString("base64");
 
 async function assertRejectsWithoutKey(
 	expect: ExpectStatic,
