@@ -5734,6 +5734,18 @@ ${handlers.length} left`,
 			return this.isSecurityLevelTooLow(cc.encapsulated);
 		}
 
+		// Transport Service belongs outside of Security encapsulation, so its
+		// session control commands are never encrypted. Segments do not reach
+		// this check. The driver reassembles them first and checks the
+		// contained command.
+		if (
+			cc instanceof TransportServiceCCSegmentComplete
+			|| cc instanceof TransportServiceCCSegmentRequest
+			|| cc instanceof TransportServiceCCSegmentWait
+		) {
+			return false;
+		}
+
 		const secClass = node.getHighestSecurityClass();
 		if (
 			secClass === SecurityClass.None
