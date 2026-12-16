@@ -320,6 +320,20 @@ export const UserCredentialCCValues = V.defineCCValues(
 	},
 );
 
+/** Returns the CC values that store the data of the given user */
+export function getCCValuesForUser(userId: number) {
+	return [
+		UserCredentialCCValues.userType(userId),
+		UserCredentialCCValues.userActive(userId),
+		UserCredentialCCValues.credentialRule(userId),
+		UserCredentialCCValues.expiringTimeoutMinutes(userId),
+		UserCredentialCCValues.userName(userId),
+		UserCredentialCCValues.userModifierType(userId),
+		UserCredentialCCValues.userModifierNodeId(userId),
+		UserCredentialCCValues.userChecksum(userId),
+	];
+}
+
 // API class
 @API(CommandClasses["User Credential"])
 export class UserCredentialCCAPI extends PhysicalCCAPI {
@@ -1030,6 +1044,13 @@ export class UserCredentialCCAPI extends PhysicalCCAPI {
 	}
 }
 
+/**
+ * Cached users of an endpoint. Each key is a user ID. Each value is the set of
+ * property keys of the credentials cached for that user, which is empty if
+ * there are none.
+ */
+type CachedUsersAndCredentials = Map<number, Set<number>>;
+
 @commandClass(CommandClasses["User Credential"])
 @implementedVersion(2)
 @ccValues(UserCredentialCCValues)
@@ -1182,9 +1203,12 @@ export class UserCredentialCC extends CommandClass {
 		}
 
 		if (!skipFullSync) {
+			const cache = this.getCachedUsersAndCredentials(ctx);
+
 			// Iterate all users starting from UUID 0
 			let nextUserId = 0;
 			let previousUserId = 0;
+			let reachedEndOfList = false;
 			do {
 				ctx.logNode(node.id, {
 					endpoint: this.endpointIndex,
@@ -1192,7 +1216,13 @@ export class UserCredentialCC extends CommandClass {
 					direction: "outbound",
 				});
 				const user = await api.getUser(nextUserId);
-				if (!user?.userId) break; // No user found, stop iterating
+				// Abort when the response is missing
+				if (!user) break;
+				if (user.userId === 0) {
+					// The device reports UUID 0 when it has no users
+					reachedEndOfList = true;
+					break;
+				}
 
 				const currentUserId = user.userId;
 
@@ -1203,7 +1233,7 @@ export class UserCredentialCC extends CommandClass {
 					gapUserId < currentUserId;
 					gapUserId++
 				) {
-					this.purgeUserFromCache(ctx, gapUserId);
+					this.purgeUserFromCache(ctx, gapUserId, cache);
 				}
 
 				// If possible use the checksum to determine whether to sync
@@ -1232,13 +1262,17 @@ export class UserCredentialCC extends CommandClass {
 				}
 
 				if (syncCredentials) {
-					await this.queryCredentialsForUser(
-						ctx,
-						api,
-						node.id,
-						currentUserId,
-					);
-					if (userChecksum != undefined) {
+					const credentialsComplete =
+						await this.queryCredentialsForUser(
+							ctx,
+							api,
+							node.id,
+							currentUserId,
+							cache.get(currentUserId) ?? new Set(),
+						);
+					// Save the checksum only after a complete walk, so the
+					// next refresh repeats an incomplete one
+					if (credentialsComplete && userChecksum != undefined) {
 						this.setValue(
 							ctx,
 							UserCredentialCCValues.userChecksum(currentUserId),
@@ -1251,16 +1285,26 @@ export class UserCredentialCC extends CommandClass {
 
 				previousUserId = currentUserId;
 				nextUserId = user.nextUserId ?? 0;
+				if (nextUserId === 0) reachedEndOfList = true;
 			} while (nextUserId > 0);
-		}
 
-		// After querying all users, save the checksum for the next refresh.
-		if (allUsersChecksum != undefined) {
-			this.setValue(
-				ctx,
-				UserCredentialCCValues.allUsersChecksum,
-				allUsersChecksum,
-			);
+			if (reachedEndOfList) {
+				// Purge cached users after the last reported one
+				for (const userId of cache.keys()) {
+					if (userId > previousUserId) {
+						this.purgeUserFromCache(ctx, userId, cache);
+					}
+				}
+
+				// After querying all users, save the checksum for the next refresh.
+				if (allUsersChecksum != undefined) {
+					this.setValue(
+						ctx,
+						UserCredentialCCValues.allUsersChecksum,
+						allUsersChecksum,
+					);
+				}
+			}
 		}
 
 		// Query admin PIN code if supported
@@ -1294,76 +1338,103 @@ export class UserCredentialCC extends CommandClass {
 		}
 	}
 
+	/** Returns the cached users of this endpoint with their cached credentials */
+	private getCachedUsersAndCredentials(
+		ctx: RefreshValuesContext,
+	): CachedUsersAndCredentials {
+		const cache: CachedUsersAndCredentials = new Map();
+		const values = this.getValueDB(ctx).findValues(
+			(vid) =>
+				vid.endpoint === this.endpointIndex
+				&& (UserCredentialCCValues.userType.is(vid)
+					|| UserCredentialCCValues.credentialOwner.is(vid)),
+		);
+		for (const { property, propertyKey, value } of values) {
+			// Credentials are keyed by type and slot. Their value is the owner.
+			const userId = property === "credentialOwner" ? value : propertyKey;
+			// UUID 0 is no user. Reports for empty credential slots cache it as the owner.
+			if (typeof userId !== "number" || userId === 0) continue;
+
+			let credentialKeys = cache.get(userId);
+			if (!credentialKeys) {
+				credentialKeys = new Set();
+				cache.set(userId, credentialKeys);
+			}
+			if (property === "credentialOwner") {
+				credentialKeys.add(propertyKey as number);
+			}
+		}
+		return cache;
+	}
+
 	private purgeUserFromCache(
 		ctx: RefreshValuesContext,
 		userId: number,
+		cache: CachedUsersAndCredentials,
 	): void {
-		// Remove all per-user values
-		this.removeValue(ctx, UserCredentialCCValues.userType(userId));
-		this.removeValue(ctx, UserCredentialCCValues.userActive(userId));
-		this.removeValue(ctx, UserCredentialCCValues.credentialRule(userId));
-		this.removeValue(
+		for (const value of getCCValuesForUser(userId)) {
+			this.removeValue(ctx, value);
+		}
+		for (const credentialKey of cache.get(userId) ?? []) {
+			this.purgeCredentialFromCache(ctx, userId, credentialKey);
+		}
+		cache.delete(userId);
+	}
+
+	private purgeCredentialFromCache(
+		ctx: RefreshValuesContext,
+		userId: number,
+		credentialKey: number,
+	): void {
+		const credentialType = credentialKey >>> 16;
+		const credentialSlot = credentialKey & 0xffff;
+
+		// Keep the credential if it moved to another user since the cache snapshot
+		const owner = this.getValue<number>(
 			ctx,
-			UserCredentialCCValues.expiringTimeoutMinutes(userId),
+			UserCredentialCCValues.credentialOwner(
+				credentialType,
+				credentialSlot,
+			),
 		);
-		this.removeValue(ctx, UserCredentialCCValues.userName(userId));
-		this.removeValue(ctx, UserCredentialCCValues.userModifierType(userId));
-		this.removeValue(
-			ctx,
-			UserCredentialCCValues.userModifierNodeId(userId),
-		);
-		this.removeValue(ctx, UserCredentialCCValues.userChecksum(userId));
+		if (owner !== userId) return;
 
-		// Remove all credential values for this user
-		const valueDB = this.getValueDB(ctx);
-		const credentialOwners = valueDB.findValues(
-			(vid) =>
-				UserCredentialCCValues.credentialOwner.is(vid)
-				&& vid.endpoint === this.endpointIndex,
-		);
-		for (const { endpoint, propertyKey, value } of credentialOwners) {
-			if (value !== userId) continue;
-
-			const key = propertyKey as number;
-			const credentialType = key >>> 16;
-			const credentialSlot = key & 0xffff;
-
-			valueDB.removeValue(
-				UserCredentialCCValues.credential(
-					credentialType,
-					credentialSlot,
-				).endpoint(endpoint),
-			);
-			valueDB.removeValue(
-				UserCredentialCCValues.credentialOwner(
-					credentialType,
-					credentialSlot,
-				).endpoint(endpoint),
-			);
-			valueDB.removeValue(
-				UserCredentialCCValues.credentialModifierType(
-					credentialType,
-					credentialSlot,
-				).endpoint(endpoint),
-			);
-			valueDB.removeValue(
-				UserCredentialCCValues.credentialModifierNodeId(
-					credentialType,
-					credentialSlot,
-				).endpoint(endpoint),
-			);
+		for (const value of [
+			UserCredentialCCValues.credential(credentialType, credentialSlot),
+			UserCredentialCCValues.credentialOwner(
+				credentialType,
+				credentialSlot,
+			),
+			UserCredentialCCValues.credentialModifierType(
+				credentialType,
+				credentialSlot,
+			),
+			UserCredentialCCValues.credentialModifierNodeId(
+				credentialType,
+				credentialSlot,
+			),
+		]) {
+			this.removeValue(ctx, value);
 		}
 	}
 
+	/**
+	 * Queries all credentials of the given user and purges cached ones the node
+	 * no longer reports. Returns whether the walk reached the end of the list.
+	 */
 	private async queryCredentialsForUser(
 		ctx: RefreshValuesContext,
 		api: UserCredentialCCAPI,
 		nodeId: number,
 		userId: number,
-	): Promise<void> {
+		cachedCredentialKeys: ReadonlySet<number>,
+	): Promise<boolean> {
 		// Start with credential type 0, slot 0 to get the first credential for this user
 		let nextCredType: UserCredentialType = UserCredentialType.None;
 		let nextCredSlot = 0;
+		const reportedKeys = new Set<number>();
+		let lastReportedKey = 0;
+		let reachedEndOfList = false;
 		do {
 			ctx.logNode(nodeId, {
 				endpoint: this.endpointIndex,
@@ -1375,13 +1446,38 @@ export class UserCredentialCC extends CommandClass {
 				nextCredType,
 				nextCredSlot,
 			);
-			if (!cred?.credentialSlot) break; // No credential found, stop iterating
+			// Abort when the response is missing
+			if (!cred) break;
+			if (cred.credentialSlot === 0) {
+				// The node reports slot 0 when the user has no credentials
+				reachedEndOfList = true;
+				break;
+			}
+			lastReportedKey = (cred.credentialType << 16) | cred.credentialSlot;
+			reportedKeys.add(lastReportedKey);
+
 			nextCredType = cred.nextCredentialType ?? UserCredentialType.None;
 			nextCredSlot = cred.nextCredentialSlot ?? 0;
+			if (
+				nextCredType === UserCredentialType.None
+				&& nextCredSlot === 0
+			) {
+				reachedEndOfList = true;
+			}
 		} while (
 			nextCredType !== UserCredentialType.None
 			|| nextCredSlot !== 0
 		);
+
+		// Purge the user's cached credentials the node did not report. Those
+		// after the last reported one are only purged when the walk reached
+		// the end of the list.
+		for (const key of cachedCredentialKeys) {
+			if (reportedKeys.has(key)) continue;
+			if (!reachedEndOfList && key > lastReportedKey) continue;
+			this.purgeCredentialFromCache(ctx, userId, key);
+		}
+		return reachedEndOfList;
 	}
 
 	public static getSupportedUsersCached(
@@ -2485,28 +2581,10 @@ export class UserCredentialCCUserReport extends UserCredentialCC {
 			|| this.reportType
 				=== UserCredentialUserReportType.UserModifyRejectedLocationEmpty
 		) {
-			// Remove all values for this user
 			const userId = this.userId;
-			this.removeValue(ctx, UserCredentialCCValues.userType(userId));
-			this.removeValue(ctx, UserCredentialCCValues.userActive(userId));
-			this.removeValue(
-				ctx,
-				UserCredentialCCValues.credentialRule(userId),
-			);
-			this.removeValue(
-				ctx,
-				UserCredentialCCValues.expiringTimeoutMinutes(userId),
-			);
-			this.removeValue(ctx, UserCredentialCCValues.userName(userId));
-			this.removeValue(
-				ctx,
-				UserCredentialCCValues.userModifierType(userId),
-			);
-			this.removeValue(
-				ctx,
-				UserCredentialCCValues.userModifierNodeId(userId),
-			);
-			this.removeValue(ctx, UserCredentialCCValues.userChecksum(userId));
+			for (const value of getCCValuesForUser(userId)) {
+				this.removeValue(ctx, value);
+			}
 			this.removeValue(ctx, UserCredentialCCValues.allUsersChecksum);
 
 			// Deleting a user also deletes all credentials assigned to them.
