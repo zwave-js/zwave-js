@@ -3,7 +3,6 @@ import os from "node:os";
 import path from "node:path";
 
 import { ZWaveError, ZWaveErrorCodes } from "@zwave-js/core";
-import { stripURLSecrets } from "@zwave-js/shared";
 import { SerialPort } from "serialport";
 
 import type { EnumeratedPort, Serial } from "../serialport/Bindings.js";
@@ -17,8 +16,11 @@ function parseSerialPortURL(url: string): URL {
 	} catch {
 		// The TypeError thrown by the URL constructor carries the full input,
 		// including the encryption key of esphome:// URLs, so it must not escape.
+		// A malformed URL like esphome://host:6053&key=... cannot be redacted
+		// reliably, so the message only names the scheme.
+		const scheme = url.slice(0, url.indexOf("://") + 3);
 		throw new ZWaveError(
-			`Invalid serial port URL: ${stripURLSecrets(url)}`,
+			`Invalid ${scheme} serial port URL`,
 			ZWaveErrorCodes.Driver_InvalidOptions,
 		);
 	}
