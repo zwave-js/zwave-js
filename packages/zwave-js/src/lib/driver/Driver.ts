@@ -5735,7 +5735,9 @@ ${handlers.length} left`,
 		}
 
 		// Transport Service belongs outside of Security encapsulation, so its
-		// session control commands are never encrypted
+		// session control commands are never encrypted. Segments do not reach
+		// this check. The driver reassembles them first and checks the
+		// contained command.
 		if (
 			cc instanceof TransportServiceCCSegmentComplete
 			|| cc instanceof TransportServiceCCSegmentRequest
