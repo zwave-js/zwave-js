@@ -2820,6 +2820,107 @@ integrationTest("getUsers keeps cached users after an unanswered User Get", {
 });
 
 integrationTest(
+	"getUsers follows the next user ID of a user deleted during the walk",
+	{
+		nodeCapabilities: {
+			commandClasses: [
+				CommandClasses.Version,
+				ccCaps(defaultDeleteTestCaps),
+			],
+		},
+
+		customSetup: async (driver, controller, mockNode) => {
+			// Delete users 2 and 4 right before the node answers their User Get
+			const deleteBeforeGet: MockNodeBehavior = {
+				handleCC(controller, self, receivedCC) {
+					if (
+						receivedCC instanceof UserCredentialCCUserGet
+						&& (receivedCC.userId === 2 || receivedCC.userId === 4)
+					) {
+						self.state.delete(
+							`UserCredential_user_${receivedCC.userId}`,
+						);
+					}
+				},
+			};
+			mockNode.defineBehavior(deleteBeforeGet);
+		},
+
+		testBody: async (t, driver, node, mockController, mockNode) => {
+			await populateUsers(node, [1, 2, 3, 4]);
+
+			const fresh = await node.accessControl!.getUsers();
+			t.expect(fresh.map((u) => u.userId)).toStrictEqual([1, 3]);
+
+			t.expect(
+				node
+					.accessControl!.getUsersCached()
+					.map((u) => u.userId)
+					.toSorted((a, b) => a - b),
+			).toStrictEqual([1, 3]);
+		},
+	},
+);
+
+integrationTest(
+	"getAllCredentials follows the next pointer of a credential deleted during the walk",
+	{
+		nodeCapabilities: {
+			commandClasses: [
+				CommandClasses.Version,
+				ccCaps(defaultDeleteTestCaps),
+			],
+		},
+
+		customSetup: async (driver, controller, mockNode) => {
+			// Delete PIN slots 2 and 4 right before the node answers their
+			// Credential Get
+			const deleteBeforeGet: MockNodeBehavior = {
+				handleCC(controller, self, receivedCC) {
+					if (
+						receivedCC instanceof UserCredentialCCCredentialGet
+						&& receivedCC.credentialType
+							=== UserCredentialType.PINCode
+						&& (receivedCC.credentialSlot === 2
+							|| receivedCC.credentialSlot === 4)
+					) {
+						self.state.delete(
+							`UserCredential_cred_${UserCredentialType.PINCode}_${receivedCC.credentialSlot}`,
+						);
+					}
+				},
+			};
+			mockNode.defineBehavior(deleteBeforeGet);
+		},
+
+		testBody: async (t, driver, node, mockController, mockNode) => {
+			await populateUsers(node, [1]);
+			for (const slot of [1, 2, 3, 4]) {
+				const added = createDeferredPromise<void>();
+				node.once("credential added", () => added.resolve());
+				await node.accessControl!.setCredential(
+					1,
+					UserCredentialType.PINCode,
+					slot,
+					`000${slot}`,
+				);
+				await added;
+			}
+
+			const fresh = await node.accessControl!.getAllCredentials();
+			t.expect(fresh.map((c) => c.slot)).toStrictEqual([1, 3]);
+
+			t.expect(
+				node
+					.accessControl!.getAllCredentialsCached()
+					.map((c) => c.slot)
+					.toSorted((a, b) => a - b),
+			).toStrictEqual([1, 3]);
+		},
+	},
+);
+
+integrationTest(
 	"getUsers keeps credentials when an empty slot was cached with owner 0",
 	{
 		nodeCapabilities: {
