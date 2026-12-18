@@ -14,6 +14,7 @@ import {
 } from "../error/ZWaveError.js";
 import type { ValueMetadata } from "../values/Metadata.js";
 
+import { type IndexEntry, ValueDBIndex } from "./ValueDBIndex.js";
 import type {
 	MetadataUpdatedArgs,
 	SetValueOptions,
@@ -167,25 +168,26 @@ export class ValueDB extends TypedEventTarget<ValueDBEventCallbacks> {
 		this._db = valueDB;
 		this._metadata = metadataDB;
 
-		this._index = ownKeys ?? this.buildIndex();
+		this._index = ownKeys
+			? ValueDBIndex.fromKeys(nodeId, ownKeys)
+			: this.buildIndex();
 	}
 
 	private nodeId: number;
 	private _db: Database<unknown>;
 	private _metadata: Database<ValueMetadata>;
-	private _index: Set<string>;
+	private _index: ValueDBIndex;
 
-	private buildIndex(): Set<string> {
-		const ret = new Set<string>();
+	private buildIndex(): ValueDBIndex {
+		const prefix = `{"nodeId":${this.nodeId},`;
+		const index = new ValueDBIndex(this.nodeId);
 		for (const key of this._db.keys()) {
-			if (compareDBKeyFast(key, this.nodeId)) ret.add(key);
+			if (key.startsWith(prefix)) index.addKey(key);
 		}
 		for (const key of this._metadata.keys()) {
-			if (!ret.has(key) && compareDBKeyFast(key, this.nodeId)) {
-				ret.add(key);
-			}
+			if (key.startsWith(prefix)) index.addKey(key);
 		}
-		return ret;
+		return index;
 	}
 
 	private valueIdToDBKey(valueID: ValueID): string {
@@ -193,24 +195,6 @@ export class ValueDB extends TypedEventTarget<ValueDBEventCallbacks> {
 			nodeId: this.nodeId,
 			...normalizeValueID(valueID),
 		});
-	}
-
-	private dbKeyToValueId(
-		key: string,
-	): ({ nodeId: number } & ValueID) | undefined {
-		try {
-			// Try the dumb but fast way first
-			return dbKeyToValueIdFast(key);
-		} catch {
-			// ignore
-		}
-
-		try {
-			// Fall back to JSON.parse if anything went wrong
-			return JSON.parse(key);
-		} catch {
-			// This is not a valid DB key
-		}
 	}
 
 	/**
@@ -252,7 +236,7 @@ export class ValueDB extends TypedEventTarget<ValueDBEventCallbacks> {
 				event = "value added";
 			}
 
-			this._index.add(dbKey);
+			this._index.addKey(dbKey);
 			this._db.set(dbKey, value, options.updateTimestamp !== false);
 			if (valueId.commandClass >= 0 && options.noEvent !== true) {
 				this.emit(event, cbArg);
@@ -314,18 +298,11 @@ export class ValueDB extends TypedEventTarget<ValueDBEventCallbacks> {
 		predicate: (id: ValueID) => boolean,
 	): (ValueID & { value: unknown })[] {
 		const ret: ReturnType<ValueDB["findValues"]> = [];
-		for (const key of this._index) {
-			if (!this._db.has(key)) continue;
-			const vid = this.dbKeyToValueId(key);
-			if (!vid) {
-				this.dropBrokenEntry(key);
-				continue;
-			}
-
-			const { nodeId, ...valueId } = vid;
-
+		for (const entry of this._index.entries()) {
+			if (!this._db.has(entry.key)) continue;
+			const valueId = toValueID(entry);
 			if (predicate(valueId)) {
-				ret.push({ ...valueId, value: this._db.get(key) });
+				ret.push({ ...valueId, value: this._db.get(entry.key) });
 			}
 		}
 		return ret;
@@ -334,22 +311,11 @@ export class ValueDB extends TypedEventTarget<ValueDBEventCallbacks> {
 	/** Returns all values that are stored for a given CC */
 	public getValues(forCC: CommandClasses): (ValueID & { value: unknown })[] {
 		const ret: ReturnType<ValueDB["getValues"]> = [];
-		for (const key of this._index) {
-			if (
-				compareDBKeyFast(key, this.nodeId, { commandClass: forCC })
-				&& this._db.has(key)
-			) {
-				const vid = this.dbKeyToValueId(key);
-				if (!vid) {
-					this.dropBrokenEntry(key);
-					continue;
-				}
-
-				const { nodeId, ...valueId } = vid;
-
-				const value = this._db.get(key);
-				ret.push({ ...valueId, value });
-			}
+		const entries = this._index.ofCC(forCC);
+		if (!entries) return ret;
+		for (const entry of entries) {
+			if (!this._db.has(entry.key)) continue;
+			ret.push(withValue(entry, this._db.get(entry.key)));
 		}
 		return ret;
 	}
@@ -364,19 +330,18 @@ export class ValueDB extends TypedEventTarget<ValueDBEventCallbacks> {
 
 	/** Clears all values from the value DB */
 	public clear(options: SetValueOptions = {}): void {
-		for (const key of this._index) {
-			const vid = this.dbKeyToValueId(key);
-			if (!vid) continue;
-
-			const { nodeId, ...valueId } = vid;
+		for (const entry of this._index.entries()) {
+			const key = entry.key;
+			const emitEvents =
+				entry.commandClass >= 0 && options.noEvent !== true;
 
 			if (this._db.has(key)) {
 				const prevValue = this._db.get(key);
 				this._db.delete(key);
 
-				if (valueId.commandClass >= 0 && options.noEvent !== true) {
+				if (emitEvents) {
 					const cbArg: ValueRemovedArgs = {
-						...valueId,
+						...toValueID(entry),
 						prevValue,
 					};
 					this.emit("value removed", cbArg);
@@ -385,24 +350,21 @@ export class ValueDB extends TypedEventTarget<ValueDBEventCallbacks> {
 			if (this._metadata.has(key)) {
 				this._metadata.delete(key);
 
-				if (valueId.commandClass >= 0 && options.noEvent !== true) {
+				if (emitEvents) {
 					const cbArg: MetadataUpdatedArgs = {
-						...valueId,
+						...toValueID(entry),
 						metadata: undefined,
 					};
 					this.emit("metadata updated", cbArg);
 				}
 			}
 		}
+		// Delete keys without an entry silently because they have no valid value ID
+		for (const key of this._index.rejectedKeys()) {
+			if (this._db.has(key)) this._db.delete(key);
+			if (this._metadata.has(key)) this._metadata.delete(key);
+		}
 		this._index.clear();
-	}
-
-	private dropBrokenEntry(key: string): void {
-		// Sometimes the files get corrupted on disk, e.g. when an SD card goes bad
-		// When this happens for a key, we can no longer parse it, so we silently drop it from the DB
-		this._db.delete(key);
-		this._metadata.delete(key);
-		this._index.delete(key);
 	}
 
 	/**
@@ -433,7 +395,7 @@ export class ValueDB extends TypedEventTarget<ValueDBEventCallbacks> {
 		if (valueEquals(existing, metadata)) return;
 
 		if (metadata) {
-			this._index.add(dbKey);
+			this._index.addKey(dbKey);
 			this._metadata.set(dbKey, metadata);
 		} else {
 			if (!this._db.has(dbKey)) {
@@ -472,22 +434,11 @@ export class ValueDB extends TypedEventTarget<ValueDBEventCallbacks> {
 		metadata: ValueMetadata;
 	})[] {
 		const ret: ReturnType<ValueDB["getAllMetadata"]> = [];
-		for (const key of this._index) {
-			if (
-				compareDBKeyFast(key, this.nodeId, { commandClass: forCC })
-				&& this._metadata.has(key)
-			) {
-				const vid = this.dbKeyToValueId(key);
-				if (!vid) {
-					this.dropBrokenEntry(key);
-					continue;
-				}
-
-				const { nodeId, ...valueId } = vid;
-
-				const metadata = this._metadata.get(key)!;
-				ret.push({ ...valueId, metadata });
-			}
+		const entries = this._index.ofCC(forCC);
+		if (!entries) return ret;
+		for (const entry of entries) {
+			if (!this._metadata.has(entry.key)) continue;
+			ret.push(withMetadata(entry, this._metadata.get(entry.key)!));
 		}
 		return ret;
 	}
@@ -497,23 +448,74 @@ export class ValueDB extends TypedEventTarget<ValueDBEventCallbacks> {
 		metadata: ValueMetadata;
 	})[] {
 		const ret: ReturnType<ValueDB["findMetadata"]> = [];
-		for (const key of this._index) {
-			if (!this._metadata.has(key)) continue;
-
-			const vid = this.dbKeyToValueId(key);
-			if (!vid) {
-				this.dropBrokenEntry(key);
-				continue;
-			}
-
-			const { nodeId, ...valueId } = vid;
-
+		for (const entry of this._index.entries()) {
+			if (!this._metadata.has(entry.key)) continue;
+			const valueId = toValueID(entry);
 			if (predicate(valueId)) {
-				ret.push({ ...valueId, metadata: this._metadata.get(key)! });
+				ret.push({
+					...valueId,
+					metadata: this._metadata.get(entry.key)!,
+				});
 			}
 		}
 		return ret;
 	}
+}
+
+// Results list their properties in this order and have a propertyKey only if the key has one
+function toValueID(entry: IndexEntry): ValueID {
+	return entry.propertyKey === undefined
+		? {
+				commandClass: entry.commandClass,
+				endpoint: entry.endpoint,
+				property: entry.property,
+			}
+		: {
+				commandClass: entry.commandClass,
+				endpoint: entry.endpoint,
+				property: entry.property,
+				propertyKey: entry.propertyKey,
+			};
+}
+
+function withValue(
+	entry: IndexEntry,
+	value: unknown,
+): ValueID & { value: unknown } {
+	return entry.propertyKey === undefined
+		? {
+				commandClass: entry.commandClass,
+				endpoint: entry.endpoint,
+				property: entry.property,
+				value,
+			}
+		: {
+				commandClass: entry.commandClass,
+				endpoint: entry.endpoint,
+				property: entry.property,
+				propertyKey: entry.propertyKey,
+				value,
+			};
+}
+
+function withMetadata(
+	entry: IndexEntry,
+	metadata: ValueMetadata,
+): ValueID & { metadata: ValueMetadata } {
+	return entry.propertyKey === undefined
+		? {
+				commandClass: entry.commandClass,
+				endpoint: entry.endpoint,
+				property: entry.property,
+				metadata,
+			}
+		: {
+				commandClass: entry.commandClass,
+				endpoint: entry.endpoint,
+				property: entry.property,
+				propertyKey: entry.propertyKey,
+				metadata,
+			};
 }
 
 /**
@@ -618,44 +620,6 @@ export function dbKeyToValueIdFast(key: string): { nodeId: number } & ValueID {
 			property,
 		};
 	}
-}
-
-/** Used to filter DB entries without JSON parsing */
-function compareDBKeyFast(
-	key: string,
-	nodeId: number,
-	valueId?: Partial<ValueID>,
-): boolean {
-	if (-1 === key.indexOf(`{"nodeId":${nodeId},`)) return false;
-	if (!valueId) return true;
-
-	if ("commandClass" in valueId) {
-		if (-1 === key.indexOf(`,"commandClass":${valueId.commandClass},`)) {
-			return false;
-		}
-	}
-	if ("endpoint" in valueId) {
-		if (-1 === key.indexOf(`,"endpoint":${valueId.endpoint},`)) {
-			return false;
-		}
-	}
-	if (typeof valueId.property === "string") {
-		if (-1 === key.indexOf(`,"property":"${valueId.property}"`)) {
-			return false;
-		}
-	} else if (typeof valueId.property === "number") {
-		if (-1 === key.indexOf(`,"property":${valueId.property}`)) return false;
-	}
-	if (typeof valueId.propertyKey === "string") {
-		if (-1 === key.indexOf(`,"propertyKey":"${valueId.propertyKey}"`)) {
-			return false;
-		}
-	} else if (typeof valueId.propertyKey === "number") {
-		if (-1 === key.indexOf(`,"propertyKey":${valueId.propertyKey}`)) {
-			return false;
-		}
-	}
-	return true;
 }
 
 /** Extracts an index for each node from one or more JSONL DBs */

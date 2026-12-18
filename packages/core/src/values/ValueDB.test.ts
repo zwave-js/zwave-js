@@ -7,7 +7,12 @@ import { ZWaveErrorCodes } from "../error/ZWaveError.js";
 import { assertZWaveError } from "../test/assertZWaveError.js";
 
 import { ValueMetadata } from "./Metadata.js";
-import { ValueDB, dbKeyToValueIdFast, valueEquals } from "./ValueDB.js";
+import {
+	ValueDB,
+	dbKeyToValueIdFast,
+	indexDBsByNode,
+	valueEquals,
+} from "./ValueDB.js";
 import type { ValueID } from "./_Types.js";
 
 function setup(): {
@@ -1100,4 +1105,462 @@ test("valueEquals() -> should return false for values of different types", (t) =
 	t.expect(valueEquals(null, undefined)).toBe(false);
 	t.expect(valueEquals({ a: 1 }, [1])).toBe(false);
 	t.expect(valueEquals(new Uint8Array([1, 2, 3]), [1, 2, 3])).toBe(false);
+});
+
+function createValueDB(
+	nodeId: number,
+	values: Map<string, unknown>,
+	metadata: Map<string, unknown>,
+	useOwnKeys: boolean,
+): ValueDB {
+	const ownKeys = useOwnKeys
+		? (indexDBsByNode([values as any, metadata as any]).get(nodeId)
+			?? new Set<string>())
+		: undefined;
+	return new ValueDB(nodeId, values as any, metadata as any, ownKeys);
+}
+
+/** Returns every scan of the given CCs as one JSON string, so property order counts */
+function scanAll(valueDB: ValueDB, ccs: number[]): string {
+	return JSON.stringify({
+		values: ccs.map((cc) => valueDB.getValues(cc)),
+		metadata: ccs.map((cc) => valueDB.getAllMetadata(cc)),
+		findValues: valueDB.findValues(() => true),
+		findMetadata: valueDB.findMetadata(() => true),
+		index: [...valueDB["_index"].keys()],
+	});
+}
+
+const properties = (ids: ValueID[]) =>
+	ids.map((id) => [id.property, id.propertyKey]);
+
+test("removeValue() then setValue() moves the key to the end, unless the key still has metadata", (t) => {
+	const { valueDB } = setup();
+	const cc = CommandClasses.Basic;
+	const a = { commandClass: cc, endpoint: 0, property: "a" };
+	const b = { commandClass: cc, endpoint: 0, property: "b" };
+	const c = { commandClass: cc, endpoint: 0, property: "c" };
+	valueDB.setValue(a, 1);
+	valueDB.setValue(b, 2);
+	valueDB.setValue(c, 3);
+
+	valueDB.removeValue(a);
+	valueDB.setValue(a, 1);
+	t.expect(properties(valueDB.getValues(cc))).toStrictEqual([
+		["b", undefined],
+		["c", undefined],
+		["a", undefined],
+	]);
+	t.expect(properties(valueDB.findValues(() => true))).toStrictEqual([
+		["b", undefined],
+		["c", undefined],
+		["a", undefined],
+	]);
+
+	valueDB.setMetadata(b, ValueMetadata.Any);
+	valueDB.removeValue(b);
+	valueDB.setValue(b, 2);
+	t.expect(properties(valueDB.getValues(cc))).toStrictEqual([
+		["b", undefined],
+		["c", undefined],
+		["a", undefined],
+	]);
+
+	// Interleaved properties of one CC
+	const meter = CommandClasses.Meter;
+	const value1 = { commandClass: meter, property: "value", propertyKey: 1 };
+	const value2 = { commandClass: meter, property: "value", propertyKey: 2 };
+	const reset = { commandClass: meter, property: "reset" };
+	valueDB.setValue(value1, 1);
+	valueDB.setValue(value2, 2);
+	valueDB.setValue(reset, false);
+	valueDB.removeValue(value1);
+	valueDB.setValue(value1, 1);
+	t.expect(properties(valueDB.getValues(meter))).toStrictEqual([
+		["value", 2],
+		["reset", undefined],
+		["value", 1],
+	]);
+});
+
+test("a metadata-only key keeps its slot at runtime and moves behind the keys with a value after a reload", (t) => {
+	const values = new Map<string, unknown>();
+	const metadata = new Map<string, unknown>();
+	const valueDB = createValueDB(2, values, metadata, false);
+	const cc = CommandClasses.Basic;
+	const a = { commandClass: cc, endpoint: 0, property: "a" };
+	const m = { commandClass: cc, endpoint: 0, property: "m" };
+	const c = { commandClass: cc, endpoint: 0, property: "c" };
+	valueDB.setValue(a, 1);
+	valueDB.setMetadata(m, ValueMetadata.Any);
+	valueDB.setValue(c, 3);
+	valueDB.setMetadata(a, ValueMetadata.Any);
+	valueDB.setMetadata(c, ValueMetadata.Any);
+
+	t.expect(properties(valueDB.getAllMetadata(cc))).toStrictEqual([
+		["a", undefined],
+		["m", undefined],
+		["c", undefined],
+	]);
+	for (const useOwnKeys of [false, true]) {
+		const reloaded = createValueDB(2, values, metadata, useOwnKeys);
+		t.expect(properties(reloaded.getAllMetadata(cc))).toStrictEqual([
+			["a", undefined],
+			["c", undefined],
+			["m", undefined],
+		]);
+		t.expect(properties(reloaded.findMetadata(() => true))).toStrictEqual([
+			["a", undefined],
+			["c", undefined],
+			["m", undefined],
+		]);
+	}
+});
+
+test("the index built with and without ownKeys gives the same results as the runtime index", (t) => {
+	const values = new Map<string, unknown>();
+	const metadata = new Map<string, unknown>();
+	const valueDB = createValueDB(2, values, metadata, false);
+	const ccs = [CommandClasses.Basic, CommandClasses.Meter, 0x70];
+	for (let i = 0; i < 12; i++) {
+		const valueId: ValueID = {
+			commandClass: ccs[i % 3],
+			endpoint: i % 2,
+			property: i % 4 === 0 ? i : `p${i}`,
+		};
+		if (i % 5 === 0) valueId.propertyKey = i % 2 ? "k" : 0;
+		valueDB.setValue(valueId, i);
+		if (i % 3 !== 1) valueDB.setMetadata(valueId, ValueMetadata.Any);
+	}
+	valueDB.removeValue({ commandClass: ccs[1], endpoint: 1, property: "p1" });
+	valueDB.setValue({ commandClass: ccs[0], endpoint: 1, property: "new" }, 1);
+
+	const expected = scanAll(valueDB, ccs);
+	t.expect(scanAll(createValueDB(2, values, metadata, true), ccs)).toBe(
+		expected,
+	);
+	t.expect(scanAll(createValueDB(2, values, metadata, false), ccs)).toBe(
+		expected,
+	);
+});
+
+test("scans ignore keys of other nodes with the same CC, endpoint and property", (t) => {
+	const values = new Map<string, unknown>();
+	const metadata = new Map<string, unknown>();
+	for (const nodeId of [1, 2, 22, 12]) {
+		const key = JSON.stringify({
+			nodeId,
+			commandClass: CommandClasses.Basic,
+			endpoint: 0,
+			property: "currentValue",
+		});
+		values.set(key, nodeId);
+		metadata.set(key, ValueMetadata.Any);
+	}
+	const expected = [
+		{
+			commandClass: CommandClasses.Basic,
+			endpoint: 0,
+			property: "currentValue",
+		},
+	];
+	for (const useOwnKeys of [false, true]) {
+		const valueDB = createValueDB(2, values, metadata, useOwnKeys);
+		t.expect(valueDB.getValues(CommandClasses.Basic)).toStrictEqual([
+			{ ...expected[0], value: 2 },
+		]);
+		t.expect(valueDB.findValues(() => true)).toStrictEqual([
+			{ ...expected[0], value: 2 },
+		]);
+		t.expect(valueDB.getAllMetadata(CommandClasses.Basic)).toStrictEqual([
+			{ ...expected[0], metadata: ValueMetadata.Any },
+		]);
+		t.expect(valueDB.findMetadata(() => true)).toStrictEqual([
+			{ ...expected[0], metadata: ValueMetadata.Any },
+		]);
+	}
+});
+
+test("scans skip a key that was deleted from the DB directly, and setValue() puts it back in its old slot", (t) => {
+	const values = new Map<string, unknown>();
+	const valueDB = createValueDB(2, values, new Map(), false);
+	const cc = CommandClasses.Basic;
+	const a = { commandClass: cc, endpoint: 0, property: "a" };
+	const b = { commandClass: cc, endpoint: 0, property: "b" };
+	const c = { commandClass: cc, endpoint: 0, property: "c" };
+	valueDB.setValue(a, 1);
+	valueDB.setValue(b, 2);
+	valueDB.setValue(c, 3);
+
+	values.delete(JSON.stringify({ nodeId: 2, ...b }));
+	t.expect(properties(valueDB.getValues(cc))).toStrictEqual([
+		["a", undefined],
+		["c", undefined],
+	]);
+	t.expect(properties(valueDB.findValues(() => true))).toStrictEqual([
+		["a", undefined],
+		["c", undefined],
+	]);
+
+	valueDB.setValue(b, 2);
+	t.expect(properties(valueDB.getValues(cc))).toStrictEqual([
+		["a", undefined],
+		["b", undefined],
+		["c", undefined],
+	]);
+});
+
+test("scans return fresh objects with a propertyKey only where the key has one", (t) => {
+	const { valueDB } = setup();
+	const cc = CommandClasses.Basic;
+	valueDB.setValue({ commandClass: cc, property: "a" }, 1);
+	valueDB.setValue({ commandClass: cc, property: "b", propertyKey: 0 }, 2);
+	valueDB.setMetadata({ commandClass: cc, property: "a" }, ValueMetadata.Any);
+
+	const values = valueDB.getValues(cc);
+	t.expect(Object.keys(values[0])).toStrictEqual([
+		"commandClass",
+		"endpoint",
+		"property",
+		"value",
+	]);
+	t.expect(Object.keys(values[1])).toStrictEqual([
+		"commandClass",
+		"endpoint",
+		"property",
+		"propertyKey",
+		"value",
+	]);
+	t.expect(Object.keys(valueDB.getAllMetadata(cc)[0])).toStrictEqual([
+		"commandClass",
+		"endpoint",
+		"property",
+		"metadata",
+	]);
+	t.expect(Object.keys(valueDB.findValues(() => true)[1])).toStrictEqual([
+		"commandClass",
+		"endpoint",
+		"property",
+		"propertyKey",
+		"value",
+	]);
+
+	values[0].property = "changed";
+	(values[1] as any).endpoint = 5;
+	const mutated = valueDB.findValues((id) => {
+		id.property = "changed";
+		return true;
+	});
+	t.expect(mutated.map((v) => v.property)).toStrictEqual([
+		"changed",
+		"changed",
+	]);
+	valueDB.findMetadata((id) => {
+		id.endpoint = 7;
+		return true;
+	});
+
+	const expected = JSON.stringify([
+		{ commandClass: cc, endpoint: 0, property: "a", value: 1 },
+		{
+			commandClass: cc,
+			endpoint: 0,
+			property: "b",
+			propertyKey: 0,
+			value: 2,
+		},
+	]);
+	t.expect(JSON.stringify(valueDB.getValues(cc))).toBe(expected);
+	t.expect(JSON.stringify(valueDB.findValues(() => true))).toBe(expected);
+	t.expect(valueDB.getAllMetadata(cc)[0].endpoint).toBe(0);
+});
+
+test("keys with a CC that is not an integer are found under that CC", (t) => {
+	const values = new Map<string, unknown>();
+	const metadata = new Map<string, unknown>();
+	for (const cc of ["37.5", "1e-7"]) {
+		const key = `{"nodeId":2,"commandClass":${cc},"endpoint":0,"property":"currentValue"}`;
+		values.set(key, 1);
+		metadata.set(key, ValueMetadata.Any);
+	}
+	for (const useOwnKeys of [false, true]) {
+		const valueDB = createValueDB(2, values, metadata, useOwnKeys);
+		for (const cc of [37.5, 1e-7]) {
+			t.expect(valueDB.getValues(cc)).toStrictEqual([
+				{
+					commandClass: cc,
+					endpoint: 0,
+					property: "currentValue",
+					value: 1,
+				},
+			]);
+			t.expect(valueDB.getAllMetadata(cc)).toStrictEqual([
+				{
+					commandClass: cc,
+					endpoint: 0,
+					property: "currentValue",
+					metadata: ValueMetadata.Any,
+				},
+			]);
+		}
+		t.expect(valueDB.getValues(37)).toStrictEqual([]);
+		t.expect(valueDB.getValues(0)).toStrictEqual([]);
+	}
+});
+
+test("strings with escapes come back unescaped after a reload", (t) => {
+	const values = new Map<string, unknown>();
+	const metadata = new Map<string, unknown>();
+	const ids: ValueID[] = [
+		{ commandClass: 37, endpoint: 0, property: 'k"x' },
+		{
+			commandClass: 37,
+			endpoint: 0,
+			property: "a\\b",
+			propertyKey: "line\nbreak",
+		},
+		{ commandClass: 37, endpoint: 0, property: ',"commandClass":38,' },
+	];
+	const valueDB = createValueDB(2, values, metadata, false);
+	ids.forEach((id, i) => valueDB.setValue(id, i));
+
+	for (const useOwnKeys of [false, true]) {
+		const reloaded = createValueDB(2, values, metadata, useOwnKeys);
+		const result = reloaded.getValues(37);
+		t.expect(result).toStrictEqual(
+			ids.map((id, value) => ({ ...id, value })),
+		);
+		for (const { value, ...id } of result) {
+			t.expect(reloaded.getValue(id)).toBe(value);
+		}
+		t.expect(reloaded.getValues(38)).toStrictEqual([]);
+	}
+});
+
+test("keys that are not written by valueIdToDBKey appear in no scan and are deleted by clear()", (t) => {
+	const damaged = [
+		`{"nodeId":30,"commandClass":37x,"endpoint":0,"property":"currentValue"}`,
+		`{"nodeId":30,"commandClass": 37,"endpoint":0,"property":"currentValue"}`,
+		`{"nodeId":30,"commandClass":037,"endpoint":0,"property":"currentValue"}`,
+		`{"nodeId":30,"commandClass":37,"endpoint":0,"property":"currentValue","propertyKey":1}x`,
+		`{"nodeId":30,"commandClass":37,"endpoint":0,"property":null}`,
+		`{"nodeId":30,"commandClass":37,"endpoint<\u0011\u0000"property":"x"}`,
+		`{"nodeId":30,"commandClass":37,"endpoint":0,"prop`,
+	];
+	// indexDBsByNode reads the node ID with parseInt, so this one only reaches ownKeys
+	const damagedNodeId = `{"nodeId":30x,"commandClass":37,"endpoint":0,"property":"currentValue"}`;
+	const valid = `{"nodeId":30,"commandClass":37,"endpoint":0,"property":"currentValue"}`;
+
+	for (const useOwnKeys of [false, true]) {
+		const keys = [...damaged, damagedNodeId, valid];
+		const values = new Map<string, unknown>(keys.map((k) => [k, 1]));
+		const metadata = new Map<string, unknown>(
+			keys.map((k) => [k, ValueMetadata.Any]),
+		);
+		const valueDB = createValueDB(30, values, metadata, useOwnKeys);
+		const onValueRemoved = sinon.spy();
+		const onMetadataUpdated = sinon.spy();
+		valueDB.on("value removed", onValueRemoved);
+		valueDB.on("metadata updated", onMetadataUpdated);
+
+		const validResult = {
+			commandClass: 37,
+			endpoint: 0,
+			property: "currentValue",
+		};
+		t.expect(valueDB.getValues(37)).toStrictEqual([
+			{ ...validResult, value: 1 },
+		]);
+		t.expect(valueDB.getAllMetadata(37)).toStrictEqual([
+			{ ...validResult, metadata: ValueMetadata.Any },
+		]);
+		t.expect(valueDB.findValues(() => true)).toStrictEqual([
+			{ ...validResult, value: 1 },
+		]);
+		t.expect(valueDB.findMetadata(() => true)).toStrictEqual([
+			{ ...validResult, metadata: ValueMetadata.Any },
+		]);
+		t.expect(valueDB.getValues(NaN)).toStrictEqual([]);
+		t.expect(valueDB["_index"].size).toBe(1);
+		for (const key of keys) {
+			t.expect(values.has(key)).toBe(true);
+			t.expect(metadata.has(key)).toBe(true);
+		}
+
+		valueDB.clear();
+		const deleted = useOwnKeys ? keys : [...damaged, valid];
+		for (const key of deleted) {
+			t.expect(values.has(key), key).toBe(false);
+			t.expect(metadata.has(key), key).toBe(false);
+		}
+		t.expect(values.has(damagedNodeId)).toBe(!useOwnKeys);
+		t.expect(onValueRemoved.getCalls().map((c) => c.args[0])).toStrictEqual(
+			[{ ...validResult, prevValue: 1 }],
+		);
+		t.expect(
+			onMetadataUpdated.getCalls().map((c) => c.args[0]),
+		).toStrictEqual([{ ...validResult, metadata: undefined }]);
+		t.expect(valueDB["_index"].size).toBe(0);
+	}
+});
+
+test("a value with a NaN property is found by getValue() but by no scan", (t) => {
+	const values = new Map<string, unknown>();
+	const metadata = new Map<string, unknown>();
+	const valueDB = createValueDB(2, values, metadata, false);
+	const id = { commandClass: 37, endpoint: 0, property: NaN };
+	valueDB.setValue(id, 1);
+	valueDB.setMetadata(id, ValueMetadata.Any);
+
+	const dbs = [
+		valueDB,
+		createValueDB(2, values, metadata, false),
+		createValueDB(2, values, metadata, true),
+	];
+	for (const db of dbs) {
+		t.expect(db.getValue(id)).toBe(1);
+		t.expect(db.getValue({ ...id, property: Infinity })).toBe(1);
+		t.expect(db.getMetadata(id)).toBe(ValueMetadata.Any);
+		t.expect(db.getValues(37)).toStrictEqual([]);
+		t.expect(db.getAllMetadata(37)).toStrictEqual([]);
+		t.expect(db.findValues(() => true)).toStrictEqual([]);
+		t.expect(db.findMetadata(() => true)).toStrictEqual([]);
+		t.expect(db["_index"].size).toBe(0);
+	}
+});
+
+test("clear() emits its events in index order and deletes values with a NaN property", (t) => {
+	const { valueDB, onValueRemoved, onMetadataUpdated } = setup();
+	const events: unknown[] = [];
+	valueDB.on("value removed", (arg) => events.push(["value removed", arg]));
+	valueDB.on("metadata updated", (arg) =>
+		events.push(["metadata updated", arg]),
+	);
+	const cc = CommandClasses.Basic;
+	const a = { commandClass: cc, endpoint: 0, property: "a" };
+	const b = { commandClass: cc, endpoint: 1, property: "b", propertyKey: 0 };
+	const c = { commandClass: cc, endpoint: 0, property: "c" };
+	const nan = { commandClass: cc, endpoint: 0, property: NaN };
+	valueDB.setValue(a, 1);
+	valueDB.setMetadata(b, ValueMetadata.Any);
+	valueDB.setValue(c, 3);
+	valueDB.setMetadata(a, ValueMetadata.Any);
+	valueDB.setValue(nan, 4);
+	events.length = 0;
+	onValueRemoved.resetHistory();
+	onMetadataUpdated.resetHistory();
+
+	valueDB.clear();
+	t.expect(JSON.stringify(events)).toBe(
+		JSON.stringify([
+			["value removed", { ...a, prevValue: 1 }],
+			["metadata updated", { ...a, metadata: undefined }],
+			["metadata updated", { ...b, metadata: undefined }],
+			["value removed", { ...c, prevValue: 3 }],
+		]),
+	);
+	t.expect(valueDB["_index"].size).toBe(0);
+	t.expect(valueDB.getValue(nan)).toBeUndefined();
+	t.expect(valueDB["_db"].size).toBe(0);
+	t.expect(valueDB["_metadata"].size).toBe(0);
 });
