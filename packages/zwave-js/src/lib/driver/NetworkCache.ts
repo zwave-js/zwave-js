@@ -92,6 +92,7 @@ export const cacheKeys = {
 			priorityReturnRoute: (destinationNodeId: number) =>
 				`${nodeBaseKey}priorityReturnRoute.${destinationNodeId}`,
 			prioritySUCReturnRoute: `${nodeBaseKey}priorityReturnRoute.SUC`,
+			priorityRoute: `${nodeBaseKey}priorityRoute`,
 			customReturnRoutes: (destinationNodeId: number) =>
 				`${nodeBaseKey}customReturnRoutes.${destinationNodeId}`,
 			customSUCReturnRoutes: `${nodeBaseKey}customReturnRoutes.SUC`,
