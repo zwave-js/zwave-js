@@ -29,6 +29,7 @@ import {
 	createMockZWaveRequestFrame,
 } from "@zwave-js/testing";
 import { createDeferredPromise } from "alcalzone-shared/deferred-promise";
+import { vi } from "vitest";
 
 import {
 	SetCredentialResult,
@@ -2318,6 +2319,65 @@ integrationTest(
 					),
 				).toBeUndefined();
 			}
+		},
+	},
+);
+
+integrationTest(
+	"getAllCredentials scans the value DB once for all purges of a walk",
+	{
+		nodeCapabilities: {
+			commandClasses: [
+				CommandClasses.Version,
+				ccCaps(defaultDeleteTestCaps),
+			],
+		},
+
+		testBody: async (t, driver, node, mockController, mockNode) => {
+			// Cache five credentials
+			await populateUsers(node, [1]);
+			for (const slot of [1, 2, 3, 4, 5]) {
+				const added = createDeferredPromise<void>();
+				node.once("credential added", () => added.resolve());
+				await node.accessControl!.setCredential(
+					1,
+					UserCredentialType.PINCode,
+					slot,
+					`000${slot}`,
+				);
+				await added;
+			}
+
+			// Delete slots 1, 3 and 5 on the node so the walk purges three ranges
+			for (const slot of [1, 3, 5]) {
+				mockNode.state.delete(
+					`UserCredential_cred_${UserCredentialType.PINCode}_${slot}`,
+				);
+			}
+
+			// Walk the credentials and count the scans over all values of the node
+			const scanSpies = (
+				[
+					"findValues",
+					"getValues",
+					"findMetadata",
+					"getAllMetadata",
+				] as const
+			).map((method) => vi.spyOn(node.valueDB, method));
+			const fresh = await node.accessControl!.getAllCredentials();
+			const scans = scanSpies.reduce(
+				(sum, spy) => sum + spy.mock.calls.length,
+				0,
+			);
+
+			// The walk keeps slots 2 and 4 and scans once
+			t.expect(fresh.map((c) => c.slot)).toStrictEqual([2, 4]);
+			t.expect(
+				node
+					.accessControl!.getAllCredentialsCached()
+					.map((c) => c.slot),
+			).toStrictEqual([2, 4]);
+			t.expect(scans).toBe(1);
 		},
 	},
 );

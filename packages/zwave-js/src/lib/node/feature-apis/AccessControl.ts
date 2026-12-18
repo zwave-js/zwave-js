@@ -1712,43 +1712,63 @@ export class AccessControlAPI extends FeatureAPI {
 		this.#purgeCachedCredentials(userId);
 	}
 
+	/** Returns the property keys of all cached credentials */
+	#getCachedCredentialKeys(): Set<number> {
+		const valueDB = this.endpoint.tryGetNode()?.valueDB;
+		if (!valueDB) return new Set();
+
+		return new Set(
+			valueDB
+				.findValues(
+					(vid) =>
+						UserCredentialCCValues.credentialOwner.is(vid)
+						&& vid.endpoint === this.endpoint.index,
+				)
+				.map(({ propertyKey }) => propertyKey as number),
+		);
+	}
+
 	/**
 	 * Removes cached credential values from the value DB that belong to the given
 	 * user and fall within the given property-key range.
 	 * @param userId The user ID to match, or 0 to match all users
 	 * @param fromKey The lower bound of the property key range to match (inclusive)
 	 * @param toKey The upper bound of the property key range to match (exclusive)
+	 * @param cachedKeys The property keys of the cached credentials. The set must
+	 * contain the key of every credential in the value DB. The default reads the
+	 * keys from the value DB.
 	 */
 	#purgeCachedCredentials(
 		userId: number,
 		fromKey = 0,
 		toKey = Number.POSITIVE_INFINITY,
+		cachedKeys: ReadonlySet<number> = this.#getCachedCredentialKeys(),
 	): void {
 		const valueDB = this.endpoint.tryGetNode()?.valueDB;
 		if (!valueDB) return;
 
-		// Determine the ownership of all credentials
-		const credentialOwners = valueDB.findValues(
-			(vid) =>
-				UserCredentialCCValues.credentialOwner.is(vid)
-				&& vid.endpoint === this.endpoint.index,
-		);
-		// And delete them if they lie in the half-open range [fromKey, toKey) (and optionally belong to the given user)
-		for (const { endpoint, propertyKey, value } of credentialOwners) {
-			const key = propertyKey as number;
+		for (const key of cachedKeys) {
 			if (key < fromKey || key >= toKey) continue;
-			// Skip other users' entries because they aren't visited by this walk
-			if (userId !== 0 && value !== userId) continue;
 
 			const type = key >>> 16;
 			const slot = key & 0xffff;
+			// Read the owner from the value DB because it can change after `cachedKeys` was read
+			const owner = valueDB.getValue<number>(
+				UserCredentialCCValues.credentialOwner(type, slot).endpoint(
+					this.endpoint.index,
+				),
+			);
+			if (owner == undefined) continue;
+			// Skip other users' entries because they aren't visited by this walk
+			if (userId !== 0 && owner !== userId) continue;
+
 			for (const valueId of [
 				UserCredentialCCValues.credential(type, slot),
 				UserCredentialCCValues.credentialOwner(type, slot),
 				UserCredentialCCValues.credentialModifierType(type, slot),
 				UserCredentialCCValues.credentialModifierNodeId(type, slot),
 			]) {
-				valueDB.removeValue(valueId.endpoint(endpoint));
+				valueDB.removeValue(valueId.endpoint(this.endpoint.index));
 			}
 		}
 	}
@@ -1842,6 +1862,13 @@ export class AccessControlAPI extends FeatureAPI {
 				? credentialPropertyKey(filterType + 1, 0)
 				: credentialPropertyKey(0xff + 1, 0);
 
+		// Scan the value DB once per walk. The scan visits every value of the node.
+		let cachedKeys: Set<number> | undefined;
+		const purge = (fromKey: number, toKey: number) => {
+			cachedKeys ??= this.#getCachedCredentialKeys();
+			this.#purgeCachedCredentials(userId, fromKey, toKey, cachedKeys);
+		};
+
 		// U3C credential enumeration behaves like a cursor walk.
 		// The initial (userId, type, slot) triple may be exact or wildcarded,
 		// and each report returns both the matching credential and a pointer to
@@ -1857,11 +1884,7 @@ export class AccessControlAPI extends FeatureAPI {
 			// Empty report on the first request - there are no credentials for this user and type.
 			// Purge them all.
 			if (result && !credential && credentials.length === 0) {
-				this.#purgeCachedCredentials(
-					userId,
-					credentialPropertyKey(startType, startSlot),
-					scopeEnd,
-				);
+				purge(credentialPropertyKey(startType, startSlot), scopeEnd);
 			}
 			// A credential deleted during the walk is reported as DNE. Per
 			// CC:0083.01.0C.11.016/.017, its next pointer still points to the
@@ -1883,14 +1906,19 @@ export class AccessControlAPI extends FeatureAPI {
 			}
 
 			if (credential) {
+				const reportedKey = credentialPropertyKey(
+					reportedType,
+					reportedSlot,
+				);
 				// Purge all cached stale credentials before the first result
 				if (credentials.length === 0) {
-					this.#purgeCachedCredentials(
-						userId,
+					purge(
 						credentialPropertyKey(startType, startSlot),
-						credentialPropertyKey(reportedType, reportedSlot),
+						reportedKey,
 					);
 				}
+				// `cachedKeys` must contain this key because handling the report cached the credential
+				cachedKeys?.add(reportedKey);
 
 				credentials.push(credential);
 			}
@@ -1901,8 +1929,7 @@ export class AccessControlAPI extends FeatureAPI {
 			// A zero next pointer marks the end of the node's credential sequence,
 			// so purge all stale credentials after the last result
 			if (nextType === UserCredentialType.None && nextSlot === 0) {
-				this.#purgeCachedCredentials(
-					userId,
+				purge(
 					credentialPropertyKey(reportedType, reportedSlot + 1),
 					scopeEnd,
 				);
@@ -1915,8 +1942,7 @@ export class AccessControlAPI extends FeatureAPI {
 			if (filterType != undefined && nextType !== filterType) {
 				// Purge the filtered type's tail when the pointer crosses into a later type
 				if (nextType > filterType) {
-					this.#purgeCachedCredentials(
-						userId,
+					purge(
 						credentialPropertyKey(reportedType, reportedSlot + 1),
 						scopeEnd,
 					);
@@ -1928,8 +1954,7 @@ export class AccessControlAPI extends FeatureAPI {
 				break;
 			}
 
-			this.#purgeCachedCredentials(
-				userId,
+			purge(
 				credentialPropertyKey(reportedType, reportedSlot + 1),
 				credentialPropertyKey(nextType, nextSlot),
 			);
