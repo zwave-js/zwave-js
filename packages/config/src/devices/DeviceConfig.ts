@@ -217,15 +217,6 @@ async function generateIndex<T extends Record<string, unknown>>(
 	return index;
 }
 
-/** Parses an index file. Tries JSON.parse first because it is much faster than JSON5.parse. */
-function parseIndexFile(text: string): any {
-	try {
-		return JSON.parse(text.replace(/^\/\/.*/, ""));
-	} catch {
-		return JSON5.parse(text);
-	}
-}
-
 async function loadDeviceIndexShared<T extends Record<string, unknown>>(
 	fs: ReadFileSystemInfo & ReadFile & WriteFile,
 	devicesDir: string,
@@ -241,7 +232,7 @@ async function loadDeviceIndexShared<T extends Record<string, unknown>>(
 	if (!needsUpdate) {
 		try {
 			const fileContents = await readTextFile(fs, indexPath, "utf8");
-			index = parseIndexFile(fileContents);
+			index = JSON5.parse(fileContents);
 			mtimeIndex = (await fs.stat(indexPath)).mtime;
 		} catch {
 			logger?.print(
