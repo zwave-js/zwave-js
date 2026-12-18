@@ -166,7 +166,6 @@ export class ValueDB extends TypedEventTarget<ValueDBEventCallbacks> {
 		this.nodeId = nodeId;
 		this._db = valueDB;
 		this._metadata = metadataDB;
-		this.keyPrefix = `{"nodeId":${nodeId},`;
 
 		if (ownKeys) {
 			for (const key of ownKeys) this.addToIndex(key);
@@ -176,12 +175,10 @@ export class ValueDB extends TypedEventTarget<ValueDBEventCallbacks> {
 	}
 
 	private nodeId: number;
-	/** Contains the start of each DB key of this node */
-	private keyPrefix: string;
 	private _db: Database<unknown>;
 	private _metadata: Database<ValueMetadata>;
 	private _index = new Set<string>();
-	/** Contains the keys of `_index` that belong to this node, grouped by CC */
+	/** Contains the keys of `_index`, grouped by CC */
 	private _indexByCC = new Map<CommandClasses, Set<string>>();
 
 	private getKeysForCC(cc: CommandClasses): Set<string> {
@@ -193,19 +190,16 @@ export class ValueDB extends TypedEventTarget<ValueDBEventCallbacks> {
 		return ret;
 	}
 
-	/** Adds a key to the index. A key of this node also goes into the keys of its CC */
+	/** Adds a key to the index and to the keys of its CC */
 	private addToIndex(key: string): void {
 		this._index.add(key);
-		// Take the CC from the key text because JSON writes NaN and Infinity as null
 		const cc = extractCCFromDBKeyFast(key);
-		if (cc != undefined && this.dbKeyBelongsToNode(key)) {
-			this.getKeysForCC(cc).add(key);
-		}
+		if (cc != undefined) this.getKeysForCC(cc).add(key);
 	}
 
 	/** Checks without JSON parsing whether a DB key belongs to this node */
 	private dbKeyBelongsToNode(key: string): boolean {
-		return key.includes(this.keyPrefix);
+		return key.includes(`{"nodeId":${this.nodeId},`);
 	}
 
 	private removeFromIndex(key: string): void {
@@ -670,14 +664,10 @@ export function indexDBsByNode(
 }
 
 function extractCCFromDBKeyFast(key: string): number | undefined {
-	const start = key.indexOf(`,"commandClass":`) + 16;
-	if (start === 15) return;
-	const end = key.indexOf(",", start);
-	if (end === -1) return;
-	const text = key.slice(start, end);
-	const cc = parseFloat(text);
-	// The key belongs to a CC only if the parsed number formats back to the exact key text
-	return cc.toString() === text ? cc : undefined;
+	const start = key.indexOf(",", 10) + 16; // ,"commandClass":
+	if (key.charCodeAt(start - 1) !== 58) return;
+	const cc = parseInt(key.slice(start));
+	return Number.isNaN(cc) ? undefined : cc;
 }
 
 function extractNodeIdFromDBKeyFast(key: string): number | undefined {
