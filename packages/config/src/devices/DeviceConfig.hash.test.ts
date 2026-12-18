@@ -7,7 +7,7 @@ import { beforeAll, test } from "vitest";
 
 import { ConfigManager } from "../ConfigManager.js";
 
-import type { DeviceConfig } from "./DeviceConfig.js";
+import { DeviceConfig } from "./DeviceConfig.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -112,3 +112,8 @@ test("hash() produces different hashes for different algorithms", async (t) => {
 	// Different algorithms should produce different hashes
 	t.expect(md5Hash).not.toStrictEqual(sha256Hash);
 }, 60000); // This test might take a while
+
+test("areHashesEqual() returns false for two identical malformed hashes", (t) => {
+	const hash = Bytes.from("$v4$garbage", "utf8");
+	t.expect(DeviceConfig.areHashesEqual(hash, Bytes.from(hash))).toBe(false);
+});
