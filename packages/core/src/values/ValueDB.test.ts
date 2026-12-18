@@ -392,7 +392,7 @@ test("getValues() should return all values stored for the given CC", (t) => {
 
 test("getValues() should ignore values from another node", (t) => {
 	const { valueDB } = setup();
-	// Values of node 2, which owns the DB, and of node 1
+	// Create values for node 2, which owns the DB, and for node 1
 	const values = [
 		{
 			nodeId: 2,
@@ -517,7 +517,7 @@ test("findValues() -> should return all values whose id matches the given predic
 
 test("findValues() -> should ignore values from another node", (t) => {
 	const { valueDB } = setup();
-	// Values of node 2, which owns the DB, and of node 1
+	// Create values for node 2, which owns the DB, and for node 1
 	const values = [
 		{
 			nodeId: 2,
@@ -629,7 +629,7 @@ test("getAllMetadata() -> returns all metadata for a given CC", (t) => {
 
 test("getAllMetadata() -> should ignore values from another node", (t) => {
 	const { valueDB } = setup();
-	// Metadata of node 2, which owns the DB, and of node 1
+	// Create metadata for node 2, which owns the DB, and for node 1
 	const metadata = [
 		{
 			nodeId: 2,
@@ -761,7 +761,7 @@ test("findMetadata() -> should return all metadata whose id matches the given pr
 test("findMetadata() -> should ignore metadata from another node", (t) => {
 	const { valueDB } = setup();
 
-	// Metadata of node 2, which owns the DB, and of node 1
+	// Create metadata for node 2, which owns the DB, and for node 1
 	const metadata = [
 		{
 			nodeId: 2,
