@@ -1244,6 +1244,22 @@ test("the index built with and without ownKeys gives the same results as the run
 	);
 });
 
+test("an empty ownKeys set gives an empty index even if the DBs hold keys of the node", (t) => {
+	const values = new Map<string, unknown>();
+	const metadata = new Map<string, unknown>();
+	const writer = createValueDB(2, values, metadata, false);
+	const id = { commandClass: CommandClasses.Basic, property: "a" };
+	writer.setValue(id, 1);
+	writer.setMetadata(id, ValueMetadata.Any);
+
+	const valueDB = new ValueDB(2, values as any, metadata as any, new Set());
+	t.expect(valueDB.getValues(CommandClasses.Basic)).toStrictEqual([]);
+	t.expect(valueDB.getAllMetadata(CommandClasses.Basic)).toStrictEqual([]);
+	t.expect(valueDB.findValues(() => true)).toStrictEqual([]);
+	t.expect(valueDB.findMetadata(() => true)).toStrictEqual([]);
+	t.expect(valueDB["_index"].size).toBe(0);
+});
+
 test("scans ignore keys of other nodes with the same CC, endpoint and property", (t) => {
 	const values = new Map<string, unknown>();
 	const metadata = new Map<string, unknown>();
@@ -1283,21 +1299,37 @@ test("scans ignore keys of other nodes with the same CC, endpoint and property",
 
 test("scans skip a key that was deleted from the DB directly, and setValue() puts it back in its old slot", (t) => {
 	const values = new Map<string, unknown>();
-	const valueDB = createValueDB(2, values, new Map(), false);
+	const metadata = new Map<string, unknown>();
+	const valueDB = createValueDB(2, values, metadata, false);
 	const cc = CommandClasses.Basic;
 	const a = { commandClass: cc, endpoint: 0, property: "a" };
 	const b = { commandClass: cc, endpoint: 0, property: "b" };
 	const c = { commandClass: cc, endpoint: 0, property: "c" };
+	for (const id of [a, b, c]) valueDB.setMetadata(id, ValueMetadata.Any);
 	valueDB.setValue(a, 1);
 	valueDB.setValue(b, 2);
 	valueDB.setValue(c, 3);
+	valueDB.setValue({ commandClass: CommandClasses.Meter, property: "v" }, 4);
+	t.expect(valueDB.getAllMetadata(CommandClasses.Meter)).toStrictEqual([]);
 
-	values.delete(JSON.stringify({ nodeId: 2, ...b }));
+	const keyB = JSON.stringify({ nodeId: 2, ...b });
+	values.delete(keyB);
 	t.expect(properties(valueDB.getValues(cc))).toStrictEqual([
 		["a", undefined],
 		["c", undefined],
 	]);
 	t.expect(properties(valueDB.findValues(() => true))).toStrictEqual([
+		["a", undefined],
+		["c", undefined],
+		["v", undefined],
+	]);
+
+	metadata.delete(keyB);
+	t.expect(properties(valueDB.getAllMetadata(cc))).toStrictEqual([
+		["a", undefined],
+		["c", undefined],
+	]);
+	t.expect(properties(valueDB.findMetadata(() => true))).toStrictEqual([
 		["a", undefined],
 		["c", undefined],
 	]);
@@ -1355,10 +1387,11 @@ test("scans return fresh objects with a propertyKey only where the key has one",
 		"changed",
 		"changed",
 	]);
-	valueDB.findMetadata((id) => {
+	const mutatedMeta = valueDB.findMetadata((id) => {
 		id.endpoint = 7;
 		return true;
 	});
+	t.expect(mutatedMeta[0].endpoint).toBe(7);
 
 	const expected = JSON.stringify([
 		{ commandClass: cc, endpoint: 0, property: "a", value: 1 },
@@ -1541,11 +1574,13 @@ test("clear() emits its events in index order and deletes values with a NaN prop
 	const b = { commandClass: cc, endpoint: 1, property: "b", propertyKey: 0 };
 	const c = { commandClass: cc, endpoint: 0, property: "c" };
 	const nan = { commandClass: cc, endpoint: 0, property: NaN };
+	const cc0 = { commandClass: 0, endpoint: 0, property: "z" };
 	valueDB.setValue(a, 1);
 	valueDB.setMetadata(b, ValueMetadata.Any);
 	valueDB.setValue(c, 3);
 	valueDB.setMetadata(a, ValueMetadata.Any);
 	valueDB.setValue(nan, 4);
+	valueDB.setValue(cc0, 5);
 	events.length = 0;
 	onValueRemoved.resetHistory();
 	onMetadataUpdated.resetHistory();
@@ -1557,6 +1592,7 @@ test("clear() emits its events in index order and deletes values with a NaN prop
 			["metadata updated", { ...a, metadata: undefined }],
 			["metadata updated", { ...b, metadata: undefined }],
 			["value removed", { ...c, prevValue: 3 }],
+			["value removed", { ...cc0, prevValue: 5 }],
 		]),
 	);
 	t.expect(valueDB["_index"].size).toBe(0);
