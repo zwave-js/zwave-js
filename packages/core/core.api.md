@@ -4753,13 +4753,19 @@ export class ValueDB extends TypedEventTarget<ValueDBEventCallbacks> {
     findValues(predicate: (id: ValueID) => boolean): (ValueID & {
         value: unknown;
     })[];
-    getAllMetadata(forCC: CommandClasses): (ValueID & {
+    getAllMetadata(forCC: CommandClasses, filter?: {
+        endpoint: number;
+        property?: string | number;
+    }): (ValueID & {
         metadata: ValueMetadata;
     })[];
     getMetadata(valueId: ValueID): ValueMetadata | undefined;
     getTimestamp(valueId: ValueID): number | undefined;
     getValue<T = unknown>(valueId: ValueID): T | undefined;
-    getValues(forCC: CommandClasses): (ValueID & {
+    getValues(forCC: CommandClasses, filter?: {
+        endpoint: number;
+        property?: string | number;
+    }): (ValueID & {
         value: unknown;
     })[];
     hasMetadata(valueId: ValueID): boolean;

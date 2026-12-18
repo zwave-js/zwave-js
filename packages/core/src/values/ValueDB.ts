@@ -308,12 +308,23 @@ export class ValueDB extends TypedEventTarget<ValueDBEventCallbacks> {
 		return ret;
 	}
 
-	/** Returns all values that are stored for a given CC */
-	public getValues(forCC: CommandClasses): (ValueID & { value: unknown })[] {
+	/**
+	 * Returns all values that are stored for a given CC.
+	 * With `filter`, returns only the values of `filter.endpoint`, and of `filter.property` if it is set.
+	 * The result has the same entries in the same order as `getValues(forCC)` filtered by these fields.
+	 */
+	public getValues(
+		forCC: CommandClasses,
+		filter?: { endpoint: number; property?: string | number },
+	): (ValueID & { value: unknown })[] {
 		const ret: ReturnType<ValueDB["getValues"]> = [];
 		const entries = this._index.ofCC(forCC);
 		if (!entries) return ret;
+		const endpoint = filter ? (filter.endpoint ?? 0) : undefined;
+		const property = filter?.property;
 		for (const entry of entries) {
+			if (endpoint !== undefined && entry.endpoint !== endpoint) continue;
+			if (property !== undefined && entry.property !== property) continue;
 			if (!this._db.has(entry.key)) continue;
 			ret.push(withValue(entry, this._db.get(entry.key)));
 		}
@@ -429,14 +440,25 @@ export class ValueDB extends TypedEventTarget<ValueDBEventCallbacks> {
 		return this._metadata.get(key);
 	}
 
-	/** Returns all metadata that is stored for a given CC */
-	public getAllMetadata(forCC: CommandClasses): (ValueID & {
+	/**
+	 * Returns all metadata that is stored for a given CC.
+	 * With `filter`, returns only the metadata of `filter.endpoint`, and of `filter.property` if it is set.
+	 * The result has the same entries in the same order as `getAllMetadata(forCC)` filtered by these fields.
+	 */
+	public getAllMetadata(
+		forCC: CommandClasses,
+		filter?: { endpoint: number; property?: string | number },
+	): (ValueID & {
 		metadata: ValueMetadata;
 	})[] {
 		const ret: ReturnType<ValueDB["getAllMetadata"]> = [];
 		const entries = this._index.ofCC(forCC);
 		if (!entries) return ret;
+		const endpoint = filter ? (filter.endpoint ?? 0) : undefined;
+		const property = filter?.property;
 		for (const entry of entries) {
+			if (endpoint !== undefined && entry.endpoint !== endpoint) continue;
+			if (property !== undefined && entry.property !== property) continue;
 			if (!this._metadata.has(entry.key)) continue;
 			ret.push(withMetadata(entry, this._metadata.get(entry.key)!));
 		}
