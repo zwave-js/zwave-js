@@ -4036,6 +4036,7 @@ export class SecurityManager2 {
     // (undocumented)
     static create(): Promise<SecurityManager2>;
     createMulticastGroup(nodeIDs: number[], s2SecurityClass: S2SecurityClass): number;
+    deleteKey(securityClass: SecurityClass): void;
     deleteNonce(receiver: number): void;
     // Warning: (tsdoc-param-tag-missing-hyphen) The @param block should be followed by a parameter name and then a hyphen
     generateNonce(receiver: number | undefined): Promise<BytesView>;
@@ -4483,9 +4484,7 @@ export class Timeout {
     constructor(value: number, unit: TimeoutUnit);
     // (undocumented)
     static isTimeout(value: any): value is TimeoutLike;
-    static parse(payload: number): Timeout;
-    // (undocumented)
-    static parse(payload: undefined): undefined;
+    static parse(payload?: number): Timeout | undefined;
     serialize(): number;
     // (undocumented)
     toJSON(): string | JSONObject;
@@ -5765,7 +5764,7 @@ export interface ZWaveMPDURawOptions {
 
 // Warnings were encountered during analysis:
 //
-// src/qr/definitions.ts:62:2 - (ae-unresolved-link) The @link reference could not be resolved: The package "@zwave-js/core" does not have an export "requestedSecurityClasses"
+// src/qr/definitions.ts:61:2 - (ae-unresolved-link) The @link reference could not be resolved: The package "@zwave-js/core" does not have an export "requestedSecurityClasses"
 // src/security/Manager2.ts:67:79 - (tsdoc-escape-greater-than) The ">" character should be escaped using a backslash to avoid confusion with an HTML tag
 // src/security/Manager2.ts:67:98 - (tsdoc-escape-greater-than) The ">" character should be escaped using a backslash to avoid confusion with an HTML tag
 // src/util/misc.ts:23:4 - (tsdoc-param-tag-missing-hyphen) The @param block should be followed by a parameter name and then a hyphen
