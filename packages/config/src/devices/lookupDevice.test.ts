@@ -41,7 +41,7 @@ test("Associations on endpoints should work - including imports", async (t) => {
 	});
 }, 60000); // This test might take a while
 
-test("A lookup cache reads each file once and builds a separate config for each device", async (t) => {
+test("A lookup cache reads each file once and builds a separate config for each lookup", async (t) => {
 	// Count the reads of the Aeotec DSD31 file, which has parameter 38 from firmware 3.25 on
 	let dsd31Reads = 0;
 	const configManager = new ConfigManager({
@@ -91,7 +91,7 @@ test("A lookup cache reads each file once and builds a separate config for each 
 	t.expect(old2!.devices).not.toBe(old!.devices);
 	t.expect(old2!.firmwareVersion).not.toBe(old!.firmwareVersion);
 
-	// Look up the Fibaro FGR-223 twice at once. Its config keeps the parsed `proprietary` object as it is
+	// Look up the Fibaro FGR-223 twice at once. The config constructor keeps the parsed `proprietary` object as it is
 	const [fgr223, fgr223Again] = await Promise.all(
 		[1, 2].map(() =>
 			configManager.lookupDevice(
@@ -134,7 +134,7 @@ test("A lookup cache reads a file again after reading it failed", async (t) => {
 	await configManager.loadDeviceIndex();
 	failRead = true;
 
-	// Look up the DSD31 twice through one cache
+	// Prepare a DSD31 lookup through one cache
 	const lookupCache = new DeviceConfigLookupCache();
 	const lookup = () =>
 		configManager.lookupDevice(
