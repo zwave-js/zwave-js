@@ -5,6 +5,7 @@ import {
 	isZWaveError,
 } from "@zwave-js/core";
 import {
+	Bytes,
 	type BytesView,
 	getErrorMessage,
 	getenv,
@@ -70,7 +71,7 @@ export class DeviceConfigLookupCache {
 			hash = config.getHash(version);
 			this.hashes.set(key, hash);
 		}
-		return (await hash).slice();
+		return Bytes.from(await hash);
 	}
 }
 

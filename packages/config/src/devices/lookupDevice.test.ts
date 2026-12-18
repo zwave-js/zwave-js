@@ -1,3 +1,4 @@
+import { Bytes } from "@zwave-js/shared";
 import { test } from "vitest";
 
 import { ConfigManager, DeviceConfigLookupCache } from "../ConfigManager.js";
@@ -74,5 +75,15 @@ test("A lookup cache shares the parsed file and evaluates the config for each de
 		t.expect(
 			await lookupCache.getHash(config!, deviceIds[i]),
 		).toStrictEqual(await config!.getHash());
+	}
+
+	for (const version of [0, 1, 2, 3, 4] as const) {
+		const expected = Bytes.from(await old!.getHash(version));
+		const hash = await lookupCache.getHash(old!, deviceIds[0], version);
+		t.expect(Bytes.from(hash)).toStrictEqual(expected);
+		hash.fill(0);
+		t.expect(
+			Bytes.from(await lookupCache.getHash(old!, deviceIds[0], version)),
+		).toStrictEqual(expected);
 	}
 }, 60000);
