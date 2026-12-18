@@ -12,6 +12,12 @@ const vHelperMethods = new Set([
 	"dynamicPropertyAndKeyWithName",
 ]);
 
+const valuesFileHeader = `// This file is not part of the build output.
+// Codegen compiles the definitions below into _CCValues.generated.ts.
+`;
+
+const generatedValuesModule = "./_CCValues.generated.js";
+
 function isAsConstExpression(
 	node: TSESTree.Node,
 ): node is TSESTree.TSAsExpression {
@@ -23,97 +29,41 @@ function isAsConstExpression(
 	);
 }
 
-const valuesFileHeader = `// This file is not part of the build output.
-// Codegen compiles the definitions below into _CCValues.generated.ts.
-`;
-
-// Codegen only reads files with this suffix
-function isValuesFile(filename: string): boolean {
-	return filename.endsWith("CC.values.ts");
+/** Returns the method name of a `V.method(...)` call */
+function getVMethodName(node: TSESTree.CallExpression): string | undefined {
+	const callee = node.callee;
+	if (
+		callee.type === AST_NODE_TYPES.MemberExpression
+		&& !callee.computed
+		&& callee.object.type === AST_NODE_TYPES.Identifier
+		&& callee.object.name === "V"
+		&& callee.property.type === AST_NODE_TYPES.Identifier
+	) {
+		return callee.property.name;
+	}
 }
-
-const generatedValuesModule = "./_CCValues.generated.js";
 
 /** Returns the name of the CC values defined in the `.values.ts` file next to the given CC file */
 function getDefinedCCValuesName(ccFilename: string): string | undefined {
 	const valuesFilename = ccFilename.replace(/\.ts$/, ".values.ts");
 	if (!fs.existsSync(valuesFilename)) return;
-	return /^export const (\w+)\b[^=]*=\s*V\.defineCCValues\b/m.exec(
+	return /\b(\w+CCValues)\b[^=;]*=\s*V\.defineCCValues\b/.exec(
 		fs.readFileSync(valuesFilename, "utf8"),
 	)?.[1];
 }
 
-function isValuesFileImport(source: string): boolean {
-	return /\.values(\.[cm]?[jt]s)?$/.test(source);
-}
-
-function isDefineCCValuesCall(node: TSESTree.CallExpression): boolean {
-	return (
-		node.callee.type === AST_NODE_TYPES.MemberExpression
-		&& node.callee.object.type === AST_NODE_TYPES.Identifier
-		&& node.callee.object.name === "V"
-		&& node.callee.property.type === AST_NODE_TYPES.Identifier
-		&& node.callee.property.name === "defineCCValues"
-	);
-}
-
-/** Checks for `import { name } from "./_CCValues.generated.js";` */
-function isCCValuesImport(
-	node: TSESTree.ImportDeclaration,
-	name: string,
-): boolean {
-	const spec = node.specifiers[0];
-	return (
-		node.source.value === generatedValuesModule
-		&& node.importKind !== "type"
-		&& node.specifiers.length === 1
-		&& spec.type === AST_NODE_TYPES.ImportSpecifier
-		&& spec.importKind !== "type"
-		&& spec.imported.type === AST_NODE_TYPES.Identifier
-		&& spec.imported.name === name
-		&& spec.local.name === name
-	);
-}
-
-/** Checks for `export { name };` */
-function isCCValuesExport(
-	node: TSESTree.ExportNamedDeclaration,
-	name: string,
-): boolean {
-	const spec = node.specifiers[0];
-	return (
-		!node.source
-		&& node.exportKind !== "type"
-		&& node.specifiers.length === 1
-		&& spec.exportKind !== "type"
-		&& spec.local.type === AST_NODE_TYPES.Identifier
-		&& spec.local.name === name
-		&& spec.exported.type === AST_NODE_TYPES.Identifier
-		&& spec.exported.name === name
-	);
-}
-
-function isVHelperCall(node: TSESTree.CallExpression): boolean {
-	return (
-		node.callee.type === AST_NODE_TYPES.MemberExpression
-		&& node.callee.object.type === AST_NODE_TYPES.Identifier
-		&& node.callee.object.name === "V"
-		&& node.callee.property.type === AST_NODE_TYPES.Identifier
-		&& vHelperMethods.has(node.callee.property.name)
-	);
-}
-
 export const consistentCCValueDefinitions: OxlintCompatibleRule = {
 	createOnce(context) {
+		let isValuesFile = false;
 		let ccValuesName: string | undefined;
 		let ccValuesImport: TSESTree.ImportDeclaration | undefined;
-		let hasCCValuesExport = false;
+		let isCCValuesExported = false;
 
 		function checkModuleSource(source: TSESTree.Node | null): void {
 			if (
 				source?.type === AST_NODE_TYPES.Literal
 				&& typeof source.value === "string"
-				&& isValuesFileImport(source.value)
+				&& /\.values(\.[cm]?[jt]s)?$/.test(source.value)
 			) {
 				context.report({
 					node: source,
@@ -124,50 +74,53 @@ export const consistentCCValueDefinitions: OxlintCompatibleRule = {
 
 		return {
 			before() {
-				ccValuesName = undefined;
+				// Codegen only reads files with this suffix
+				isValuesFile = context.filename.endsWith("CC.values.ts");
+				ccValuesName = context.filename.endsWith("CC.ts")
+					? getDefinedCCValuesName(context.filename)
+					: undefined;
 				ccValuesImport = undefined;
-				hasCCValuesExport = false;
+				isCCValuesExported = false;
 			},
 			Program(node) {
-				if (context.filename.endsWith("CC.ts")) {
-					ccValuesName = getDefinedCCValuesName(context.filename);
-				}
-
 				if (
-					isValuesFile(context.filename)
-					&& !context.sourceCode.text.startsWith(valuesFileHeader)
+					!isValuesFile
+					|| context.sourceCode.text.startsWith(valuesFileHeader)
 				) {
-					context.report({
-						node,
-						loc: { line: 1, column: 0 },
-						messageId: "missing-values-file-header",
-						fix(fixer) {
-							return fixer.insertTextBeforeRange(
-								[0, 0],
-								valuesFileHeader + "\n",
-							);
-						},
-					});
+					return;
 				}
+				context.report({
+					node,
+					loc: { line: 1, column: 0 },
+					messageId: "missing-values-file-header",
+					fix(fixer) {
+						return fixer.insertTextBeforeRange(
+							[0, 0],
+							valuesFileHeader + "\n",
+						);
+					},
+				});
 			},
 			ImportDeclaration(node) {
 				checkModuleSource(node.source);
-				if (ccValuesName && isCCValuesImport(node, ccValuesName)) {
+				if (
+					ccValuesName
+					&& context.sourceCode.getText(node)
+						=== `import { ${ccValuesName} } from "${generatedValuesModule}";`
+				) {
 					ccValuesImport = node;
 				}
 			},
 			ExportNamedDeclaration(node) {
 				checkModuleSource(node.source);
-				// The export must directly follow the import
 				if (
-					ccValuesName
-					&& ccValuesImport
-					&& isCCValuesExport(node, ccValuesName)
-					&& context.sourceCode.text
-						.slice(ccValuesImport.range[1], node.range[0])
-						.trim() === ""
+					node.specifiers.some(
+						(spec) =>
+							spec.exported.type === AST_NODE_TYPES.Identifier
+							&& spec.exported.name === ccValuesName,
+					)
 				) {
-					hasCCValuesExport = true;
+					isCCValuesExported = true;
 				}
 			},
 			ExportAllDeclaration(node) {
@@ -182,26 +135,39 @@ export const consistentCCValueDefinitions: OxlintCompatibleRule = {
 				}
 			},
 			"Program:exit"(node) {
-				if (!ccValuesName || hasCCValuesExport) return;
+				if (!ccValuesName) return;
 
-				const name = ccValuesName;
+				// The export must directly follow the import
+				const expectedExport = `\nexport { ${ccValuesName} };`;
 				const importNode = ccValuesImport;
+				if (
+					importNode
+					&& context.sourceCode.text.startsWith(
+						expectedExport,
+						importNode.range[1],
+					)
+				) {
+					return;
+				}
+
 				context.report({
 					node: importNode ?? node,
 					messageId: "missing-ccvalues-re-export",
-					data: { name },
-					fix: importNode
-						? (fixer) =>
-								fixer.insertTextAfter(
-									importNode,
-									`\nexport { ${name} };`,
-								)
-						: undefined,
+					data: { name: ccValuesName },
+					fix:
+						importNode && !isCCValuesExported
+							? (fixer) =>
+									fixer.insertTextAfter(
+										importNode,
+										expectedExport,
+									)
+							: undefined,
 				});
 			},
 			CallExpression(node) {
-				if (isDefineCCValuesCall(node)) {
-					if (!isValuesFile(context.filename)) {
+				const method = getVMethodName(node);
+				if (method === "defineCCValues") {
+					if (!isValuesFile) {
 						context.report({
 							node,
 							messageId: "define-outside-values-file",
@@ -209,44 +175,28 @@ export const consistentCCValueDefinitions: OxlintCompatibleRule = {
 					}
 					return;
 				}
-
-				if (!isVHelperCall(node)) return;
+				if (!method || !vHelperMethods.has(method)) return;
 
 				for (const arg of node.arguments) {
-					// Direct `as const` on an argument
-					if (isAsConstExpression(arg)) {
-						context.report({
-							node: arg,
-							messageId: "no-as-const",
-							fix(fixer) {
-								return fixer.replaceText(
-									arg,
-									context.sourceCode.getText(arg.expression),
-								);
-							},
-						});
-					}
-
-					// `as const` on the expression body of an arrow function argument.
-					// Block-body arrow functions are excluded because their return statements
-					// are copied verbatim by the codegen.
-					if (
+					// Return statements in block-body arrow functions are left alone,
+					// because codegen copies them verbatim
+					const candidate =
 						arg.type === AST_NODE_TYPES.ArrowFunctionExpression
-						&& arg.body.type !== AST_NODE_TYPES.BlockStatement
-						&& isAsConstExpression(arg.body)
-					) {
-						const body = arg.body;
-						context.report({
-							node: body,
-							messageId: "no-as-const",
-							fix(fixer) {
-								return fixer.replaceText(
-									body,
-									context.sourceCode.getText(body.expression),
-								);
-							},
-						});
-					}
+							? arg.body
+							: arg;
+					if (!isAsConstExpression(candidate)) continue;
+					context.report({
+						node: candidate,
+						messageId: "no-as-const",
+						fix(fixer) {
+							return fixer.replaceText(
+								candidate,
+								context.sourceCode.getText(
+									candidate.expression,
+								),
+							);
+						},
+					});
 				}
 			},
 		};
