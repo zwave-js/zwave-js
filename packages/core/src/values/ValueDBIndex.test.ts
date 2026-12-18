@@ -93,7 +93,7 @@ test("parseDBKey() rejects keys that valueIdToDBKey does not write", (t) => {
 		``,
 	];
 
-	// parseDBKey rejects each of them
+	// `parseDBKey()` rejects every key
 	for (const key of keys) {
 		t.expect(parseDBKey(key), key).toBeUndefined();
 	}
