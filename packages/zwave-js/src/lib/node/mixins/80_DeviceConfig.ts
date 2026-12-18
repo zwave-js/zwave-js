@@ -215,8 +215,9 @@ export abstract class DeviceConfigMixin
 
 		const deviceConfig = this.deviceConfig;
 		const getHash = (version?: DeviceConfigHashVersion) =>
-			lookupCache?.getHash(deviceConfig, deviceId, version)
-			?? deviceConfig.getHash(version);
+			lookupCache
+				? lookupCache.getHash(deviceConfig, deviceId, version)
+				: deviceConfig.getHash(version);
 
 		// We need to remember the hash of the device config here, because we're in an async context
 		// and later comparisons are sync.
