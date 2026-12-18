@@ -1,5 +1,6 @@
+import { fs } from "@zwave-js/core/bindings/fs/node";
 import { Bytes } from "@zwave-js/shared";
-import { test } from "vitest";
+import { test, vi } from "vitest";
 
 import { ConfigManager, DeviceConfigLookupCache } from "../ConfigManager.js";
 
@@ -88,4 +89,61 @@ test("A lookup cache reads each file once and builds a separate config for each 
 			Bytes.from(await lookupCache.getHash(old!, deviceIds[0], version)),
 		).toStrictEqual(expected);
 	}
+}, 60000);
+
+test("A lookup cache reads a file again after reading it failed", async (t) => {
+	let failRead = false;
+	const configManager = new ConfigManager({
+		bindings: {
+			...fs,
+			readFile(file) {
+				if (failRead && file.endsWith("dsd31.json")) {
+					failRead = false;
+					return Promise.reject(new Error("read failed"));
+				}
+				return fs.readFile(file);
+			},
+		},
+	});
+	await configManager.loadDeviceIndex();
+	failRead = true;
+	const lookupCache = new DeviceConfigLookupCache();
+	const lookup = () =>
+		configManager.lookupDevice(
+			0x0086,
+			0x0004,
+			0x0050,
+			"3.24",
+			undefined,
+			lookupCache,
+		);
+	t.expect(await lookup()).toBeUndefined();
+	t.expect(await lookup()).toBeDefined();
+}, 60000);
+
+test("A lookup cache computes a hash again after computing it failed", async (t) => {
+	const configManager = new ConfigManager();
+	const lookupCache = new DeviceConfigLookupCache();
+	const deviceId = {
+		manufacturerId: 0x0086,
+		productType: 0x0004,
+		productId: 0x0050,
+		firmwareVersion: "3.24",
+	};
+	const config = (await configManager.lookupDevice(
+		deviceId.manufacturerId,
+		deviceId.productType,
+		deviceId.productId,
+		deviceId.firmwareVersion,
+		undefined,
+		lookupCache,
+	))!;
+	const expected = await config.getHash();
+	vi.spyOn(config, "getHash").mockRejectedValueOnce(new Error("hash failed"));
+	await t
+		.expect(lookupCache.getHash(config, deviceId))
+		.rejects.toThrow("hash failed");
+	t.expect(await lookupCache.getHash(config, deviceId)).toStrictEqual(
+		expected,
+	);
 }, 60000);
