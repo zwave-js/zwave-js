@@ -3,81 +3,105 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { fs } from "@zwave-js/core/bindings/fs/node";
-import JSON5 from "json5";
-import { afterEach, beforeEach, test, vi } from "vitest";
+import { afterEach, beforeEach, test } from "vitest";
 
-import { loadDeviceIndexInternal } from "./DeviceConfig.js";
+import { loadDeviceIndexInternal, parseIndexFile } from "./DeviceConfig.js";
 
-const entries = [
-	{
-		manufacturerId: "0x0086",
-		manufacturer: "AEON Labs",
-		label: "From the index",
-		productType: "0x0002",
-		productId: "0x0064",
-		firmwareVersion: { min: "0.0", max: "255.255" },
-		filename: "0x0086/zw100.json",
-	},
-	{
-		manufacturerId: "0x0086",
-		manufacturer: "AEON Labs",
-		label: "Second entry",
-		productType: "0x0102",
-		productId: "0x0064",
-		firmwareVersion: { min: "0.0", max: "255.255" },
-		preferred: true,
-		filename: "0x0086/zw100.json",
-	},
-];
+const deviceFile = {
+	manufacturer: "Test Manufacturer",
+	manufacturerId: "0xfff0",
+	label: "TEST01",
+	description: "Test Device",
+	devices: [{ productType: "0x0001", productId: "0x0002" }],
+	firmwareVersion: { min: "0.0", max: "255.255" },
+};
 
 let configDir: string;
+let indexPath: string;
+let indexWrites: number;
+let expectedIndex: Record<string, unknown>[];
+
+const countingFs: typeof fs = {
+	...fs,
+	writeFile(file, data) {
+		if (file === indexPath) indexWrites++;
+		return fs.writeFile(file, data);
+	},
+};
 
 beforeEach(async () => {
 	configDir = await fsp.mkdtemp(path.join(tmpdir(), "zwavejs_index_test_"));
-	await fsp.mkdir(path.join(configDir, "devices"));
+	const manufacturerDir = path.join(configDir, "devices", "0xfff0");
+	await fsp.mkdir(manufacturerDir, { recursive: true });
+	await fsp.writeFile(
+		path.join(manufacturerDir, "test01.json"),
+		JSON.stringify(deviceFile),
+	);
+	indexPath = path.join(configDir, "devices", "index.json");
+	indexWrites = 0;
+	expectedIndex = [
+		{
+			manufacturerId: "0xfff0",
+			manufacturer: "Test Manufacturer",
+			label: "TEST01",
+			productType: "0x0001",
+			productId: "0x0002",
+			firmwareVersion: { min: "0.0", max: "255.255" },
+			filename: "0xfff0/test01.json",
+			rootDir: path.join(configDir, "devices"),
+		},
+	];
 });
 
 afterEach(async () => {
-	vi.restoreAllMocks();
 	await fsp.rm(configDir, { recursive: true, force: true });
 });
 
-async function writeIndex(text: string): Promise<void> {
-	await fsp.writeFile(path.join(configDir, "devices", "index.json"), text);
-}
+test("a generated index file is loaded again without regenerating it", async (t) => {
+	const generated = await loadDeviceIndexInternal(
+		countingFs,
+		undefined,
+		configDir,
+	);
+	t.expect(generated).toStrictEqual(expectedIndex);
+	t.expect(indexWrites).toBe(1);
 
-test("an index in the generated format is read without JSON5", async (t) => {
-	const text = `// This file is auto-generated. DO NOT edit it by hand if you don't know what you're doing!"
-${JSON.stringify(entries, null, "\t")}
-`;
-	await writeIndex(text);
-	const expected = JSON5.parse(text);
+	const text = await fsp.readFile(indexPath, "utf8");
+	t.expect(text.startsWith("//")).toBe(true);
+	t.expect(parseIndexFile(text)).toStrictEqual(expectedIndex);
 
-	const json5Parse = vi.spyOn(JSON5, "parse");
-	const index = await loadDeviceIndexInternal(fs, undefined, configDir);
-
-	t.expect(json5Parse).not.toHaveBeenCalled();
-	t.expect(index).toStrictEqual(expected);
-	t.expect(index).toStrictEqual(entries);
+	const loaded = await loadDeviceIndexInternal(
+		countingFs,
+		undefined,
+		configDir,
+	);
+	t.expect(loaded).toStrictEqual(expectedIndex);
+	t.expect(indexWrites).toBe(1);
 });
 
-test("an index that is only valid JSON5 is still read", async (t) => {
-	await writeIndex(`// A comment
+test("an index file that is not in the generated format is regenerated", async (t) => {
+	await fsp.writeFile(
+		indexPath,
+		`// A comment
 [
 	{
 		// Another comment
 		manufacturerId: "0x0086",
-		manufacturer: "AEON Labs",
 		label: "From the index",
-		productType: "0x0002",
-		productId: "0x0064",
-		firmwareVersion: { min: "0.0", max: "255.255", },
 		filename: "0x0086/zw100.json",
 	},
 ]
-`);
+`,
+	);
 
-	const index = await loadDeviceIndexInternal(fs, undefined, configDir);
-
-	t.expect(index).toStrictEqual([entries[0]]);
+	const index = await loadDeviceIndexInternal(
+		countingFs,
+		undefined,
+		configDir,
+	);
+	t.expect(index).toStrictEqual(expectedIndex);
+	t.expect(indexWrites).toBe(1);
+	t.expect(
+		parseIndexFile(await fsp.readFile(indexPath, "utf8")),
+	).toStrictEqual(expectedIndex);
 });

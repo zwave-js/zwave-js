@@ -27,7 +27,6 @@ import type {
 	WriteFile,
 } from "@zwave-js/shared/bindings";
 import { isArray, isObject } from "alcalzone-shared/typeguards";
-import JSON5 from "json5";
 import path from "pathe";
 import semverGt from "semver/functions/gt.js";
 
@@ -217,13 +216,12 @@ async function generateIndex<T extends Record<string, unknown>>(
 	return index;
 }
 
-// The generated index files are plain JSON after the comment line. JSON.parse is much faster than JSON5.parse.
-function parseIndexFile(text: string): any {
-	try {
-		return JSON.parse(text.replace(/^\/\/.*/, ""));
-	} catch {
-		return JSON5.parse(text);
-	}
+/**
+ * @internal
+ * Parses a generated index file: one `//` comment line, then plain JSON. Throws for any other text.
+ */
+export function parseIndexFile(text: string): any {
+	return JSON.parse(text.replace(/^\/\/.*/, ""));
 }
 
 async function loadDeviceIndexShared<T extends Record<string, unknown>>(
