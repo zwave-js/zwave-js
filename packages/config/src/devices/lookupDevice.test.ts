@@ -42,7 +42,7 @@ test("Associations on endpoints should work - including imports", async (t) => {
 	});
 }, 60000); // This test might take a while
 
-test("A lookup cache reads each file once and builds a separate config for each device", async (t) => {
+test("A lookup cache reads each file once and returns a separate config and hash for each lookup", async (t) => {
 	// Count the reads of the Aeotec DSD31 file, which has parameter 38 from firmware 3.25 on
 	let dsd31Reads = 0;
 	const configManager = new ConfigManager({
@@ -114,10 +114,12 @@ test("A lookup cache reads each file once and builds a separate config for each 
 		fgr223!.proprietary!.fibaroCCs,
 	);
 
-	// Hash version 3 includes the param info, which depends on the firmware version
+	// The v3 hashes of firmware 3.24 and 3.25 differ because hash version 3 includes the param info
 	t.expect(await current!.getHash(3)).not.toStrictEqual(
 		await old!.getHash(3),
 	);
+
+	// The cache returns the hash of each lookup's own config, in version 3 and the newest version
 	for (const version of [3, undefined] as const) {
 		for (const [i, config] of configs.entries()) {
 			t.expect(
@@ -126,6 +128,7 @@ test("A lookup cache reads each file once and builds a separate config for each 
 		}
 	}
 
+	// Overwriting a returned hash leaves the cached hash intact, in every hash version
 	for (const version of [0, 1, 2, 3, 4] as const) {
 		const expected = Bytes.from(await old!.getHash(version));
 		const hash = await lookupCache.getHash(old!, deviceIds[0], version);
@@ -175,6 +178,7 @@ test("A lookup cache reads a file again after reading it failed", async (t) => {
 }, 60000);
 
 test("A lookup cache computes a hash again after computing it failed", async (t) => {
+	// Look up the DSD31 through a cache
 	const configManager = new ConfigManager();
 	const lookupCache = new DeviceConfigLookupCache();
 	const deviceId = {
@@ -191,8 +195,12 @@ test("A lookup cache computes a hash again after computing it failed", async (t)
 		undefined,
 		lookupCache,
 	))!;
+
+	// Compute the expected hash, then make the next hash computation fail
 	const expected = await config.getHash();
 	vi.spyOn(config, "getHash").mockRejectedValueOnce(new Error("hash failed"));
+
+	// The first call fails, and the second one computes the hash again
 	await t
 		.expect(lookupCache.getHash(config, deviceId))
 		.rejects.toThrow("hash failed");
@@ -200,6 +208,7 @@ test("A lookup cache computes a hash again after computing it failed", async (t)
 		expected,
 	);
 
+	// A third call takes the hash from the cache
 	await lookupCache.getHash(config, deviceId);
 	t.expect(config.getHash).toHaveBeenCalledTimes(2);
 }, 60000);
