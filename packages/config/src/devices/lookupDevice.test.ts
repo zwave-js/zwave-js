@@ -44,7 +44,16 @@ test("Associations on endpoints should work - including imports", async (t) => {
 
 test("A lookup cache reads each file once and builds a separate config for each device", async (t) => {
 	// Aeotec DSD31 has parameter 38 from firmware 3.25 on
-	const configManager = new ConfigManager();
+	let dsd31Reads = 0;
+	const configManager = new ConfigManager({
+		bindings: {
+			...fs,
+			readFile(file) {
+				if (file.endsWith("dsd31.json")) dsd31Reads++;
+				return fs.readFile(file);
+			},
+		},
+	});
 	const lookupCache = new DeviceConfigLookupCache();
 	const deviceIds = ["3.24", "3.25", "3.24"].map((firmwareVersion) => ({
 		manufacturerId: 0x0086,
@@ -67,6 +76,7 @@ test("A lookup cache reads each file once and builds a separate config for each 
 	}
 	const [old, current, old2] = configs;
 	t.expect(lookupCache.files.size).toBe(1);
+	t.expect(dsd31Reads).toBe(1);
 	t.expect(old?.paramInformation?.get({ parameter: 38 })).toBeUndefined();
 	t.expect(current?.paramInformation?.get({ parameter: 38 })).toBeDefined();
 	t.expect(old2).not.toBe(old);
