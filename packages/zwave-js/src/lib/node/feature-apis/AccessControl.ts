@@ -1747,6 +1747,7 @@ export class AccessControlAPI extends FeatureAPI {
 		const valueDB = this.endpoint.tryGetNode()?.valueDB;
 		if (!valueDB) return;
 
+		// Delete the credentials that lie in the half-open range [fromKey, toKey) (and optionally belong to the given user)
 		for (const key of cachedKeys) {
 			if (key < fromKey || key >= toKey) continue;
 
