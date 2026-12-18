@@ -41,7 +41,7 @@ test("Associations on endpoints should work - including imports", async (t) => {
 	});
 }, 60000); // This test might take a while
 
-test("A lookup cache shares the parsed file and evaluates the config for each device", async (t) => {
+test("A lookup cache reads each file once and builds a separate config for each device", async (t) => {
 	// Aeotec DSD31 has parameter 38 from firmware 3.25 on
 	const configManager = new ConfigManager();
 	const lookupCache = new DeviceConfigLookupCache();
@@ -70,6 +70,8 @@ test("A lookup cache shares the parsed file and evaluates the config for each de
 	t.expect(current?.paramInformation?.get({ parameter: 38 })).toBeDefined();
 	t.expect(old2).not.toBe(old);
 	t.expect(old2).toStrictEqual(old);
+	t.expect(old2!.devices).not.toBe(old!.devices);
+	t.expect(old2!.firmwareVersion).not.toBe(old!.firmwareVersion);
 
 	for (const [i, config] of configs.entries()) {
 		t.expect(
