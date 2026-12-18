@@ -2383,6 +2383,56 @@ integrationTest(
 );
 
 integrationTest(
+	"getAllCredentials keeps the cached credentials of a type whose last slot 65535 is in use",
+	{
+		nodeCapabilities: {
+			commandClasses: [
+				CommandClasses.Version,
+				ccCaps({
+					...defaultDeleteTestCaps,
+					supportedCredentialTypes: new Map([
+						[
+							UserCredentialType.PINCode,
+							{
+								...defaultPINCapability,
+								numberOfCredentialSlots: 0xffff,
+							},
+						],
+					]),
+				}),
+			],
+		},
+
+		testBody: async (t, driver, node, mockController, mockNode) => {
+			// Cache a credential in the first and in the last slot
+			await populateUsers(node, [1]);
+			for (const slot of [1, 0xffff]) {
+				const added = createDeferredPromise<void>();
+				node.once("credential added", () => added.resolve());
+				await node.accessControl!.setCredential(
+					1,
+					UserCredentialType.PINCode,
+					slot,
+					String(slot).padStart(4, "0"),
+				);
+				await added;
+			}
+
+			// Walk the credentials. The walk ends on slot 65535.
+			const fresh = await node.accessControl!.getAllCredentials();
+
+			// Both credentials are reported and stay cached
+			t.expect(fresh.map((c) => c.slot)).toStrictEqual([1, 0xffff]);
+			t.expect(
+				node
+					.accessControl!.getAllCredentialsCached()
+					.map((c) => c.slot),
+			).toStrictEqual([1, 0xffff]);
+		},
+	},
+);
+
+integrationTest(
 	"getAllCredentials purges orphans across a credential type boundary",
 	{
 		nodeCapabilities: {
