@@ -92,7 +92,7 @@ test("A lookup cache reads each file once and returns a separate config and hash
 	t.expect(old2!.devices).not.toBe(old!.devices);
 	t.expect(old2!.firmwareVersion).not.toBe(old!.firmwareVersion);
 
-	// Look up the Fibaro FGR-223 twice at once. Its config keeps the parsed `proprietary` object as it is
+	// Look up the Fibaro FGR-223 twice at once. The config constructor keeps the parsed `proprietary` object as it is
 	const [fgr223, fgr223Again] = await Promise.all(
 		[1, 2].map(() =>
 			configManager.lookupDevice(
@@ -160,7 +160,7 @@ test("A lookup cache reads a file again after reading it failed", async (t) => {
 	await configManager.loadDeviceIndex();
 	failRead = true;
 
-	// Look up the DSD31 twice through one cache
+	// Prepare a DSD31 lookup through one cache
 	const lookupCache = new DeviceConfigLookupCache();
 	const lookup = () =>
 		configManager.lookupDevice(
