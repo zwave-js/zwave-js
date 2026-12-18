@@ -846,9 +846,10 @@ export class CommandClass implements CCId {
 		// Return all value IDs for this CC...
 		const valueDB = this.getValueDB(ctx);
 		// ...which either have metadata or a value
+		const filter = { endpoint: this.endpointIndex };
 		const existingValueIds: ValueID[] = [
-			...valueDB.getValues(this.ccId),
-			...valueDB.getAllMetadata(this.ccId),
+			...valueDB.getValues(this.ccId, filter),
+			...valueDB.getAllMetadata(this.ccId, filter),
 		];
 
 		// To determine which value IDs to expose, we need to know the CC version
