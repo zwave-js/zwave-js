@@ -197,13 +197,16 @@ export class ValueDB extends TypedEventTarget<ValueDBEventCallbacks> {
 		return ret;
 	}
 
-	private addToIndex(key: string, cc: CommandClasses): void {
+	private addToIndex(key: string): void {
 		this._index.add(key);
-		this.getCCIndex(cc).add(key);
+		// Take the CC from the key text because JSON writes NaN and Infinity as null
+		const cc = extractCCFromDBKeyFast(key);
+		if (cc != undefined) this.getCCIndex(cc).add(key);
 	}
 
-	private removeFromIndex(key: string, cc: CommandClasses | undefined): void {
+	private removeFromIndex(key: string): void {
 		this._index.delete(key);
+		const cc = extractCCFromDBKeyFast(key);
 		if (cc != undefined) this._indexByCC.get(cc)?.delete(key);
 	}
 
@@ -284,7 +287,7 @@ export class ValueDB extends TypedEventTarget<ValueDBEventCallbacks> {
 				event = "value added";
 			}
 
-			this.addToIndex(dbKey, valueId.commandClass);
+			this.addToIndex(dbKey);
 			this._db.set(dbKey, value, options.updateTimestamp !== false);
 			if (valueId.commandClass >= 0 && options.noEvent !== true) {
 				this.emit(event, cbArg);
@@ -307,7 +310,7 @@ export class ValueDB extends TypedEventTarget<ValueDBEventCallbacks> {
 	): boolean {
 		const dbKey: string = this.valueIdToDBKey(valueId);
 		if (!this._metadata.has(dbKey)) {
-			this.removeFromIndex(dbKey, valueId.commandClass);
+			this.removeFromIndex(dbKey);
 		}
 		if (this._db.has(dbKey)) {
 			const prevValue = this._db.get(dbKey);
@@ -432,7 +435,7 @@ export class ValueDB extends TypedEventTarget<ValueDBEventCallbacks> {
 		// When this happens for a key, we can no longer parse it, so we silently drop it from the DB
 		this._db.delete(key);
 		this._metadata.delete(key);
-		this.removeFromIndex(key, extractCCFromDBKeyFast(key));
+		this.removeFromIndex(key);
 	}
 
 	/**
@@ -463,11 +466,11 @@ export class ValueDB extends TypedEventTarget<ValueDBEventCallbacks> {
 		if (valueEquals(existing, metadata)) return;
 
 		if (metadata) {
-			this.addToIndex(dbKey, valueId.commandClass);
+			this.addToIndex(dbKey);
 			this._metadata.set(dbKey, metadata);
 		} else {
 			if (!this._db.has(dbKey)) {
-				this.removeFromIndex(dbKey, valueId.commandClass);
+				this.removeFromIndex(dbKey);
 			}
 			this._metadata.delete(dbKey);
 		}
@@ -676,8 +679,8 @@ function extractCCFromDBKeyFast(key: string): number | undefined {
 	const end = key.indexOf(",", start);
 	if (end === -1) return;
 	const text = key.slice(start, end);
-	const cc = parseInt(text);
-	// Damaged keys like `"commandClass":38x,` must not be returned by getValues
+	const cc = Number(text);
+	// The key belongs to a CC only if String(cc) gives back the exact key text
 	return String(cc) === text ? cc : undefined;
 }
 

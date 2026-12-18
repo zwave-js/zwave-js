@@ -1012,6 +1012,39 @@ test("getValues() and getAllMetadata() should skip keys with a damaged CC or nod
 
 	t.expect(valueDB.getValues(37)).toStrictEqual([]);
 	t.expect(valueDB.getAllMetadata(37)).toStrictEqual([]);
+	t.expect(valueDB.getValues(NaN)).toStrictEqual([]);
+	t.expect(valueDB.getAllMetadata(NaN)).toStrictEqual([]);
+});
+
+test("getValues() and getAllMetadata() should find stored keys whose CC is not an integer", (t) => {
+	const ccs = [37.5, 1e-7, -1, Infinity, 1e21];
+	const keys = ccs.map(
+		(cc) =>
+			`{"nodeId":30,"commandClass":${cc},"endpoint":0,"property":"currentValue"}`,
+	);
+	const valueDB = new ValueDB(
+		30,
+		new Map(keys.map((k) => [k, 1])) as any,
+		new Map(keys.map((k) => [k, { type: "number" }])) as any,
+		new Set(keys),
+	);
+
+	for (const cc of ccs) {
+		t.expect(valueDB.getValues(cc)).toHaveLength(1);
+		t.expect(valueDB.getAllMetadata(cc)).toHaveLength(1);
+	}
+});
+
+test("getValues() and getAllMetadata() should not find values set with CC NaN or Infinity", (t) => {
+	// The DB key of these value IDs contains "commandClass":null
+	const valueDB = new ValueDB(30, new Map() as any, new Map() as any);
+	for (const cc of [NaN, Infinity]) {
+		const valueId = { commandClass: cc, property: "currentValue" };
+		valueDB.setValue(valueId, 1, { noEvent: true });
+		valueDB.setMetadata(valueId, ValueMetadata.Any, { noEvent: true });
+		t.expect(valueDB.getValues(cc)).toStrictEqual([]);
+		t.expect(valueDB.getAllMetadata(cc)).toStrictEqual([]);
+	}
 });
 
 test("valueEquals() -> should return true for primitive types with equal values", (t) => {
