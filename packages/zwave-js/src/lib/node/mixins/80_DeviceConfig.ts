@@ -1,6 +1,10 @@
 import { refreshSceneMetadataFromConfigFile } from "@zwave-js/cc/CentralSceneCC";
 import { refreshConfigParamMetadataFromConfigFile } from "@zwave-js/cc/ConfigurationCC";
-import { DeviceConfig, parseDeviceConfigHash } from "@zwave-js/config";
+import {
+	DeviceConfig,
+	type DeviceConfigLookupCache,
+	parseDeviceConfigHash,
+} from "@zwave-js/config";
 import { InterviewStage, type MaybeNotKnown, NOT_KNOWN } from "@zwave-js/core";
 import { Bytes, type BytesView, formatId } from "@zwave-js/shared";
 
@@ -162,7 +166,9 @@ export abstract class DeviceConfigMixin
 	/**
 	 * Loads the device configuration for this node from a config file
 	 */
-	protected async loadDeviceConfig(): Promise<void> {
+	protected async loadDeviceConfig(
+		lookupCache?: DeviceConfigLookupCache,
+	): Promise<void> {
 		// But the configuration definitions might change
 		if (
 			this.manufacturerId == undefined
@@ -179,6 +185,7 @@ export abstract class DeviceConfigMixin
 			this.productId,
 			this.firmwareVersion,
 			this.sdkVersion,
+			lookupCache,
 		);
 		this._endpointGroups =
 			this.deviceConfig?.endpointGroups

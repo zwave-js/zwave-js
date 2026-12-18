@@ -4,12 +4,18 @@ import {
 	ZWaveErrorCodes,
 	isZWaveError,
 } from "@zwave-js/core";
-import { getErrorMessage, getenv, pathExists } from "@zwave-js/shared";
+import {
+	type JSONObject,
+	getErrorMessage,
+	getenv,
+	pathExists,
+} from "@zwave-js/shared";
 import type { FileSystem } from "@zwave-js/shared/bindings";
 import path from "pathe";
 
 import { configDir } from "#config_dir";
 
+import { readJsonWithTemplate } from "./JsonTemplate.js";
 import { ConfigLogger } from "./Logger.js";
 import {
 	type ManufacturersMap,
@@ -33,6 +39,16 @@ import {
 	getExternalConfigDirEnvVariable,
 	syncExternalConfigDir,
 } from "./utils.js";
+
+/**
+ * Shares parsed device config files between the lookups for many nodes.
+ * Every lookup builds its config from its own copy of the parsed file, so no two configs share an object.
+ * Use one instance for a single pass over all nodes. It does not see files that change on disk during its lifetime.
+ */
+export class DeviceConfigLookupCache {
+	/** @internal */
+	public readonly files = new Map<string, Promise<JSONObject>>();
+}
 
 export interface ConfigManagerOptions {
 	bindings?: FileSystem;
@@ -285,12 +301,14 @@ export class ConfigManager {
 	 * @param productId The product id of the device
 	 * @param firmwareVersion If known, configuration for a specific firmware version can be loaded.
 	 * If this is `undefined` or not given, the first matching file with a defined firmware range will be returned.
+	 * @param lookupCache Shares parsed files between lookups.
 	 */
 	public async lookupDevicePreserveConditions(
 		manufacturerId: number,
 		productType: number,
 		productId: number,
 		firmwareVersion?: string,
+		lookupCache?: DeviceConfigLookupCache,
 	): Promise<ConditionalDeviceConfig | undefined> {
 		// Load/regenerate the index if necessary
 		if (!this.index) await this.loadDeviceIndex();
@@ -333,11 +351,34 @@ export class ConfigManager {
 				rootDir === devicesDir ? undefined : [devicesDir];
 
 			try {
-				return await ConditionalDeviceConfig.from(
-					fs,
+				if (!lookupCache) {
+					return await ConditionalDeviceConfig.from(
+						fs,
+						filePath,
+						isEmbedded,
+						{ rootDir, fallbackDirs },
+					);
+				}
+				const key = `${rootDir}\0${filePath}`;
+				let json = lookupCache.files.get(key);
+				if (!json) {
+					const read = readJsonWithTemplate(fs, filePath, [
+						rootDir,
+						...(fallbackDirs ?? []),
+					]);
+					lookupCache.files.set(key, read);
+					// Remove a failed read so the next lookup reads the file again
+					read.catch(() => {
+						if (lookupCache.files.get(key) === read) {
+							lookupCache.files.delete(key);
+						}
+					});
+					json = read;
+				}
+				return new ConditionalDeviceConfig(
 					filePath,
 					isEmbedded,
-					{ rootDir, fallbackDirs },
+					structuredClone(await json),
 				);
 			} catch (e) {
 				if (getenv("NODE_ENV") !== "test") {
@@ -361,6 +402,7 @@ export class ConfigManager {
 	 * @param firmwareVersion If known, configuration for a specific firmware version can be loaded.
 	 * If this is `undefined` or not given, the first matching file with a defined firmware range will be returned.
 	 * @param sdkVersion If known, the SDK version can be used in conditional settings.
+	 * @param lookupCache Shares parsed files between lookups. Every call still evaluates its own config.
 	 */
 	public async lookupDevice(
 		manufacturerId: number,
@@ -368,12 +410,14 @@ export class ConfigManager {
 		productId: number,
 		firmwareVersion?: string,
 		sdkVersion?: string,
+		lookupCache?: DeviceConfigLookupCache,
 	): Promise<DeviceConfig | undefined> {
 		const ret = await this.lookupDevicePreserveConditions(
 			manufacturerId,
 			productType,
 			productId,
 			firmwareVersion,
+			lookupCache,
 		);
 		return ret?.evaluate({
 			manufacturerId,

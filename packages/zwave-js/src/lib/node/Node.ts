@@ -89,7 +89,10 @@ import {
 } from "@zwave-js/cc/VersionCC";
 import { WakeUpCCWakeUpNotification } from "@zwave-js/cc/WakeUpCC";
 import { ZWavePlusCCGet } from "@zwave-js/cc/ZWavePlusCC";
-import { embeddedDevicesDir } from "@zwave-js/config";
+import {
+	type DeviceConfigLookupCache,
+	embeddedDevicesDir,
+} from "@zwave-js/config";
 import {
 	BasicDeviceClass,
 	CommandClasses,
@@ -3083,14 +3086,16 @@ protocol version:      ${this.protocolVersion}`;
 	 * @internal
 	 * Deserializes the information of this node from a cache.
 	 */
-	public async deserialize(): Promise<void> {
+	public async deserialize(
+		lookupCache?: DeviceConfigLookupCache,
+	): Promise<void> {
 		if (!this.driver.networkCache) return;
 
 		// Restore the device config. For the controller, this needs to happen
 		// after the interview, as we could have migrated to a different controller
 		// but the cache still contains the old fingerprint
 		if (!this.isControllerNode) {
-			await this.loadDeviceConfig();
+			await this.loadDeviceConfig(lookupCache);
 		}
 
 		// Mark already-interviewed nodes as potentially ready
