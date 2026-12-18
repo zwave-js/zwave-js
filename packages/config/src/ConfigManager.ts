@@ -69,13 +69,27 @@ export class DeviceConfigLookupCache {
 			deviceId.firmwareVersion,
 			deviceId.sdkVersion,
 		]);
-		let hash = this.hashes.get(key);
-		if (!hash) {
-			hash = config.getHash(version);
-			this.hashes.set(key, hash);
-		}
+		const hash = getOrAddPromise(this.hashes, key, () =>
+			config.getHash(version),
+		);
 		return Bytes.from(await hash);
 	}
+}
+
+/** Returns the promise stored under `key` or stores a new one. A promise that rejects is removed again. */
+function getOrAddPromise<T>(
+	map: Map<string, Promise<T>>,
+	key: string,
+	create: () => Promise<T>,
+): Promise<T> {
+	const existing = map.get(key);
+	if (existing) return existing;
+	const promise = create();
+	map.set(key, promise);
+	promise.catch(() => {
+		if (map.get(key) === promise) map.delete(key);
+	});
+	return promise;
 }
 
 export interface ConfigManagerOptions {
@@ -387,15 +401,15 @@ export class ConfigManager {
 						{ rootDir, fallbackDirs },
 					);
 				}
-				const cacheKey = `${rootDir}\0${filePath}`;
-				let json = lookupCache.files.get(cacheKey);
-				if (!json) {
-					json = readJsonWithTemplate(fs, filePath, [
-						rootDir,
-						...(fallbackDirs ?? []),
-					]);
-					lookupCache.files.set(cacheKey, json);
-				}
+				const json = getOrAddPromise(
+					lookupCache.files,
+					`${rootDir}\0${filePath}`,
+					() =>
+						readJsonWithTemplate(fs, filePath, [
+							rootDir,
+							...(fallbackDirs ?? []),
+						]),
+				);
 				return new ConditionalDeviceConfig(
 					filePath,
 					isEmbedded,
