@@ -217,6 +217,15 @@ async function generateIndex<T extends Record<string, unknown>>(
 	return index;
 }
 
+// The generated index files are plain JSON after the comment line. JSON.parse is much faster than JSON5.parse.
+function parseIndexFile(text: string): any {
+	try {
+		return JSON.parse(text.replace(/^\/\/.*/, ""));
+	} catch {
+		return JSON5.parse(text);
+	}
+}
+
 async function loadDeviceIndexShared<T extends Record<string, unknown>>(
 	fs: ReadFileSystemInfo & ReadFile & WriteFile,
 	devicesDir: string,
@@ -232,7 +241,7 @@ async function loadDeviceIndexShared<T extends Record<string, unknown>>(
 	if (!needsUpdate) {
 		try {
 			const fileContents = await readTextFile(fs, indexPath, "utf8");
-			index = JSON5.parse(fileContents);
+			index = parseIndexFile(fileContents);
 			mtimeIndex = (await fs.stat(indexPath)).mtime;
 		} catch {
 			logger?.print(
