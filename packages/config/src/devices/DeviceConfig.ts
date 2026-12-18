@@ -216,11 +216,8 @@ async function generateIndex<T extends Record<string, unknown>>(
 	return index;
 }
 
-/**
- * @internal
- * Parses a generated index file: one `//` comment line, then plain JSON. Throws for any other text.
- */
-export function parseIndexFile(text: string): any {
+// The generated index files are plain JSON after one comment line
+function parseIndexFile(text: string): any {
 	return JSON.parse(text.replace(/^\/\/.*/, ""));
 }
 
