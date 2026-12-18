@@ -27,8 +27,9 @@ const valuesFileHeader = `// This file is not part of the build output.
 // Codegen compiles the definitions below into _CCValues.generated.ts.
 `;
 
+// Codegen only reads files with this suffix
 function isValuesFile(filename: string): boolean {
-	return filename.endsWith(".values.ts");
+	return filename.endsWith("CC.values.ts");
 }
 
 const generatedValuesModule = "./_CCValues.generated.js";
@@ -39,7 +40,7 @@ function getDefinedCCValuesNames(ccFilename: string): string[] {
 	if (!fs.existsSync(valuesFilename)) return [];
 	const text = fs.readFileSync(valuesFilename, "utf8");
 	return [
-		...text.matchAll(/^export const (\w+)\s*=\s*V\.defineCCValues\b/gm),
+		...text.matchAll(/^export const (\w+)\b[^=]*=\s*V\.defineCCValues\b/gm),
 	].map((m) => m[1]);
 }
 
@@ -72,6 +73,9 @@ export const consistentCCValueDefinitions: OxlintCompatibleRule = {
 		function checkImportSource(
 			source: TSESTree.Node | null | undefined,
 		): void {
+			if (source?.type === AST_NODE_TYPES.TSLiteralType) {
+				source = source.literal;
+			}
 			if (
 				source?.type === AST_NODE_TYPES.Literal
 				&& typeof source.value === "string"
@@ -84,14 +88,15 @@ export const consistentCCValueDefinitions: OxlintCompatibleRule = {
 			}
 		}
 
-		// State for checking that a CC file re-exports the values of its .values.ts file
+		// State for checking that a CC file re-exports the values of its .values.ts file.
+		// `importsFromGenerated` maps local names of value imports to the imported names.
 		let expectedReExports: string[] = [];
 		const importsFromGenerated = new Map<
 			string,
-			TSESTree.ImportDeclaration
+			{ imported: string; declaration: TSESTree.ImportDeclaration }
 		>();
 		const reExported = new Set<string>();
-		const localExports = new Set<string>();
+		const localExports = new Map<string, string>();
 
 		return {
 			Program(node) {
@@ -126,27 +131,56 @@ export const consistentCCValueDefinitions: OxlintCompatibleRule = {
 			},
 			ImportDeclaration(node) {
 				checkImportSource(node.source);
-				if (node.source.value !== generatedValuesModule) return;
+				if (
+					node.source.value !== generatedValuesModule
+					|| node.importKind === "type"
+				) {
+					return;
+				}
 				for (const spec of node.specifiers) {
-					importsFromGenerated.set(spec.local.name, node);
+					if (
+						spec.type !== AST_NODE_TYPES.ImportSpecifier
+						|| spec.importKind === "type"
+						|| spec.imported.type !== AST_NODE_TYPES.Identifier
+					) {
+						continue;
+					}
+					importsFromGenerated.set(spec.local.name, {
+						imported: spec.imported.name,
+						declaration: node,
+					});
 				}
 			},
 			ExportNamedDeclaration(node) {
 				checkImportSource(node.source);
+				if (node.exportKind === "type") return;
 				for (const spec of node.specifiers) {
-					if (spec.exported.type !== AST_NODE_TYPES.Identifier) {
+					if (
+						spec.exportKind === "type"
+						|| spec.exported.type !== AST_NODE_TYPES.Identifier
+						|| spec.local.type !== AST_NODE_TYPES.Identifier
+					) {
 						continue;
 					}
 					if (node.source?.value === generatedValuesModule) {
-						reExported.add(spec.exported.name);
-					} else if (
-						!node.source
-						&& spec.local.type === AST_NODE_TYPES.Identifier
-						&& spec.local.name === spec.exported.name
-					) {
-						localExports.add(spec.local.name);
+						if (spec.local.name === spec.exported.name) {
+							reExported.add(spec.exported.name);
+						}
+					} else if (!node.source) {
+						localExports.set(spec.exported.name, spec.local.name);
 					}
 				}
+			},
+			TSImportEqualsDeclaration(node) {
+				if (
+					node.moduleReference.type
+					=== AST_NODE_TYPES.TSExternalModuleReference
+				) {
+					checkImportSource(node.moduleReference.expression);
+				}
+			},
+			TSImportType(node) {
+				checkImportSource(node.source ?? node.argument);
 			},
 			ExportAllDeclaration(node) {
 				checkImportSource(node.source);
@@ -156,15 +190,21 @@ export const consistentCCValueDefinitions: OxlintCompatibleRule = {
 			},
 			"Program:exit"(node) {
 				for (const name of expectedReExports) {
+					const exportedLocal = localExports.get(name);
 					if (
 						reExported.has(name)
-						|| (localExports.has(name)
-							&& importsFromGenerated.has(name))
+						|| (exportedLocal != undefined
+							&& importsFromGenerated.get(exportedLocal)?.imported
+								=== name)
 					) {
 						continue;
 					}
 
-					const existingImport = importsFromGenerated.get(name);
+					const localImport = importsFromGenerated.get(name);
+					const existingImport =
+						localImport?.imported === name
+							? localImport.declaration
+							: undefined;
 					const lastImport = node.body.findLast(
 						(stmt) =>
 							stmt.type === AST_NODE_TYPES.ImportDeclaration,
@@ -173,21 +213,28 @@ export const consistentCCValueDefinitions: OxlintCompatibleRule = {
 						node: existingImport ?? lastImport ?? node,
 						messageId: "missing-ccvalues-re-export",
 						data: { name },
-						fix(fixer) {
-							if (existingImport) {
-								return fixer.insertTextAfter(
-									existingImport,
-									`\nexport { ${name} };`,
-								);
-							}
-							const text = `import { ${name} } from "${generatedValuesModule}";\nexport { ${name} };`;
-							return lastImport
-								? fixer.insertTextAfter(lastImport, "\n" + text)
-								: fixer.insertTextBeforeRange(
-										[0, 0],
-										text + "\n",
-									);
-						},
+						// Adding an import would duplicate the local name
+						fix:
+							localImport && !existingImport
+								? undefined
+								: (fixer) => {
+										if (existingImport) {
+											return fixer.insertTextAfter(
+												existingImport,
+												`\nexport { ${name} };`,
+											);
+										}
+										const text = `import { ${name} } from "${generatedValuesModule}";\nexport { ${name} };`;
+										return lastImport
+											? fixer.insertTextAfter(
+													lastImport,
+													"\n" + text,
+												)
+											: fixer.insertTextBeforeRange(
+													[0, 0],
+													text + "\n",
+												);
+									},
 					});
 				}
 			},

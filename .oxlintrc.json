@@ -287,14 +287,14 @@
 		{
 			"files": ["packages/**/*.ts"],
 			"rules": {
-				"@zwave-js/no-unnecessary-bytes-from": "error"
+				"@zwave-js/no-unnecessary-bytes-from": "error",
+				"@zwave-js/consistent-cc-value-definitions": "error"
 			}
 		},
 		{
 			"files": ["packages/cc/src/**/*.ts"],
 			"rules": {
 				"@zwave-js/consistent-cc-classes": "error",
-				"@zwave-js/consistent-cc-value-definitions": "error",
 				"@zwave-js/no-workspace-self-import": "error"
 			}
 		},
