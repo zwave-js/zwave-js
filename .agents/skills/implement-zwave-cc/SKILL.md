@@ -149,6 +149,8 @@ Nothing may import from a `.values.ts` file. Start each one with this comment:
 // Codegen compiles the definitions below into _CCValues.generated.ts.
 ```
 
+The `@zwave-js/consistent-cc-value-definitions` lint rule enforces these requirements. `yarn lint:ts:fix` adds the comment and the re-export.
+
 Run codegen after every change to a `.values.ts` file.
 
 ### Value Definition Patterns

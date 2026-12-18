@@ -1,3 +1,5 @@
+import fs from "node:fs";
+
 import { AST_NODE_TYPES, type TSESTree } from "@typescript-eslint/utils";
 
 import type { OxlintCompatibleRule } from "../utils.js";
@@ -21,6 +23,40 @@ function isAsConstExpression(
 	);
 }
 
+const valuesFileHeader = `// This file is not part of the build output.
+// Codegen compiles the definitions below into _CCValues.generated.ts.
+`;
+
+function isValuesFile(filename: string): boolean {
+	return filename.endsWith(".values.ts");
+}
+
+const generatedValuesModule = "./_CCValues.generated.js";
+
+/** Returns the names of the CC values defined in the `.values.ts` file next to the given CC file */
+function getDefinedCCValuesNames(ccFilename: string): string[] {
+	const valuesFilename = ccFilename.replace(/\.ts$/, ".values.ts");
+	if (!fs.existsSync(valuesFilename)) return [];
+	const text = fs.readFileSync(valuesFilename, "utf8");
+	return [
+		...text.matchAll(/^export const (\w+)\s*=\s*V\.defineCCValues\b/gm),
+	].map((m) => m[1]);
+}
+
+function isValuesFileImport(source: string): boolean {
+	return /\.values(\.[cm]?[jt]s)?$/.test(source);
+}
+
+function isDefineCCValuesCall(node: TSESTree.CallExpression): boolean {
+	return (
+		node.callee.type === AST_NODE_TYPES.MemberExpression
+		&& node.callee.object.type === AST_NODE_TYPES.Identifier
+		&& node.callee.object.name === "V"
+		&& node.callee.property.type === AST_NODE_TYPES.Identifier
+		&& node.callee.property.name === "defineCCValues"
+	);
+}
+
 function isVHelperCall(node: TSESTree.CallExpression): boolean {
 	return (
 		node.callee.type === AST_NODE_TYPES.MemberExpression
@@ -33,8 +69,139 @@ function isVHelperCall(node: TSESTree.CallExpression): boolean {
 
 export const consistentCCValueDefinitions: OxlintCompatibleRule = {
 	createOnce(context) {
+		function checkImportSource(
+			source: TSESTree.Node | null | undefined,
+		): void {
+			if (
+				source?.type === AST_NODE_TYPES.Literal
+				&& typeof source.value === "string"
+				&& isValuesFileImport(source.value)
+			) {
+				context.report({
+					node: source,
+					messageId: "no-values-file-import",
+				});
+			}
+		}
+
+		// State for checking that a CC file re-exports the values of its .values.ts file
+		let expectedReExports: string[] = [];
+		const importsFromGenerated = new Map<
+			string,
+			TSESTree.ImportDeclaration
+		>();
+		const reExported = new Set<string>();
+		const localExports = new Set<string>();
+
 		return {
+			Program(node) {
+				expectedReExports = [];
+				importsFromGenerated.clear();
+				reExported.clear();
+				localExports.clear();
+
+				if (!isValuesFile(context.filename)) {
+					if (context.filename.endsWith("CC.ts")) {
+						expectedReExports = getDefinedCCValuesNames(
+							context.filename,
+						);
+					}
+					return;
+				}
+
+				if (context.sourceCode.text.startsWith(valuesFileHeader)) {
+					return;
+				}
+				context.report({
+					node,
+					loc: { line: 1, column: 0 },
+					messageId: "missing-values-file-header",
+					fix(fixer) {
+						return fixer.insertTextBeforeRange(
+							[0, 0],
+							valuesFileHeader + "\n",
+						);
+					},
+				});
+			},
+			ImportDeclaration(node) {
+				checkImportSource(node.source);
+				if (node.source.value !== generatedValuesModule) return;
+				for (const spec of node.specifiers) {
+					importsFromGenerated.set(spec.local.name, node);
+				}
+			},
+			ExportNamedDeclaration(node) {
+				checkImportSource(node.source);
+				for (const spec of node.specifiers) {
+					if (spec.exported.type !== AST_NODE_TYPES.Identifier) {
+						continue;
+					}
+					if (node.source?.value === generatedValuesModule) {
+						reExported.add(spec.exported.name);
+					} else if (
+						!node.source
+						&& spec.local.type === AST_NODE_TYPES.Identifier
+						&& spec.local.name === spec.exported.name
+					) {
+						localExports.add(spec.local.name);
+					}
+				}
+			},
+			ExportAllDeclaration(node) {
+				checkImportSource(node.source);
+			},
+			ImportExpression(node) {
+				checkImportSource(node.source);
+			},
+			"Program:exit"(node) {
+				for (const name of expectedReExports) {
+					if (
+						reExported.has(name)
+						|| (localExports.has(name)
+							&& importsFromGenerated.has(name))
+					) {
+						continue;
+					}
+
+					const existingImport = importsFromGenerated.get(name);
+					const lastImport = node.body.findLast(
+						(stmt) =>
+							stmt.type === AST_NODE_TYPES.ImportDeclaration,
+					);
+					context.report({
+						node: existingImport ?? lastImport ?? node,
+						messageId: "missing-ccvalues-re-export",
+						data: { name },
+						fix(fixer) {
+							if (existingImport) {
+								return fixer.insertTextAfter(
+									existingImport,
+									`\nexport { ${name} };`,
+								);
+							}
+							const text = `import { ${name} } from "${generatedValuesModule}";\nexport { ${name} };`;
+							return lastImport
+								? fixer.insertTextAfter(lastImport, "\n" + text)
+								: fixer.insertTextBeforeRange(
+										[0, 0],
+										text + "\n",
+									);
+						},
+					});
+				}
+			},
 			CallExpression(node) {
+				if (isDefineCCValuesCall(node)) {
+					if (!isValuesFile(context.filename)) {
+						context.report({
+							node,
+							messageId: "define-outside-values-file",
+						});
+					}
+					return;
+				}
+
 				if (!isVHelperCall(node)) return;
 
 				for (const arg of node.arguments) {
@@ -79,13 +246,21 @@ export const consistentCCValueDefinitions: OxlintCompatibleRule = {
 	meta: {
 		docs: {
 			description:
-				"Disallows unnecessary `as const` in CC value definitions, since the V helper type parameters are already `const`-annotated",
+				"Enforces where and how CC values are defined: only in `.values.ts` files that start with the codegen header, never imported but re-exported by the CC file from `_CCValues.generated.js`, and without unnecessary `as const`",
 		},
 		type: "suggestion",
 		fixable: "code",
 		schema: [],
 		messages: {
 			"no-as-const": "Unnecessary `as const` in CC value definition.",
+			"define-outside-values-file":
+				"CC values must be defined in a `<name>CC.values.ts` file. Codegen only reads those files.",
+			"no-values-file-import":
+				"`.values.ts` files are not part of the build output. Import the CC values from `_CCValues.generated.js` instead.",
+			"missing-ccvalues-re-export":
+				"The CC values `{{name}}` must be re-exported from `_CCValues.generated.js`.",
+			"missing-values-file-header":
+				"`.values.ts` files must start with the comment that says they are not part of the build output.",
 		},
 	},
 	defaultOptions: [],
