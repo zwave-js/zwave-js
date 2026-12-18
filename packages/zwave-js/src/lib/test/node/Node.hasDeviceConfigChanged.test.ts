@@ -47,16 +47,22 @@ function makeNode(current: BytesView, cached: BytesView): ZWaveNode {
 }
 
 test("hasDeviceConfigChanged() returns false for identical hashes without normalizing the cached hash", async (t) => {
+	// Watch the comparison that parses and normalizes both hashes
 	const spy = sinon.spy(DeviceConfig, "areHashesEqual");
+
+	// For each hash version, a cached copy of the current hash means no change
 	for (const version of [0, 1, undefined] as const) {
 		const hash = await config.getHash(version);
 		const node = makeNode(hash, Bytes.from(hash));
 		t.expect(node.hasDeviceConfigChanged()).toBe(false);
 	}
+
+	// The normalizing comparison never ran
 	t.expect(spy.callCount).toBe(0);
 });
 
-test("hasDeviceConfigChanged() returns true when the config has changed", async (t) => {
+test("hasDeviceConfigChanged() returns true for a same-version hash of a changed config", async (t) => {
+	// For each hash version, a cached hash of the changed config means a change
 	for (const version of [0, 1, undefined] as const) {
 		const node = makeNode(
 			await config.getHash(version),
@@ -66,15 +72,19 @@ test("hasDeviceConfigChanged() returns true when the config has changed", async 
 	}
 });
 
-test("hasDeviceConfigChanged() returns false for a v2 hash with hidden: false", async (t) => {
+test("hasDeviceConfigChanged() returns false for a cached v2 hash that only adds hidden: false", async (t) => {
+	// The cached v2 hash differs from the v2 hash of the loaded config
 	t.expect(Bytes.view(brokenV2Hash).equals(await config.getHash(2))).toBe(
 		false,
 	);
+
+	// The node still reports an unchanged config
 	const node = makeNode(await config.getHash(), brokenV2Hash);
 	t.expect(node.hasDeviceConfigChanged()).toBe(false);
 });
 
 test("hasDeviceConfigChanged() returns false for an older hash version of the same config", async (t) => {
+	// A cached v2 or v3 hash of the same config means no change
 	for (const version of [2, 3] as const) {
 		const node = makeNode(
 			await config.getHash(),
@@ -85,9 +95,12 @@ test("hasDeviceConfigChanged() returns false for an older hash version of the sa
 });
 
 test("hasDeviceConfigChanged() returns true for an older hash version of a changed config", async (t) => {
+	// Cache a v3 hash of the changed config
 	const node = makeNode(
 		await config.getHash(),
 		await changedConfig.getHash(3),
 	);
+
+	// The node reports a changed config
 	t.expect(node.hasDeviceConfigChanged()).toBe(true);
 });
