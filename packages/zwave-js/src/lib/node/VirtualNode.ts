@@ -17,8 +17,8 @@ import {
 	type ValueMetadataNumeric,
 	ZWaveError,
 	ZWaveErrorCodes,
-	actuatorCCs,
 	getCCName,
+	isActuatorCC,
 	isSupervisionResult,
 	isZWaveError,
 	normalizeValueID,
@@ -31,6 +31,7 @@ import type { Driver } from "../driver/Driver.js";
 
 import type { ZWaveNode } from "./Node.js";
 import { VirtualEndpoint } from "./VirtualEndpoint.js";
+import { getUntranslatedValueIDs, translateValueID } from "./utils.js";
 
 export interface VirtualValueID extends TranslatedValueID {
 	/** The metadata that belongs to this virtual value ID */
@@ -290,9 +291,12 @@ export class VirtualNode extends VirtualEndpoint {
 			// }
 
 			// Take only the actuator values
-			const valueIDs: TranslatedValueID[] = pNode
-				.getDefinedValueIDs()
-				.filter((v) => actuatorCCs.includes(v.commandClass));
+			const valueIDs = getUntranslatedValueIDs(
+				this.driver,
+				pNode,
+				false,
+				isActuatorCC,
+			);
 			// And add them to the returned array if they aren't included yet or if the version is higher
 
 			for (const valueId of valueIDs) {
@@ -306,7 +310,7 @@ export class VirtualNode extends VirtualEndpoint {
 					!ret.has(mapKey) || ret.get(mapKey)!.ccVersion < ccVersion;
 				if (needsUpdate) {
 					ret.set(mapKey, {
-						...valueId,
+						...translateValueID(this.driver, pNode, valueId),
 						ccVersion,
 						metadata: {
 							...metadata,

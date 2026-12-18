@@ -234,41 +234,60 @@ export function translateValueID<T extends ValueID>(
 	endpoint: EndpointId,
 	valueId: T,
 ): T & TranslatedValueID {
-	// Try to retrieve the speaking CC name
-	const commandClassName = getCCName(valueId.commandClass);
-	const ret: T & TranslatedValueID = {
-		commandClassName,
-		...valueId,
-	};
-	const ccInstance = CommandClass.createInstanceUnchecked(
-		endpoint,
-		valueId.commandClass,
-	);
-	if (!ccInstance) {
-		throw new ZWaveError(
-			`Cannot translate a value ID for the non-implemented CC ${getCCName(
-				valueId.commandClass,
-			)}`,
-			ZWaveErrorCodes.CC_NotImplemented,
-		);
-	}
+	return translateValueIDs(ctx, endpoint, [valueId])[0];
+}
 
-	// Retrieve the speaking property name
-	ret.propertyName = ccInstance.translateProperty(
-		ctx,
-		valueId.property,
-		valueId.propertyKey,
-	);
-	// Try to retrieve the speaking property key
-	if (valueId.propertyKey != undefined) {
-		const propertyKey = ccInstance.translatePropertyKey(
+/**
+ * Enhances multiple value ids so they can be consumed better by applications
+ */
+export function translateValueIDs<T extends ValueID>(
+	ctx: GetValueDB,
+	endpoint: EndpointId,
+	valueIds: readonly T[],
+): (T & TranslatedValueID)[] {
+	// All value IDs of a CC share one instance, so translating must not change it
+	const ccInstances = new Map<CommandClasses, CommandClass>();
+	return valueIds.map((valueId) => {
+		// Try to retrieve the speaking CC name
+		const commandClassName = getCCName(valueId.commandClass);
+		const ret: T & TranslatedValueID = {
+			commandClassName,
+			...valueId,
+		};
+		let ccInstance = ccInstances.get(valueId.commandClass);
+		if (!ccInstance) {
+			ccInstance = CommandClass.createInstanceUnchecked(
+				endpoint,
+				valueId.commandClass,
+			);
+			if (!ccInstance) {
+				throw new ZWaveError(
+					`Cannot translate a value ID for the non-implemented CC ${getCCName(
+						valueId.commandClass,
+					)}`,
+					ZWaveErrorCodes.CC_NotImplemented,
+				);
+			}
+			ccInstances.set(valueId.commandClass, ccInstance);
+		}
+
+		// Retrieve the speaking property name
+		ret.propertyName = ccInstance.translateProperty(
 			ctx,
 			valueId.property,
 			valueId.propertyKey,
 		);
-		ret.propertyKeyName = propertyKey;
-	}
-	return ret;
+		// Try to retrieve the speaking property key
+		if (valueId.propertyKey != undefined) {
+			const propertyKey = ccInstance.translatePropertyKey(
+				ctx,
+				valueId.property,
+				valueId.propertyKey,
+			);
+			ret.propertyKeyName = propertyKey;
+		}
+		return ret;
+	});
 }
 
 /**
@@ -336,6 +355,30 @@ export function getDefinedValueIDsInternal(
 		& GetEndpoint<EndpointId & SupportsCC & ControlsCC>,
 	includeInternal: boolean = false,
 ): TranslatedValueID[] {
+	return translateValueIDs(
+		ctx,
+		node,
+		getUntranslatedValueIDs(ctx, node, includeInternal),
+	);
+}
+
+/**
+ * @internal
+ * Returns the untranslated value IDs that are defined on all endpoints of this node, optionally limited to some CCs
+ */
+export function getUntranslatedValueIDs(
+	ctx: HostIDs
+		& GetValueDB
+		& GetDeviceConfig
+		& GetSupportedCCVersion
+		& GetNode<NodeId & GetEndpoint<EndpointId & SupportsCC & ControlsCC>>,
+	node: NodeId
+		& SupportsCC
+		& ControlsCC
+		& GetEndpoint<EndpointId & SupportsCC & ControlsCC>,
+	includeInternal: boolean,
+	ccFilter?: (cc: CommandClasses) => boolean,
+): ValueID[] {
 	// The controller has no values. Even if some ended up in the cache somehow, do not return any.
 	if (node.id === ctx.ownNodeId) return [];
 
@@ -345,6 +388,7 @@ export function getDefinedValueIDsInternal(
 		EndpointId & SupportsCC & ControlsCC
 	>(ctx, node)) {
 		for (const cc of allCCs) {
+			if (ccFilter && !ccFilter(cc)) continue;
 			if (
 				// Create values only for supported CCs
 				endpoint.supportsCC(cc)
@@ -376,8 +420,7 @@ export function getDefinedValueIDsInternal(
 		ret = filterRootApplicationCCValueIDs(ret);
 	}
 
-	// Translate the remaining value IDs before exposing them to applications
-	return ret.map((id) => translateValueID(ctx, node, id));
+	return ret;
 }
 
 export function getSupportedNotificationEvents(

@@ -432,7 +432,7 @@ test("getValues() should ignore values from another node", (t) => {
 	}
 
 	// we're bypassing the index, so we need to fix that
-	valueDB["_index"] = valueDB["buildIndex"]();
+	valueDB["setIndex"](valueDB["buildIndex"]());
 
 	const actual = valueDB.getValues(requestedCC);
 	t.expect(actual.length).toBe(expected.length);
@@ -549,7 +549,7 @@ test("findValues() -> should ignore values from another node", (t) => {
 	}
 
 	// we're bypassing the index, so we need to fix that
-	valueDB["_index"] = valueDB["buildIndex"]();
+	valueDB["setIndex"](valueDB["buildIndex"]());
 
 	// The node has nodeID 2
 	const { nodeId, ...expected } = values[1];
@@ -668,7 +668,7 @@ test("getAllMetadata() -> should ignore values from another node", (t) => {
 	}
 
 	// we're bypassing the index, so we need to fix that
-	valueDB["_index"] = valueDB["buildIndex"]();
+	valueDB["setIndex"](valueDB["buildIndex"]());
 
 	const actual = valueDB.getAllMetadata(requestedCC);
 	t.expect(actual.length).toBe(expected.length);
@@ -789,7 +789,7 @@ test("findMetadata() -> should ignore metadata from another node", (t) => {
 	}
 
 	// we're bypassing the index, so we need to fix that
-	valueDB["_index"] = valueDB["buildIndex"]();
+	valueDB["setIndex"](valueDB["buildIndex"]());
 
 	// The node has nodeID 2
 	const expectedMeta = metadata[1];
@@ -994,6 +994,24 @@ test("keys that are invalid JSON should not cause a crash", (t) => {
 
 	t.expect(valueDB.getAllMetadata(44)).toStrictEqual([]);
 	t.expect(valueDB["_index"].size).toBe(0);
+});
+
+test("getValues() and getAllMetadata() should skip keys with a damaged CC or node ID", (t) => {
+	const keys = [
+		`{"nodeId":30,"commandClass":37x,"endpoint":0,"property":"currentValue"}`,
+		`{"nodeId":30,"commandClass": 37,"endpoint":0,"property":"currentValue"}`,
+		`{"nodeId":30,"commandClass":037,"endpoint":0,"property":"currentValue"}`,
+		`{"nodeId":30x,"commandClass":37,"endpoint":0,"property":"currentValue"}`,
+	];
+	const valueDB = new ValueDB(
+		30,
+		new Map(keys.map((k) => [k, 1])) as any,
+		new Map(keys.map((k) => [k, { type: "number" }])) as any,
+		new Set(keys),
+	);
+
+	t.expect(valueDB.getValues(37)).toStrictEqual([]);
+	t.expect(valueDB.getAllMetadata(37)).toStrictEqual([]);
 });
 
 test("valueEquals() -> should return true for primitive types with equal values", (t) => {
