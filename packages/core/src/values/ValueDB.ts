@@ -182,13 +182,13 @@ export class ValueDB extends TypedEventTarget<ValueDBEventCallbacks> {
 		this._indexByCC = new Map();
 		for (const key of keys) {
 			const cc = extractCCFromDBKeyFast(key);
-			if (cc != undefined && compareDBKeyFast(key, this.nodeId)) {
-				this.getCCIndex(cc).add(key);
+			if (cc != undefined && dbKeyBelongsToNode(key, this.nodeId)) {
+				this.getKeysForCC(cc).add(key);
 			}
 		}
 	}
 
-	private getCCIndex(cc: CommandClasses): Set<string> {
+	private getKeysForCC(cc: CommandClasses): Set<string> {
 		let ret = this._indexByCC.get(cc);
 		if (!ret) {
 			ret = new Set();
@@ -201,7 +201,7 @@ export class ValueDB extends TypedEventTarget<ValueDBEventCallbacks> {
 		this._index.add(key);
 		// Take the CC from the key text because JSON writes NaN and Infinity as null
 		const cc = extractCCFromDBKeyFast(key);
-		if (cc != undefined) this.getCCIndex(cc).add(key);
+		if (cc != undefined) this.getKeysForCC(cc).add(key);
 	}
 
 	private removeFromIndex(key: string): void {
@@ -213,10 +213,10 @@ export class ValueDB extends TypedEventTarget<ValueDBEventCallbacks> {
 	private buildIndex(): Set<string> {
 		const ret = new Set<string>();
 		for (const key of this._db.keys()) {
-			if (compareDBKeyFast(key, this.nodeId)) ret.add(key);
+			if (dbKeyBelongsToNode(key, this.nodeId)) ret.add(key);
 		}
 		for (const key of this._metadata.keys()) {
-			if (!ret.has(key) && compareDBKeyFast(key, this.nodeId)) {
+			if (!ret.has(key) && dbKeyBelongsToNode(key, this.nodeId)) {
 				ret.add(key);
 			}
 		}
@@ -650,8 +650,8 @@ export function dbKeyToValueIdFast(key: string): { nodeId: number } & ValueID {
 	}
 }
 
-/** Used to filter DB entries without JSON parsing */
-function compareDBKeyFast(key: string, nodeId: number): boolean {
+/** Checks without JSON parsing whether a DB key belongs to the given node */
+function dbKeyBelongsToNode(key: string, nodeId: number): boolean {
 	return key.includes(`{"nodeId":${nodeId},`);
 }
 
