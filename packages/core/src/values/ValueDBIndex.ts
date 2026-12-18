@@ -5,7 +5,7 @@ export interface IndexEntry {
 	readonly commandClass: CommandClasses;
 	readonly endpoint: number;
 	readonly property: string | number;
-	// Always an own property, so every entry has the same shape
+	// `propertyKey` is always an own property, so every entry has the same shape
 	readonly propertyKey: string | number | undefined;
 	readonly key: string;
 }
@@ -90,7 +90,7 @@ export class ValueDBIndex {
 	}
 
 	private readonly nodeId: number;
-	// Map and Set iterate in insertion order. Scans rely on it to return the order in which keys were added.
+	// Map and Set iterate in insertion order. Scans rely on this to return keys in the order they were added
 	private readonly byKey = new Map<string, IndexEntry>();
 	// Each set receives the same additions and removals as byKey
 	private readonly byCC = new Map<CommandClasses, Set<IndexEntry>>();
@@ -112,7 +112,7 @@ export class ValueDBIndex {
 		return this.byKey.values();
 	}
 
-	/** Returns the live set of entries of the CC. Callers must not change it. */
+	/** Returns the live set of entries of the CC. Callers must not change it */
 	public ofCC(cc: CommandClasses): ReadonlySet<IndexEntry> | undefined {
 		return this.byCC.get(cc);
 	}

@@ -4,7 +4,7 @@ import { normalizeValueID } from "./ValueDB.js";
 import { type IndexEntry, ValueDBIndex, parseDBKey } from "./ValueDBIndex.js";
 import type { ValueID } from "./_Types.js";
 
-// Same as ValueDB's valueIdToDBKey
+// `toDBKey` writes the same keys as valueIdToDBKey in ValueDB.ts
 function toDBKey(nodeId: number, valueId: ValueID): string {
 	return JSON.stringify({ nodeId, ...normalizeValueID(valueId) });
 }
@@ -37,6 +37,8 @@ test("parseDBKey() returns the normalized value ID of every key valueIdToDBKey w
 		{ commandClass: 37, property: "\ud800", propertyKey: "ä\u{1f600}" },
 		{ commandClass: 37, property: ',"commandClass":38,' },
 	];
+
+	// Every written key parses to the node ID and the normalized value ID
 	for (const valueId of valueIds) {
 		const key = toDBKey(7, valueId);
 		// The key stores -0 as 0
@@ -56,7 +58,7 @@ test("parseDBKey() returns the normalized value ID of every key valueIdToDBKey w
 		});
 	}
 
-	// -0 is written as 0
+	// A key written from -0 parses to +0
 	const parsed = parseDBKey(toDBKey(7, { commandClass: 37, property: -0 }));
 	t.expect(Object.is(parsed?.entry.property, 0)).toBe(true);
 });
@@ -90,6 +92,8 @@ test("parseDBKey() rejects keys that valueIdToDBKey does not write", (t) => {
 		`garbage`,
 		``,
 	];
+
+	// parseDBKey rejects each of them
 	for (const key of keys) {
 		t.expect(parseDBKey(key), key).toBeUndefined();
 	}
@@ -109,6 +113,7 @@ test("parseDBKey() accepts a corrupted key only if valueIdToDBKey writes it back
 	const replacements = '0123456789.-+eE",:{}[] \\nx'.split("");
 	const random = createRandom(4711);
 	let accepted = 0;
+	// Replace, insert or remove one character of a valid key 3000 times
 	for (let i = 0; i < 3000; i++) {
 		const original = toDBKey(10 + (i % 3), valueIds[i % valueIds.length]);
 		const pos = Math.floor(random() * original.length);
@@ -123,6 +128,7 @@ test("parseDBKey() accepts a corrupted key only if valueIdToDBKey writes it back
 			key = original.slice(0, pos) + original.slice(pos + 1);
 		}
 
+		// An accepted key must be what toDBKey writes for the parsed IDs
 		const parsed = parseDBKey(key);
 		if (!parsed) continue;
 		accepted++;
@@ -142,6 +148,7 @@ test("ValueDBIndex keeps each CC set equal to the index filtered by that CC, in 
 		items[Math.floor(random() * items.length)];
 	const ccs = [32, 37, 38, 37.5, 112];
 	const properties = [0, 1, "1", "currentValue", 'q"x'];
+	// Build a pool of keys of node 5, one key of node 6 and two keys parseDBKey rejects
 	const keyPool: string[] = [];
 	for (const commandClass of ccs) {
 		for (const endpoint of [0, 1]) {
@@ -165,12 +172,14 @@ test("ValueDBIndex keeps each CC set equal to the index filtered by that CC, in 
 	);
 
 	function check(index: ValueDBIndex, expectedKeys: string[]): void {
+		// The index holds the expected keys in order
 		const keys = [...index.keys()];
 		t.expect(keys).toStrictEqual(expectedKeys);
 		t.expect(index.size).toBe(expectedKeys.length);
 		const entries = [...index.entries()];
 		t.expect(entries.map((e) => e.key)).toStrictEqual(keys);
 
+		// Each CC set holds the same entries in the same order as the filtered index
 		const byCC = index["byCC"] as Map<number, Set<IndexEntry>>;
 		const ccsInIndex = new Set(entries.map((e) => e.commandClass));
 		t.expect(new Set(byCC.keys())).toStrictEqual(ccsInIndex);
@@ -185,9 +194,10 @@ test("ValueDBIndex keeps each CC set equal to the index filtered by that CC, in 
 		}
 	}
 
+	// Apply random adds, deletes and clears to the index and to two reference sets
 	for (let c = 0; c < 20; c++) {
 		const index = new ValueDBIndex(5);
-		// The reference: a Set with the keys this node can parse, as base's _index without damaged keys
+		// `expected` holds the added keys of node 5 that parseDBKey accepts, in the order they were added
 		const expected = new Set<string>();
 		const rejected = new Set<string>();
 		for (let s = 0; s < 200; s++) {
@@ -206,13 +216,15 @@ test("ValueDBIndex keeps each CC set equal to the index filtered by that CC, in 
 				expected.clear();
 				rejected.clear();
 			}
+			// The index matches both reference sets after every step
 			check(index, [...expected]);
 			t.expect(new Set(index.rejectedKeys())).toStrictEqual(rejected);
 		}
 	}
 });
 
-test("ValueDBIndex.fromKeys() indexes the keys in the given order", (t) => {
+test("ValueDBIndex.fromKeys() indexes the node's valid keys in the given order and rejects the others", (t) => {
+	// Mix valid keys of node 5 with a key parseDBKey rejects and a key of node 55
 	const keys = [
 		toDBKey(5, { commandClass: 38, property: "targetValue" }),
 		toDBKey(5, { commandClass: 37, property: "currentValue" }),
@@ -221,6 +233,8 @@ test("ValueDBIndex.fromKeys() indexes the keys in the given order", (t) => {
 		toDBKey(55, { commandClass: 38, property: "currentValue" }),
 	];
 	const index = ValueDBIndex.fromKeys(5, keys);
+
+	// The valid keys keep their order and the other two are rejected
 	t.expect([...index.keys()]).toStrictEqual([keys[0], keys[1], keys[3]]);
 	t.expect([...index.ofCC(38)!].map((e) => e.key)).toStrictEqual([
 		keys[0],
