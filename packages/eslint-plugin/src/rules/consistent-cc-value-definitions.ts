@@ -58,6 +58,87 @@ function isDefineCCValuesCall(node: TSESTree.CallExpression): boolean {
 	);
 }
 
+/** Returns the module specifier of a top-level import or re-export */
+function getModuleSource(
+	stmt: TSESTree.ProgramStatement,
+): TSESTree.StringLiteral | undefined {
+	switch (stmt.type) {
+		case AST_NODE_TYPES.ImportDeclaration:
+		case AST_NODE_TYPES.ExportAllDeclaration:
+			return stmt.source;
+		case AST_NODE_TYPES.ExportNamedDeclaration:
+			return stmt.source ?? undefined;
+		case AST_NODE_TYPES.TSImportEqualsDeclaration:
+			if (
+				stmt.moduleReference.type
+				=== AST_NODE_TYPES.TSExternalModuleReference
+			) {
+				return stmt.moduleReference.expression;
+			}
+	}
+}
+
+/** Finds the value import of the given name from _CCValues.generated.js */
+function findGeneratedImport(
+	body: TSESTree.ProgramStatement[],
+	name: string,
+): { declaration: TSESTree.ImportDeclaration; local: string } | undefined {
+	for (const stmt of body) {
+		if (
+			stmt.type !== AST_NODE_TYPES.ImportDeclaration
+			|| stmt.source.value !== generatedValuesModule
+			|| stmt.importKind === "type"
+		) {
+			continue;
+		}
+		for (const spec of stmt.specifiers) {
+			if (
+				spec.type === AST_NODE_TYPES.ImportSpecifier
+				&& spec.importKind !== "type"
+				&& spec.imported.type === AST_NODE_TYPES.Identifier
+				&& spec.imported.name === name
+			) {
+				return { declaration: stmt, local: spec.local.name };
+			}
+		}
+	}
+}
+
+function isImportedName(
+	body: TSESTree.ProgramStatement[],
+	name: string,
+): boolean {
+	return body.some(
+		(stmt) =>
+			stmt.type === AST_NODE_TYPES.ImportDeclaration
+			&& stmt.specifiers.some((spec) => spec.local.name === name),
+	);
+}
+
+/** Checks whether the CC values with the given name are exported as values from _CCValues.generated.js */
+function isReExportedFromGenerated(
+	body: TSESTree.ProgramStatement[],
+	name: string,
+): boolean {
+	const localName = findGeneratedImport(body, name)?.local;
+	return body.some(
+		(stmt) =>
+			stmt.type === AST_NODE_TYPES.ExportNamedDeclaration
+			&& stmt.exportKind !== "type"
+			&& stmt.specifiers.some(
+				(spec) =>
+					spec.exportKind !== "type"
+					&& spec.exported.type === AST_NODE_TYPES.Identifier
+					&& spec.exported.name === name
+					&& spec.local.type === AST_NODE_TYPES.Identifier
+					&& (stmt.source
+						? stmt.source.value === generatedValuesModule
+							&& spec.local.name === name
+						: spec.local.name === localName),
+			),
+	);
+}
+
 function isVHelperCall(node: TSESTree.CallExpression): boolean {
 	return (
 		node.callee.type === AST_NODE_TYPES.MemberExpression
@@ -70,140 +151,46 @@ function isVHelperCall(node: TSESTree.CallExpression): boolean {
 
 export const consistentCCValueDefinitions: OxlintCompatibleRule = {
 	createOnce(context) {
-		function checkImportSource(
-			source: TSESTree.Node | null | undefined,
-		): void {
-			if (source?.type === AST_NODE_TYPES.TSLiteralType) {
-				source = source.literal;
-			}
-			if (
-				source?.type === AST_NODE_TYPES.Literal
-				&& typeof source.value === "string"
-				&& isValuesFileImport(source.value)
-			) {
-				context.report({
-					node: source,
-					messageId: "no-values-file-import",
-				});
-			}
-		}
-
-		// State for checking that a CC file re-exports the values of its .values.ts file.
-		// `importsFromGenerated` maps local names of value imports to the imported names.
-		let expectedReExports: string[] = [];
-		const importsFromGenerated = new Map<
-			string,
-			{ imported: string; declaration: TSESTree.ImportDeclaration }
-		>();
-		const reExported = new Set<string>();
-		const localExports = new Map<string, string>();
-
 		return {
 			Program(node) {
-				expectedReExports = [];
-				importsFromGenerated.clear();
-				reExported.clear();
-				localExports.clear();
-
-				if (!isValuesFile(context.filename)) {
-					if (context.filename.endsWith("CC.ts")) {
-						expectedReExports = getDefinedCCValuesNames(
-							context.filename,
-						);
-					}
-					return;
-				}
-
-				if (context.sourceCode.text.startsWith(valuesFileHeader)) {
-					return;
-				}
-				context.report({
-					node,
-					loc: { line: 1, column: 0 },
-					messageId: "missing-values-file-header",
-					fix(fixer) {
-						return fixer.insertTextBeforeRange(
-							[0, 0],
-							valuesFileHeader + "\n",
-						);
-					},
-				});
-			},
-			ImportDeclaration(node) {
-				checkImportSource(node.source);
 				if (
-					node.source.value !== generatedValuesModule
-					|| node.importKind === "type"
+					isValuesFile(context.filename)
+					&& !context.sourceCode.text.startsWith(valuesFileHeader)
 				) {
-					return;
-				}
-				for (const spec of node.specifiers) {
-					if (
-						spec.type !== AST_NODE_TYPES.ImportSpecifier
-						|| spec.importKind === "type"
-						|| spec.imported.type !== AST_NODE_TYPES.Identifier
-					) {
-						continue;
-					}
-					importsFromGenerated.set(spec.local.name, {
-						imported: spec.imported.name,
-						declaration: node,
+					context.report({
+						node,
+						loc: { line: 1, column: 0 },
+						messageId: "missing-values-file-header",
+						fix(fixer) {
+							return fixer.insertTextBeforeRange(
+								[0, 0],
+								valuesFileHeader + "\n",
+							);
+						},
 					});
 				}
-			},
-			ExportNamedDeclaration(node) {
-				checkImportSource(node.source);
-				if (node.exportKind === "type") return;
-				for (const spec of node.specifiers) {
-					if (
-						spec.exportKind === "type"
-						|| spec.exported.type !== AST_NODE_TYPES.Identifier
-						|| spec.local.type !== AST_NODE_TYPES.Identifier
-					) {
-						continue;
-					}
-					if (node.source?.value === generatedValuesModule) {
-						if (spec.local.name === spec.exported.name) {
-							reExported.add(spec.exported.name);
-						}
-					} else if (!node.source) {
-						localExports.set(spec.exported.name, spec.local.name);
-					}
-				}
-			},
-			TSImportEqualsDeclaration(node) {
-				if (
-					node.moduleReference.type
-					=== AST_NODE_TYPES.TSExternalModuleReference
-				) {
-					checkImportSource(node.moduleReference.expression);
-				}
-			},
-			TSImportType(node) {
-				checkImportSource(node.source ?? node.argument);
-			},
-			ExportAllDeclaration(node) {
-				checkImportSource(node.source);
-			},
-			ImportExpression(node) {
-				checkImportSource(node.source);
-			},
-			"Program:exit"(node) {
-				for (const name of expectedReExports) {
-					const exportedLocal = localExports.get(name);
-					if (
-						reExported.has(name)
-						|| (exportedLocal != undefined
-							&& importsFromGenerated.get(exportedLocal)?.imported
-								=== name)
-					) {
-						continue;
-					}
 
-					const localImport = importsFromGenerated.get(name);
+				for (const stmt of node.body) {
+					const source = getModuleSource(stmt);
+					if (source && isValuesFileImport(source.value)) {
+						context.report({
+							node: source,
+							messageId: "no-values-file-import",
+						});
+					}
+				}
+
+				if (!context.filename.endsWith("CC.ts")) return;
+				for (const name of getDefinedCCValuesNames(context.filename)) {
+					if (isReExportedFromGenerated(node.body, name)) continue;
+
+					const generatedImport = findGeneratedImport(
+						node.body,
+						name,
+					);
 					const existingImport =
-						localImport?.imported === name
-							? localImport.declaration
+						generatedImport?.local === name
+							? generatedImport.declaration
 							: undefined;
 					const lastImport = node.body.findLast(
 						(stmt) =>
@@ -215,7 +202,7 @@ export const consistentCCValueDefinitions: OxlintCompatibleRule = {
 						data: { name },
 						// Adding an import would duplicate the local name
 						fix:
-							localImport && !existingImport
+							!existingImport && isImportedName(node.body, name)
 								? undefined
 								: (fixer) => {
 										if (existingImport) {
