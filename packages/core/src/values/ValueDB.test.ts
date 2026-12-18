@@ -390,6 +390,33 @@ test("getValues() should return all values stored for the given CC", (t) => {
 	t.expect(actual).toStrictEqual(expected);
 });
 
+test("new ValueDB() without an index indexes only the keys of its own node, not those of nodes 12 and 21", (t) => {
+	// Fill the shared DBs with keys of node 2, of nodes 12 and 21, and a driver key without a node ID
+	const key = (nodeId: number, property: string) =>
+		JSON.stringify({
+			nodeId,
+			commandClass: CommandClasses.Basic,
+			endpoint: 0,
+			property,
+		});
+	const values = new Map<string, unknown>([
+		[key(12, "a"), 1],
+		[key(2, "b"), 2],
+		[key(21, "c"), 3],
+		["uuid", "abc"],
+	]);
+	const metadata = new Map<string, ValueMetadata>([
+		[key(21, "d"), ValueMetadata.Any],
+		[key(2, "e"), ValueMetadata.Any],
+	]);
+
+	// Create the value DB of node 2 without passing its keys
+	const valueDB = new ValueDB(2, values as any, metadata as any);
+
+	// The index holds the keys of node 2 from both DBs
+	t.expect([...valueDB["_index"]]).toStrictEqual([key(2, "b"), key(2, "e")]);
+});
+
 test("getValues() should ignore values from another node", (t) => {
 	const { valueDB } = setup();
 	// Create values for node 2, which owns the DB, and for node 1
