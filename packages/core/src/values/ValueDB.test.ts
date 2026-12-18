@@ -390,7 +390,7 @@ test("getValues() should return all values stored for the given CC", (t) => {
 	t.expect(actual).toStrictEqual(expected);
 });
 
-test("new ValueDB() without an index indexes only the keys of its own node, not those of nodes 12 and 21", (t) => {
+test("new ValueDB() without own keys should index the keys of node 2 from DBs shared with nodes 12 and 21", (t) => {
 	// Fill the shared DBs with keys of node 2, of nodes 12 and 21, and a driver key without a node ID
 	const key = (nodeId: number, property: string) =>
 		JSON.stringify({

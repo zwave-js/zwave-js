@@ -205,14 +205,12 @@ export class ValueDB extends TypedEventTarget<ValueDBEventCallbacks> {
 
 	/** Adds the keys of this node from both DBs to the index */
 	private buildIndex(): void {
-		// valueIdToDBKey writes the node ID first, so every key of this node starts with this prefix.
-		// Keep indexOf here because startsWith took 30 % longer for all nodes on Node 24.
 		const prefix = `{"nodeId":${this.nodeId},`;
 		for (const key of this._db.keys()) {
-			if (key.indexOf(prefix) === 0) this.addToIndex(key);
+			if (key.startsWith(prefix)) this.addToIndex(key);
 		}
 		for (const key of this._metadata.keys()) {
-			if (key.indexOf(prefix) === 0) this.addToIndex(key);
+			if (key.startsWith(prefix)) this.addToIndex(key);
 		}
 	}
 
