@@ -5,6 +5,8 @@ import {
 	isZWaveError,
 } from "@zwave-js/core";
 import {
+	Bytes,
+	type BytesView,
 	type JSONObject,
 	getErrorMessage,
 	getenv,
@@ -26,6 +28,7 @@ import { PACKAGE_VERSION } from "./_version.js";
 import {
 	ConditionalDeviceConfig,
 	type DeviceConfig,
+	type DeviceConfigHashVersion,
 	type DeviceConfigIndex,
 	type FulltextDeviceConfigIndex,
 	generatePriorityDeviceIndex,
@@ -33,6 +36,7 @@ import {
 	loadDeviceIndexInternal,
 	loadFulltextDeviceIndexInternal,
 } from "./devices/DeviceConfig.js";
+import type { DeviceID } from "./devices/shared.js";
 import {
 	type SyncExternalConfigDirResult,
 	getDeviceEntryPredicate,
@@ -41,13 +45,51 @@ import {
 } from "./utils.js";
 
 /**
- * Shares parsed device config files between the lookups for many nodes.
+ * Shares parsed device config files and device config hashes between the lookups for many nodes.
  * Every lookup builds its config from its own copy of the parsed file, so no two configs share an object.
  * Use one instance for a single pass over all nodes. It does not see files that change on disk during its lifetime.
  */
 export class DeviceConfigLookupCache {
 	/** @internal */
 	public readonly files = new Map<string, Promise<JSONObject>>();
+	private readonly hashes = new Map<string, Promise<BytesView>>();
+
+	/** Returns the hash of a device config that was looked up with this cache and evaluated for `deviceId` */
+	public async getHash(
+		config: DeviceConfig,
+		deviceId: DeviceID,
+		version?: DeviceConfigHashVersion,
+	): Promise<BytesView> {
+		const key = JSON.stringify([
+			config.filename,
+			version,
+			deviceId.manufacturerId,
+			deviceId.productType,
+			deviceId.productId,
+			deviceId.firmwareVersion,
+			deviceId.sdkVersion,
+		]);
+		const hash = getOrAddPromise(this.hashes, key, () =>
+			config.getHash(version),
+		);
+		return Bytes.from(await hash);
+	}
+}
+
+/** Returns the promise stored under `key` or stores a new one. A promise that rejects is removed again. */
+function getOrAddPromise<T>(
+	map: Map<string, Promise<T>>,
+	key: string,
+	create: () => Promise<T>,
+): Promise<T> {
+	const existing = map.get(key);
+	if (existing) return existing;
+	const promise = create();
+	map.set(key, promise);
+	promise.catch(() => {
+		if (map.get(key) === promise) map.delete(key);
+	});
+	return promise;
 }
 
 export interface ConfigManagerOptions {
@@ -359,22 +401,15 @@ export class ConfigManager {
 						{ rootDir, fallbackDirs },
 					);
 				}
-				const key = `${rootDir}\0${filePath}`;
-				let json = lookupCache.files.get(key);
-				if (!json) {
-					const read = readJsonWithTemplate(fs, filePath, [
-						rootDir,
-						...(fallbackDirs ?? []),
-					]);
-					lookupCache.files.set(key, read);
-					// Remove a failed read so the next lookup reads the file again
-					read.catch(() => {
-						if (lookupCache.files.get(key) === read) {
-							lookupCache.files.delete(key);
-						}
-					});
-					json = read;
-				}
+				const json = getOrAddPromise(
+					lookupCache.files,
+					`${rootDir}\0${filePath}`,
+					() =>
+						readJsonWithTemplate(fs, filePath, [
+							rootDir,
+							...(fallbackDirs ?? []),
+						]),
+				);
 				return new ConditionalDeviceConfig(
 					filePath,
 					isEmbedded,
