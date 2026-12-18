@@ -1166,14 +1166,14 @@ test("removeValue() then setValue() moves the key to the end, unless the key sti
 	valueDB.removeValue(b);
 	valueDB.setValue(b, 2);
 
-	// b keeps its slot because its key never left the DB
+	// The key of b keeps its slot because its metadata stayed in the DB
 	t.expect(properties(valueDB.getValues(cc))).toStrictEqual([
 		["b", undefined],
 		["c", undefined],
 		["a", undefined],
 	]);
 
-	// Remove and set again one of several interleaved properties of the Meter CC
+	// Store three interleaved Meter values, then remove value1 and set it again
 	const meter = CommandClasses.Meter;
 	const value1 = { commandClass: meter, property: "value", propertyKey: 1 };
 	const value2 = { commandClass: meter, property: "value", propertyKey: 2 };
@@ -1366,7 +1366,7 @@ test("scans skip a key that was deleted from the DB directly, and setValue() put
 	// Set b again
 	valueDB.setValue(b, 2);
 
-	// b is back between a and c
+	// The value scan returns b between a and c again
 	t.expect(properties(valueDB.getValues(cc))).toStrictEqual([
 		["a", undefined],
 		["b", undefined],
@@ -1456,7 +1456,7 @@ test("keys with a CC that is not an integer are found under that CC", (t) => {
 		metadata.set(key, ValueMetadata.Any);
 	}
 
-	// The scans of each CC find its key, and the scans of CC 37 and CC 0 find nothing
+	// The scans of each CC find its key, and getValues() finds nothing for CC 37 and CC 0
 	for (const useOwnKeys of [false, true]) {
 		const valueDB = createValueDB(2, values, metadata, useOwnKeys);
 		for (const cc of [37.5, 1e-7]) {
@@ -1525,7 +1525,7 @@ test("keys that are not written by valueIdToDBKey appear in no scan and are dele
 		`{"nodeId":30,"commandClass":37,"endpoint<\u0011\u0000"property":"x"}`,
 		`{"nodeId":30,"commandClass":37,"endpoint":0,"prop`,
 	];
-	// indexDBsByNode reads the node ID with parseInt, so only ownKeys contains `damagedNodeId`
+	// `indexDBsByNode` reads the node ID with parseInt, so only ownKeys contains `damagedNodeId`
 	const damagedNodeId = `{"nodeId":30x,"commandClass":37,"endpoint":0,"property":"currentValue"}`;
 	const valid = `{"nodeId":30,"commandClass":37,"endpoint":0,"property":"currentValue"}`;
 
@@ -1570,7 +1570,7 @@ test("keys that are not written by valueIdToDBKey appear in no scan and are dele
 		// Clear the value DB
 		valueDB.clear();
 
-		// clear() deletes every key in the index and emits events only for the valid key
+		// Every key the value DB read for node 30 is gone, and only the valid key caused events
 		const deleted = useOwnKeys ? keys : [...damaged, valid];
 		for (const key of deleted) {
 			t.expect(values.has(key), key).toBe(false);
