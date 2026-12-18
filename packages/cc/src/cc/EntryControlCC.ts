@@ -6,7 +6,6 @@ import {
 	MessagePriority,
 	type MessageRecord,
 	type SupervisionResult,
-	ValueMetadata,
 	type WithAddress,
 	ZWaveError,
 	ZWaveErrorCodes,
@@ -52,7 +51,6 @@ import {
 	implementedVersion,
 	useSupervision,
 } from "../lib/CommandClassDecorators.js";
-import { V } from "../lib/Values.js";
 import {
 	EntryControlCommand,
 	EntryControlDataTypes,
@@ -61,37 +59,8 @@ import {
 import type { CCEncodingContext, CCParsingContext } from "../lib/traits.js";
 import * as ccUtils from "../lib/utils.js";
 
-export const EntryControlCCValues = V.defineCCValues(
-	CommandClasses["Entry Control"],
-	{
-		...V.staticProperty("keyCacheSize", {
-			...ValueMetadata.UInt8,
-			label: "Key cache size",
-			description:
-				"Number of character that must be stored before sending",
-			min: 1,
-			max: 32,
-		}),
-		...V.staticProperty("keyCacheTimeout", {
-			...ValueMetadata.UInt8,
-			label: "Key cache timeout",
-			unit: "seconds",
-			description:
-				"How long the key cache must wait for additional characters",
-			min: 1,
-			max: 10,
-		}),
-		...V.staticProperty("supportedDataTypes", undefined, {
-			internal: true,
-		}),
-		...V.staticProperty("supportedEventTypes", undefined, {
-			internal: true,
-		}),
-		...V.staticProperty("supportedKeys", undefined, {
-			internal: true,
-		}),
-	},
-);
+import { EntryControlCCValues } from "./_CCValues.generated.js";
+export { EntryControlCCValues };
 
 @API(CommandClasses["Entry Control"])
 export class EntryControlCCAPI extends CCAPI {

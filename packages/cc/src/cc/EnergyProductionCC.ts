@@ -4,7 +4,6 @@ import {
 	type MaybeNotKnown,
 	type MessageOrCCLogEntry,
 	MessagePriority,
-	ValueMetadata,
 	type WithAddress,
 	encodeFloatWithScale,
 	parseFloatWithScale,
@@ -35,7 +34,6 @@ import {
 	expectedCCResponse,
 	implementedVersion,
 } from "../lib/CommandClassDecorators.js";
-import { V } from "../lib/Values.js";
 import {
 	EnergyProductionCommand,
 	EnergyProductionParameter,
@@ -44,23 +42,8 @@ import {
 } from "../lib/_Types.js";
 import type { CCEncodingContext, CCParsingContext } from "../lib/traits.js";
 
-export const EnergyProductionCCValues = V.defineCCValues(
-	CommandClasses["Energy Production"],
-	{
-		...V.dynamicPropertyAndKeyWithName(
-			"value",
-			"value",
-			(parameter: EnergyProductionParameter) => parameter,
-			({ property, propertyKey }) =>
-				property === "value" && typeof propertyKey === "number",
-			(parameter: EnergyProductionParameter) => ({
-				...ValueMetadata.ReadOnlyNumber,
-				label: getEnumMemberName(EnergyProductionParameter, parameter),
-				// unit and ccSpecific are set dynamically
-			}),
-		),
-	},
-);
+import { EnergyProductionCCValues } from "./_CCValues.generated.js";
+export { EnergyProductionCCValues };
 
 @API(CommandClasses["Energy Production"])
 export class EnergyProductionCCAPI extends CCAPI {

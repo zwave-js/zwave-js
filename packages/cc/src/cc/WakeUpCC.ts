@@ -40,37 +40,11 @@ import {
 	implementedVersion,
 	useSupervision,
 } from "../lib/CommandClassDecorators.js";
-import { V } from "../lib/Values.js";
 import { WakeUpCommand } from "../lib/_Types.js";
 import type { CCEncodingContext, CCParsingContext } from "../lib/traits.js";
 
-export const WakeUpCCValues = V.defineCCValues(CommandClasses["Wake Up"], {
-	...V.staticProperty(
-		"controllerNodeId",
-		{
-			...ValueMetadata.ReadOnly,
-			label: "Node ID of the controller",
-		},
-		{
-			supportsEndpoints: false,
-		},
-	),
-	...V.staticProperty(
-		"wakeUpInterval",
-		{
-			...ValueMetadata.UInt24,
-			label: "Wake Up interval",
-		},
-		{
-			supportsEndpoints: false,
-		},
-	),
-	...V.staticProperty("wakeUpOnDemandSupported", undefined, {
-		internal: true,
-		supportsEndpoints: false,
-		minVersion: 3,
-	}),
-});
+import { WakeUpCCValues } from "./_CCValues.generated.js";
+export { WakeUpCCValues };
 
 @API(CommandClasses["Wake Up"])
 export class WakeUpCCAPI extends CCAPI {

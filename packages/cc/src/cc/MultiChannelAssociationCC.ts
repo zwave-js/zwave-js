@@ -36,7 +36,6 @@ import {
 	implementedVersion,
 	useSupervision,
 } from "../lib/CommandClassDecorators.js";
-import { V } from "../lib/Values.js";
 import {
 	type AssociationAddress,
 	type EndpointAddress,
@@ -46,40 +45,8 @@ import type { CCEncodingContext, CCParsingContext } from "../lib/traits.js";
 import * as ccUtils from "../lib/utils.js";
 
 import { AssociationCCValues } from "./AssociationCC.js";
-
-export const MultiChannelAssociationCCValues = V.defineCCValues(
-	CommandClasses["Multi Channel Association"],
-	{
-		...V.staticProperty("groupCount", undefined, { internal: true }),
-		...V.dynamicPropertyAndKeyWithName(
-			"maxNodes",
-			"maxNodes",
-			(groupId: number) => groupId,
-			({ property, propertyKey }) =>
-				property === "maxNodes" && typeof propertyKey === "number",
-			undefined,
-			{ internal: true },
-		),
-		...V.dynamicPropertyAndKeyWithName(
-			"nodeIds",
-			"nodeIds",
-			(groupId: number) => groupId,
-			({ property, propertyKey }) =>
-				property === "nodeIds" && typeof propertyKey === "number",
-			undefined,
-			{ internal: true },
-		),
-		...V.dynamicPropertyAndKeyWithName(
-			"endpoints",
-			"endpoints",
-			(groupId: number) => groupId,
-			({ property, propertyKey }) =>
-				property === "endpoints" && typeof propertyKey === "number",
-			undefined,
-			{ internal: true },
-		),
-	},
-);
+import { MultiChannelAssociationCCValues } from "./_CCValues.generated.js";
+export { MultiChannelAssociationCCValues };
 
 function endpointAddressesToString(
 	endpoints: readonly EndpointAddress[],

@@ -5,7 +5,6 @@ import {
 	type MessageOrCCLogEntry,
 	MessagePriority,
 	type SupervisionResult,
-	ValueMetadata,
 	type WithAddress,
 	encodeBitMask,
 	enumValuesToMetadataStates,
@@ -45,24 +44,14 @@ import {
 	implementedVersion,
 	useSupervision,
 } from "../lib/CommandClassDecorators.js";
-import { V } from "../lib/Values.js";
 import {
 	HumidityControlMode,
 	HumidityControlModeCommand,
 } from "../lib/_Types.js";
 import type { CCEncodingContext, CCParsingContext } from "../lib/traits.js";
 
-export const HumidityControlModeCCValues = V.defineCCValues(
-	CommandClasses["Humidity Control Mode"],
-	{
-		...V.staticProperty("mode", {
-			...ValueMetadata.UInt8,
-			states: enumValuesToMetadataStates(HumidityControlMode),
-			label: "Humidity control mode",
-		}),
-		...V.staticProperty("supportedModes", undefined, { internal: true }),
-	},
-);
+import { HumidityControlModeCCValues } from "./_CCValues.generated.js";
+export { HumidityControlModeCCValues };
 
 @API(CommandClasses["Humidity Control Mode"])
 export class HumidityControlModeCCAPI extends CCAPI {

@@ -25,41 +25,18 @@ import {
 	expectedCCResponse,
 	implementedVersion,
 } from "../lib/CommandClassDecorators.js";
-import { V } from "../lib/Values.js";
 import {
 	ZWavePlusCommand,
 	ZWavePlusNodeType,
 	ZWavePlusRoleType,
 } from "../lib/_Types.js";
 import type { CCEncodingContext, CCParsingContext } from "../lib/traits.js";
-
 // SDS13782 The advertised Z-Wave Plus Version, Role Type and Node Type information values
 // MUST be identical for the Root Device and all Multi Channel End Points
 // --> We only access endpoint 0
 
-export const ZWavePlusCCValues = V.defineCCValues(
-	CommandClasses["Z-Wave Plus Info"],
-	{
-		...V.staticProperty("zwavePlusVersion", undefined, {
-			supportsEndpoints: false,
-			internal: true,
-		}),
-		...V.staticProperty("nodeType", undefined, {
-			supportsEndpoints: false,
-			internal: true,
-		}),
-		...V.staticProperty("roleType", undefined, {
-			supportsEndpoints: false,
-			internal: true,
-		}),
-		...V.staticProperty("userIcon", undefined, {
-			internal: true,
-		}),
-		...V.staticProperty("installerIcon", undefined, {
-			internal: true,
-		}),
-	},
-);
+import { ZWavePlusCCValues } from "./_CCValues.generated.js";
+export { ZWavePlusCCValues };
 
 // @noSetValueAPI This CC is read-only
 

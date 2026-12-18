@@ -6,7 +6,6 @@ import {
 	MessagePriority,
 	type Scale,
 	type SupervisionResult,
-	ValueMetadata,
 	type ValueMetadataNumeric,
 	type WithAddress,
 	ZWaveError,
@@ -53,7 +52,6 @@ import {
 	implementedVersion,
 	useSupervision,
 } from "../lib/CommandClassDecorators.js";
-import { V } from "../lib/Values.js";
 import {
 	type HumidityControlSetpointCapabilities,
 	HumidityControlSetpointCommand,
@@ -62,44 +60,8 @@ import {
 } from "../lib/_Types.js";
 import type { CCEncodingContext, CCParsingContext } from "../lib/traits.js";
 
-export const HumidityControlSetpointCCValues = V.defineCCValues(
-	CommandClasses["Humidity Control Setpoint"],
-	{
-		...V.staticProperty("supportedSetpointTypes", undefined, {
-			internal: true,
-		}),
-		...V.dynamicPropertyAndKeyWithName(
-			"setpoint",
-			"setpoint",
-			(setpointType: number) => setpointType,
-			({ property, propertyKey }) =>
-				property === "setpoint" && typeof propertyKey === "number",
-			(setpointType: number) => ({
-				// This is the base metadata that will be extended on the fly
-				...ValueMetadata.Number,
-				label: `Setpoint (${getEnumMemberName(
-					HumidityControlSetpointType,
-					setpointType,
-				)})`,
-				ccSpecific: { setpointType },
-			}),
-		),
-		...V.dynamicPropertyAndKeyWithName(
-			"setpointScale",
-			"setpointScale",
-			(setpointType: number) => setpointType,
-			({ property, propertyKey }) =>
-				property === "setpointScale" && typeof propertyKey === "number",
-			(setpointType: number) => ({
-				...ValueMetadata.ReadOnlyUInt8,
-				label: `Setpoint scale (${getEnumMemberName(
-					HumidityControlSetpointType,
-					setpointType,
-				)})`,
-			}),
-		),
-	},
-);
+import { HumidityControlSetpointCCValues } from "./_CCValues.generated.js";
+export { HumidityControlSetpointCCValues };
 
 function getScale(scale: number): Scale {
 	return getNamedScale("humidity", scale as any) ?? getUnknownScale(scale);

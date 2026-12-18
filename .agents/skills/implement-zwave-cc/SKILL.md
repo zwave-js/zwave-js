@@ -17,10 +17,11 @@ This skill guides the implementation of new Z-Wave Command Classes (CCs) in the 
 Command Classes are implemented in `packages/cc/src/cc/` as TypeScript files. Each CC file typically contains:
 
 1. Helper functions for parsing/encoding (CC-specific)
-2. CC Values definitions
-3. API class (for controlling nodes)
-4. Base CC class (with interview logic)
-5. Individual command classes (Get, Set, Report for each command pair)
+2. API class (for controlling nodes)
+3. Base CC class (with interview logic)
+4. Individual command classes (Get, Set, Report for each command pair)
+
+The CC values are defined in a separate `<name>CC.values.ts` file next to the CC file. See [CC Values Definition](#cc-values-definition).
 
 **Reference implementations:**
 
@@ -131,9 +132,29 @@ Values store CC state in the driver's value DB. There are two categories:
 
 When unclear, discuss with the developer on a case-by-case basis.
 
+### Where Values Are Defined
+
+The values of `MyCommandClassCC.ts` are defined in `MyCommandClassCC.values.ts`. That file is not part of the build output. `yarn workspace @zwave-js/cc run codegen` compiles it into `_CCValues.generated.ts`, and the CC file re-exports the result:
+
+```typescript
+// MyCommandClassCC.ts
+import { MyCommandClassCCValues } from "./_CCValues.generated.js";
+export { MyCommandClassCCValues };
+```
+
+Nothing may import from a `.values.ts` file. Start each one with this comment:
+
+```typescript
+// This file is not part of the build output.
+// Codegen compiles the definitions below into _CCValues.generated.ts.
+```
+
+Run codegen after every change to a `.values.ts` file.
+
 ### Value Definition Patterns
 
 ```typescript
+// MyCommandClassCC.values.ts
 export const MyCommandClassCCValues = V.defineCCValues(
 	CommandClasses["My Command Class"],
 	{
@@ -176,8 +197,10 @@ export const MyCommandClassCCValues = V.defineCCValues(
 	},
 );
 
-// autoCreate function checks if feature was reported as supported
-export function shouldAutoCreateOptionalFeatureValue(
+// autoCreate function checks if feature was reported as supported.
+// Codegen copies functions like this into _CCValues.generated.ts,
+// so they must be declared in the .values.ts file.
+function shouldAutoCreateOptionalFeatureValue(
 	ctx: GetValueDB,
 	endpoint: EndpointId,
 ): boolean {
@@ -191,7 +214,7 @@ export function shouldAutoCreateOptionalFeatureValue(
 }
 ```
 
-**Reference:** See `DoorLockCC.ts` for comprehensive `autoCreate` examples.
+**Reference:** See `DoorLockCC.values.ts` for comprehensive `autoCreate` examples.
 
 ## Version Handling
 
@@ -476,17 +499,20 @@ validatePayload(raw.payload.length >= 10);
    - [ ] Add type interfaces for options and data structures
    - [ ] Add any needed enums (report reasons, actions, etc.)
 
-2. **CC File** (`packages/cc/src/cc/MyCommandClassCC.ts`)
-   - [ ] Helper functions for parsing/encoding (if needed)
+2. **CC Values** (`packages/cc/src/cc/MyCommandClassCC.values.ts`)
    - [ ] CC Values definition with appropriate `internal`/`minVersion`/`autoCreate`
+
+3. **CC File** (`packages/cc/src/cc/MyCommandClassCC.ts`)
+   - [ ] Helper functions for parsing/encoding (if needed)
+   - [ ] Re-export of the CC values from `./_CCValues.generated.js`
    - [ ] API class with `supportsCommand()` and all methods
    - [ ] Base CC class with `interview()` and optionally `refreshValues()`
    - [ ] All command classes (Get, Set, Report for each command pair)
 
-3. **Generate Exports**
+4. **Generate Exports and Values**
    - [ ] Run `yarn workspace @zwave-js/cc run codegen`
 
-4. **Validation**
+5. **Validation**
    - [ ] Run `yarn build @zwave-js/cc`
    - [ ] Run `yarn fmt`
    - [ ] Run `yarn lint:ts:fix`

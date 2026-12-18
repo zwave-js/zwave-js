@@ -6,7 +6,6 @@ import {
 	MessagePriority,
 	type MessageRecord,
 	type SupervisionResult,
-	ValueMetadata,
 	type WithAddress,
 	ZWaveError,
 	ZWaveErrorCodes,
@@ -33,20 +32,11 @@ import {
 	implementedVersion,
 	useSupervision,
 } from "../lib/CommandClassDecorators.js";
-import { V } from "../lib/Values.js";
 import { LanguageCommand } from "../lib/_Types.js";
 import type { CCEncodingContext, CCParsingContext } from "../lib/traits.js";
 
-export const LanguageCCValues = V.defineCCValues(CommandClasses.Language, {
-	...V.staticProperty("language", {
-		...ValueMetadata.ReadOnlyString,
-		label: "Language code",
-	}),
-	...V.staticProperty("country", {
-		...ValueMetadata.ReadOnlyString,
-		label: "Country code",
-	}),
-});
+import { LanguageCCValues } from "./_CCValues.generated.js";
+export { LanguageCCValues };
 
 // @noSetValueAPI It doesn't make sense
 

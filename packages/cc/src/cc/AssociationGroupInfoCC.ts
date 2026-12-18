@@ -42,7 +42,6 @@ import {
 	expectedCCResponse,
 	implementedVersion,
 } from "../lib/CommandClassDecorators.js";
-import { V } from "../lib/Values.js";
 import {
 	AssociationGroupInfoCommand,
 	AssociationGroupInfoProfile,
@@ -51,41 +50,8 @@ import type { CCEncodingContext, CCParsingContext } from "../lib/traits.js";
 
 import { AssociationCC } from "./AssociationCC.js";
 import { MultiChannelAssociationCC } from "./MultiChannelAssociationCC.js";
-
-export const AssociationGroupInfoCCValues = V.defineCCValues(
-	CommandClasses["Association Group Information"],
-	{
-		...V.staticProperty("hasDynamicInfo", undefined, { internal: true }),
-		...V.dynamicPropertyAndKeyWithName(
-			"groupName",
-			"name",
-			(groupId: number) => groupId,
-			({ property, propertyKey }) =>
-				property === "name" && typeof propertyKey === "number",
-			undefined,
-			{ internal: true },
-		),
-		...V.dynamicPropertyAndKeyWithName(
-			"groupInfo",
-			"info",
-			(groupId: number) => groupId,
-			({ property, propertyKey }) =>
-				property === "info" && typeof propertyKey === "number",
-			undefined,
-			{ internal: true },
-		),
-		...V.dynamicPropertyAndKeyWithName(
-			"commands",
-			"issuedCommands",
-			(groupId: number) => groupId,
-			({ property, propertyKey }) =>
-				property === "issuedCommands"
-				&& typeof propertyKey === "number",
-			undefined,
-			{ internal: true },
-		),
-	},
-);
+import { AssociationGroupInfoCCValues } from "./_CCValues.generated.js";
+export { AssociationGroupInfoCCValues };
 
 // @noSetValueAPI This CC only has get-type commands
 

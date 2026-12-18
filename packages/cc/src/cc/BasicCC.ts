@@ -17,7 +17,6 @@ import {
 	type SupervisionResult,
 	type SupportsCC,
 	type ValueID,
-	ValueMetadata,
 	type WithAddress,
 	maybeUnknownToString,
 	parseMaybeNumber,
@@ -57,51 +56,11 @@ import {
 	implementedVersion,
 	useSupervision,
 } from "../lib/CommandClassDecorators.js";
-import { V } from "../lib/Values.js";
 import { BasicCommand } from "../lib/_Types.js";
 import type { CCEncodingContext, CCParsingContext } from "../lib/traits.js";
 
-export const BasicCCValues = V.defineCCValues(CommandClasses.Basic, {
-	...V.staticProperty("currentValue", {
-		...ValueMetadata.ReadOnlyLevel,
-		label: "Current value",
-	}),
-	...V.staticProperty("targetValue", {
-		...ValueMetadata.UInt8,
-		label: "Target value",
-	}),
-	...V.staticProperty(
-		"duration",
-		{
-			...ValueMetadata.ReadOnlyDuration,
-			label: "Remaining duration",
-		},
-		{
-			minVersion: 2,
-		},
-	),
-
-	...V.staticProperty("restorePrevious", {
-		...ValueMetadata.WriteOnlyBoolean,
-		label: "Restore previous value",
-		states: {
-			true: "Restore",
-		},
-	}),
-
-	...V.staticPropertyWithName(
-		"compatEvent",
-		"event",
-		{
-			...ValueMetadata.ReadOnlyUInt8,
-			label: "Event value",
-		},
-		{
-			stateful: false,
-			autoCreate: false,
-		},
-	),
-});
+import { BasicCCValues } from "./_CCValues.generated.js";
+export { BasicCCValues };
 
 @API(CommandClasses.Basic)
 export class BasicCCAPI extends CCAPI {

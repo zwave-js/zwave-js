@@ -10,11 +10,9 @@ import {
 	type SupervisionResult,
 	type SupportsCC,
 	UNKNOWN_STATE,
-	ValueMetadata,
 	type WithAddress,
 	ZWaveError,
 	ZWaveErrorCodes,
-	enumValuesToMetadataStates,
 	logList,
 	logText,
 	maybeUnknownToString,
@@ -63,7 +61,6 @@ import {
 	implementedVersion,
 	useSupervision,
 } from "../lib/CommandClassDecorators.js";
-import { V } from "../lib/Values.js";
 import {
 	BarrierOperatorCommand,
 	BarrierState,
@@ -73,54 +70,8 @@ import {
 import type { CCEncodingContext, CCParsingContext } from "../lib/traits.js";
 
 import { ApplicationStatusCCRejectedRequest } from "./ApplicationStatusCC.js";
-
-export const BarrierOperatorCCValues = V.defineCCValues(
-	CommandClasses["Barrier Operator"],
-	{
-		...V.staticProperty("supportedSubsystemTypes", undefined, {
-			internal: true,
-		}),
-
-		...V.staticProperty("position", {
-			...ValueMetadata.ReadOnlyUInt8,
-			label: "Barrier Position",
-			unit: "%",
-			max: 100,
-		}),
-
-		...V.staticProperty("targetState", {
-			...ValueMetadata.UInt8,
-			label: "Target Barrier State",
-			states: enumValuesToMetadataStates(BarrierState, [
-				BarrierState.Open,
-				BarrierState.Closed,
-			]),
-		}),
-
-		...V.staticProperty("currentState", {
-			...ValueMetadata.ReadOnlyUInt8,
-			label: "Current Barrier State",
-			states: enumValuesToMetadataStates(BarrierState),
-		}),
-
-		...V.dynamicPropertyAndKeyWithName(
-			"signalingState",
-			"signalingState",
-			(subsystemType: SubsystemType) => subsystemType,
-			({ property, propertyKey }) =>
-				property === "signalingState"
-				&& typeof propertyKey === "number",
-			(subsystemType: SubsystemType) => ({
-				...ValueMetadata.UInt8,
-				label: `Signaling State (${getEnumMemberName(
-					SubsystemType,
-					subsystemType,
-				)})`,
-				states: enumValuesToMetadataStates(SubsystemState),
-			}),
-		),
-	},
-);
+import { BarrierOperatorCCValues } from "./_CCValues.generated.js";
+export { BarrierOperatorCCValues };
 
 @API(CommandClasses["Barrier Operator"])
 export class BarrierOperatorCCAPI extends CCAPI {

@@ -9,7 +9,6 @@ import {
 	type MessageRecord,
 	type SupervisionResult,
 	UNKNOWN_STATE,
-	ValueMetadata,
 	type WithAddress,
 	encodeMaybeBoolean,
 	maybeUnknownToString,
@@ -49,32 +48,11 @@ import {
 	implementedVersion,
 	useSupervision,
 } from "../lib/CommandClassDecorators.js";
-import { V } from "../lib/Values.js";
 import { BinarySwitchCommand } from "../lib/_Types.js";
 import type { CCEncodingContext, CCParsingContext } from "../lib/traits.js";
 
-export const BinarySwitchCCValues = V.defineCCValues(
-	CommandClasses["Binary Switch"],
-	{
-		...V.staticProperty("currentValue", {
-			...ValueMetadata.ReadOnlyBoolean,
-			label: "Current value",
-		}),
-		...V.staticProperty("targetValue", {
-			...ValueMetadata.Boolean,
-			label: "Target value",
-			valueChangeOptions: ["transitionDuration"],
-		}),
-		...V.staticProperty(
-			"duration",
-			{
-				...ValueMetadata.ReadOnlyDuration,
-				label: "Remaining duration",
-			},
-			{ minVersion: 2 },
-		),
-	},
-);
+import { BinarySwitchCCValues } from "./_CCValues.generated.js";
+export { BinarySwitchCCValues };
 
 @API(CommandClasses["Binary Switch"])
 export class BinarySwitchCCAPI extends CCAPI {

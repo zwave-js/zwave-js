@@ -4,7 +4,6 @@ import {
 	type MaybeNotKnown,
 	type MessageOrCCLogEntry,
 	type SupervisionResult,
-	ValueMetadata,
 	type WithAddress,
 	validatePayload,
 } from "@zwave-js/core";
@@ -27,34 +26,14 @@ import {
 	implementedVersion,
 	useSupervision,
 } from "../lib/CommandClassDecorators.js";
-import { V } from "../lib/Values.js";
 import {
 	BasicWindowCoveringCommand,
 	type LevelChangeDirection,
 } from "../lib/_Types.js";
 import type { CCEncodingContext, CCParsingContext } from "../lib/traits.js";
 
-export const BasicWindowCoveringCCValues = V.defineCCValues(
-	CommandClasses["Basic Window Covering"],
-	{
-		...V.staticProperty("levelChangeUp", {
-			...ValueMetadata.WriteOnlyBoolean,
-			label: "Open",
-			states: {
-				true: "Start",
-				false: "Stop",
-			},
-		}),
-		...V.staticProperty("levelChangeDown", {
-			...ValueMetadata.WriteOnlyBoolean,
-			label: "Close",
-			states: {
-				true: "Start",
-				false: "Stop",
-			},
-		}),
-	},
-);
+import { BasicWindowCoveringCCValues } from "./_CCValues.generated.js";
+export { BasicWindowCoveringCCValues };
 
 @API(CommandClasses["Basic Window Covering"])
 export class BasicWindowCoveringCCAPI extends CCAPI {

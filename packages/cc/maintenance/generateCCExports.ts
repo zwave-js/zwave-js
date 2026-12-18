@@ -1,5 +1,5 @@
 /*!
- * This script generates the exports for all utility types from `src/lib/commandclass/*CC.ts`
+ * This script generates the exports for all utility types from `src/cc/*CC.ts`
  */
 
 import path from "node:path";
@@ -70,11 +70,12 @@ export async function generateCCExportsFile(
 			if (!relativePath.startsWith("cc/")) {
 				continue;
 			}
-			// Ignore test files and the index
+			// Ignore test files, the index and the input files for codegen
 			if (
 				relativePath.endsWith(".test.ts")
 				|| relativePath.endsWith("index.ts")
 				|| relativePath.includes(".generated.")
+				|| relativePath.endsWith(".values.ts")
 			) {
 				continue;
 			}
@@ -126,12 +127,19 @@ export async function generateCCExportsFile(
 					);
 				} else if (
 					ts.isExportDeclaration(node)
-					&& hasPublicAPIComment(node, sourceFile)
 					&& node.exportClause
 					&& ts.isNamedExports(node.exportClause)
 				) {
-					// Also include all re-exports from other locations in the project
+					// Include re-exports marked with @publicAPI
+					// and the xyzCCValues const from _CCValues.generated.ts
+					const isPublicAPI = hasPublicAPIComment(node, sourceFile);
 					for (const exportSpecifier of node.exportClause.elements) {
+						if (
+							!isPublicAPI
+							&& !exportSpecifier.name.text.endsWith("CCValues")
+						) {
+							continue;
+						}
 						addExport(
 							sourceFile.fileName,
 							exportSpecifier.name.text,
@@ -144,11 +152,7 @@ export async function generateCCExportsFile(
 						(m) => m.kind === ts.SyntaxKind.ExportKeyword,
 					)
 					// Export consts marked with @publicAPI
-					&& (hasPublicAPIComment(node, sourceFile)
-						// and the xyzCCValues const
-						|| node.declarationList.declarations.some((d) =>
-							d.name.getText().endsWith("CCValues"),
-						))
+					&& hasPublicAPIComment(node, sourceFile)
 				) {
 					for (const variable of node.declarationList.declarations) {
 						if (ts.isIdentifier(variable.name)) {

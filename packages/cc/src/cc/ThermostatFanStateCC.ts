@@ -5,9 +5,7 @@ import {
 	type MessageOrCCLogEntry,
 	MessagePriority,
 	type MessageRecord,
-	ValueMetadata,
 	type WithAddress,
-	enumValuesToMetadataStates,
 	validatePayload,
 } from "@zwave-js/core";
 import { Bytes, getEnumMemberName } from "@zwave-js/shared";
@@ -34,23 +32,14 @@ import {
 	expectedCCResponse,
 	implementedVersion,
 } from "../lib/CommandClassDecorators.js";
-import { V } from "../lib/Values.js";
 import {
 	ThermostatFanState,
 	ThermostatFanStateCommand,
 } from "../lib/_Types.js";
 import type { CCEncodingContext, CCParsingContext } from "../lib/traits.js";
 
-export const ThermostatFanStateCCValues = V.defineCCValues(
-	CommandClasses["Thermostat Fan State"],
-	{
-		...V.staticPropertyWithName("fanState", "state", {
-			...ValueMetadata.ReadOnlyUInt8,
-			states: enumValuesToMetadataStates(ThermostatFanState),
-			label: "Thermostat fan state",
-		}),
-	},
-);
+import { ThermostatFanStateCCValues } from "./_CCValues.generated.js";
+export { ThermostatFanStateCCValues };
 
 @API(CommandClasses["Thermostat Fan State"])
 export class ThermostatFanStateCCAPI extends CCAPI {

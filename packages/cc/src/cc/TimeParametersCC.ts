@@ -9,7 +9,6 @@ import {
 	MessagePriority,
 	type SupervisionResult,
 	type SupportsCC,
-	ValueMetadata,
 	type WithAddress,
 	formatDate,
 	validatePayload,
@@ -42,19 +41,11 @@ import {
 	implementedVersion,
 	useSupervision,
 } from "../lib/CommandClassDecorators.js";
-import { V } from "../lib/Values.js";
 import { TimeParametersCommand } from "../lib/_Types.js";
 import type { CCEncodingContext, CCParsingContext } from "../lib/traits.js";
 
-export const TimeParametersCCValues = V.defineCCValues(
-	CommandClasses["Time Parameters"],
-	{
-		...V.staticProperty("dateAndTime", {
-			...ValueMetadata.Any,
-			label: "Date and Time",
-		}),
-	},
-);
+import { TimeParametersCCValues } from "./_CCValues.generated.js";
+export { TimeParametersCCValues };
 
 /**
  * Determines if the node expects local time instead of UTC.

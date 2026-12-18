@@ -7,7 +7,6 @@ import {
 	MessagePriority,
 	type MessageRecord,
 	type SupervisionResult,
-	ValueMetadata,
 	type WithAddress,
 	ZWaveError,
 	ZWaveErrorCodes,
@@ -43,44 +42,11 @@ import {
 	implementedVersion,
 	useSupervision,
 } from "../lib/CommandClassDecorators.js";
-import { V } from "../lib/Values.js";
 import { SoundSwitchCommand, type ToneId } from "../lib/_Types.js";
 import type { CCEncodingContext, CCParsingContext } from "../lib/traits.js";
 
-export const SoundSwitchCCValues = V.defineCCValues(
-	CommandClasses["Sound Switch"],
-	{
-		...V.staticProperty("volume", {
-			...ValueMetadata.UInt8,
-			min: 0,
-			max: 100,
-			unit: "%",
-			label: "Volume",
-			allowManualEntry: true,
-			states: {
-				0: "default",
-			},
-		}),
-		...V.staticProperty("toneId", {
-			...ValueMetadata.UInt8,
-			label: "Play Tone",
-			valueChangeOptions: ["volume"],
-		}),
-		...V.staticProperty("defaultVolume", {
-			...ValueMetadata.Number,
-			min: 0,
-			max: 100,
-			unit: "%",
-			label: "Default volume",
-		}),
-		...V.staticProperty("defaultToneId", {
-			...ValueMetadata.Number,
-			min: 1,
-			max: 254,
-			label: "Default tone ID",
-		}),
-	},
-);
+import { SoundSwitchCCValues } from "./_CCValues.generated.js";
+export { SoundSwitchCCValues };
 
 @API(CommandClasses["Sound Switch"])
 export class SoundSwitchCCAPI extends CCAPI {

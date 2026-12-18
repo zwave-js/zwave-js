@@ -6,7 +6,6 @@ import {
 	MessagePriority,
 	type MessageRecord,
 	type SupervisionResult,
-	ValueMetadata,
 	type WithAddress,
 	ZWaveError,
 	ZWaveErrorCodes,
@@ -48,35 +47,11 @@ import {
 	implementedVersion,
 	useSupervision,
 } from "../lib/CommandClassDecorators.js";
-import { V } from "../lib/Values.js";
 import { ThermostatFanMode, ThermostatFanModeCommand } from "../lib/_Types.js";
 import type { CCEncodingContext, CCParsingContext } from "../lib/traits.js";
 
-export const ThermostatFanModeCCValues = V.defineCCValues(
-	CommandClasses["Thermostat Fan Mode"],
-	{
-		...V.staticPropertyWithName(
-			"turnedOff",
-			"off",
-			{
-				...ValueMetadata.Boolean,
-				label: "Thermostat fan turned off",
-			},
-			{ minVersion: 3 },
-		),
-		...V.staticPropertyWithName("fanMode", "mode", {
-			...ValueMetadata.UInt8,
-			states: enumValuesToMetadataStates(ThermostatFanMode),
-			label: "Thermostat fan mode",
-		}),
-		...V.staticPropertyWithName(
-			"supportedFanModes",
-			"supportedModes",
-			undefined,
-			{ internal: true },
-		),
-	},
-);
+import { ThermostatFanModeCCValues } from "./_CCValues.generated.js";
+export { ThermostatFanModeCCValues };
 
 @API(CommandClasses["Thermostat Fan Mode"])
 export class ThermostatFanModeCCAPI extends CCAPI {

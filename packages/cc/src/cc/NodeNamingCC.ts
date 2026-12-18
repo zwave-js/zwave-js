@@ -5,7 +5,6 @@ import {
 	type MessageOrCCLogEntry,
 	MessagePriority,
 	type SupervisionResult,
-	ValueMetadata,
 	type WithAddress,
 	validatePayload,
 } from "@zwave-js/core";
@@ -45,31 +44,11 @@ import {
 	implementedVersion,
 	useSupervision,
 } from "../lib/CommandClassDecorators.js";
-import { V } from "../lib/Values.js";
 import { NodeNamingAndLocationCommand } from "../lib/_Types.js";
 import type { CCEncodingContext, CCParsingContext } from "../lib/traits.js";
 
-export const NodeNamingAndLocationCCValues = V.defineCCValues(
-	CommandClasses["Node Naming and Location"],
-	{
-		...V.staticProperty(
-			"name",
-			{
-				...ValueMetadata.String,
-				label: "Node name",
-			},
-			{ supportsEndpoints: false },
-		),
-		...V.staticProperty(
-			"location",
-			{
-				...ValueMetadata.String,
-				label: "Node location",
-			},
-			{ supportsEndpoints: false },
-		),
-	},
-);
+import { NodeNamingAndLocationCCValues } from "./_CCValues.generated.js";
+export { NodeNamingAndLocationCCValues };
 
 function isASCII(str: string): boolean {
 	return /^[\x00-\x7F]*$/.test(str);
