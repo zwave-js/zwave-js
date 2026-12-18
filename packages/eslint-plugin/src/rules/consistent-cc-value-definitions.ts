@@ -34,14 +34,13 @@ function isValuesFile(filename: string): boolean {
 
 const generatedValuesModule = "./_CCValues.generated.js";
 
-/** Returns the names of the CC values defined in the `.values.ts` file next to the given CC file */
-function getDefinedCCValuesNames(ccFilename: string): string[] {
+/** Returns the name of the CC values defined in the `.values.ts` file next to the given CC file */
+function getDefinedCCValuesName(ccFilename: string): string | undefined {
 	const valuesFilename = ccFilename.replace(/\.ts$/, ".values.ts");
-	if (!fs.existsSync(valuesFilename)) return [];
-	const text = fs.readFileSync(valuesFilename, "utf8");
-	return [
-		...text.matchAll(/^export const (\w+)\b[^=]*=\s*V\.defineCCValues\b/gm),
-	].map((m) => m[1]);
+	if (!fs.existsSync(valuesFilename)) return;
+	return /^export const (\w+)\b[^=]*=\s*V\.defineCCValues\b/m.exec(
+		fs.readFileSync(valuesFilename, "utf8"),
+	)?.[1];
 }
 
 function isValuesFileImport(source: string): boolean {
@@ -58,42 +57,17 @@ function isDefineCCValuesCall(node: TSESTree.CallExpression): boolean {
 	);
 }
 
-/** Returns the module specifier of a top-level import or re-export */
-function getModuleSource(
-	stmt: TSESTree.ProgramStatement,
-): TSESTree.StringLiteral | undefined {
-	switch (stmt.type) {
-		case AST_NODE_TYPES.ImportDeclaration:
-		case AST_NODE_TYPES.ExportAllDeclaration:
-			return stmt.source;
-		case AST_NODE_TYPES.ExportNamedDeclaration:
-			return stmt.source ?? undefined;
-		case AST_NODE_TYPES.TSImportEqualsDeclaration:
-			if (
-				stmt.moduleReference.type
-				=== AST_NODE_TYPES.TSExternalModuleReference
-			) {
-				return stmt.moduleReference.expression;
-			}
-	}
-}
-
 /** Checks for `import { name } from "./_CCValues.generated.js";` */
 function isCCValuesImport(
-	stmt: TSESTree.ProgramStatement | undefined,
+	node: TSESTree.ImportDeclaration,
 	name: string,
-): stmt is TSESTree.ImportDeclaration {
-	if (
-		stmt?.type !== AST_NODE_TYPES.ImportDeclaration
-		|| stmt.source.value !== generatedValuesModule
-		|| stmt.importKind === "type"
-		|| stmt.specifiers.length !== 1
-	) {
-		return false;
-	}
-	const spec = stmt.specifiers[0];
+): boolean {
+	const spec = node.specifiers[0];
 	return (
-		spec.type === AST_NODE_TYPES.ImportSpecifier
+		node.source.value === generatedValuesModule
+		&& node.importKind !== "type"
+		&& node.specifiers.length === 1
+		&& spec.type === AST_NODE_TYPES.ImportSpecifier
 		&& spec.importKind !== "type"
 		&& spec.imported.type === AST_NODE_TYPES.Identifier
 		&& spec.imported.name === name
@@ -103,43 +77,19 @@ function isCCValuesImport(
 
 /** Checks for `export { name };` */
 function isCCValuesExport(
-	stmt: TSESTree.ProgramStatement | undefined,
+	node: TSESTree.ExportNamedDeclaration,
 	name: string,
 ): boolean {
-	if (
-		stmt?.type !== AST_NODE_TYPES.ExportNamedDeclaration
-		|| stmt.source
-		|| stmt.exportKind === "type"
-		|| stmt.specifiers.length !== 1
-	) {
-		return false;
-	}
-	const spec = stmt.specifiers[0];
+	const spec = node.specifiers[0];
 	return (
-		spec.exportKind !== "type"
+		!node.source
+		&& node.exportKind !== "type"
+		&& node.specifiers.length === 1
+		&& spec.exportKind !== "type"
 		&& spec.local.type === AST_NODE_TYPES.Identifier
 		&& spec.local.name === name
 		&& spec.exported.type === AST_NODE_TYPES.Identifier
 		&& spec.exported.name === name
-	);
-}
-
-/** Checks whether a top-level import or export statement contains the given name */
-function containsName(stmt: TSESTree.ProgramStatement, name: string): boolean {
-	if (
-		stmt.type !== AST_NODE_TYPES.ImportDeclaration
-		&& stmt.type !== AST_NODE_TYPES.ExportNamedDeclaration
-	) {
-		return false;
-	}
-	return stmt.specifiers.some((spec) =>
-		[
-			spec.local,
-			"imported" in spec ? spec.imported : undefined,
-			"exported" in spec ? spec.exported : undefined,
-		].some(
-			(id) => id?.type === AST_NODE_TYPES.Identifier && id.name === name,
-		),
 	);
 }
 
@@ -155,8 +105,34 @@ function isVHelperCall(node: TSESTree.CallExpression): boolean {
 
 export const consistentCCValueDefinitions: OxlintCompatibleRule = {
 	createOnce(context) {
+		let ccValuesName: string | undefined;
+		let ccValuesImport: TSESTree.ImportDeclaration | undefined;
+		let hasCCValuesExport = false;
+
+		function checkModuleSource(source: TSESTree.Node | null): void {
+			if (
+				source?.type === AST_NODE_TYPES.Literal
+				&& typeof source.value === "string"
+				&& isValuesFileImport(source.value)
+			) {
+				context.report({
+					node: source,
+					messageId: "no-values-file-import",
+				});
+			}
+		}
+
 		return {
+			before() {
+				ccValuesName = undefined;
+				ccValuesImport = undefined;
+				hasCCValuesExport = false;
+			},
 			Program(node) {
+				if (context.filename.endsWith("CC.ts")) {
+					ccValuesName = getDefinedCCValuesName(context.filename);
+				}
+
 				if (
 					isValuesFile(context.filename)
 					&& !context.sourceCode.text.startsWith(valuesFileHeader)
@@ -173,68 +149,55 @@ export const consistentCCValueDefinitions: OxlintCompatibleRule = {
 						},
 					});
 				}
-
-				for (const stmt of node.body) {
-					const source = getModuleSource(stmt);
-					if (source && isValuesFileImport(source.value)) {
-						context.report({
-							node: source,
-							messageId: "no-values-file-import",
-						});
-					}
+			},
+			ImportDeclaration(node) {
+				checkModuleSource(node.source);
+				if (ccValuesName && isCCValuesImport(node, ccValuesName)) {
+					ccValuesImport = node;
 				}
-
-				if (!context.filename.endsWith("CC.ts")) return;
-				for (const name of getDefinedCCValuesNames(context.filename)) {
-					const importIndex = node.body.findIndex((stmt) =>
-						isCCValuesImport(stmt, name),
-					);
-					if (
-						importIndex !== -1
-						&& isCCValuesExport(node.body[importIndex + 1], name)
-					) {
-						continue;
-					}
-
-					const existingImport = node.body[importIndex] as
-						| TSESTree.ImportDeclaration
-						| undefined;
-					const lastImport = node.body.findLast(
-						(stmt) =>
-							stmt.type === AST_NODE_TYPES.ImportDeclaration,
-					);
-					// Only fix files that contain no other form of this import or export
-					const canFix = node.body.every(
-						(stmt) =>
-							stmt === existingImport
-							|| !containsName(stmt, name),
-					);
-					context.report({
-						node: existingImport ?? lastImport ?? node,
-						messageId: "missing-ccvalues-re-export",
-						data: { name },
-						fix: canFix
-							? (fixer) => {
-									if (existingImport) {
-										return fixer.insertTextAfter(
-											existingImport,
-											`\nexport { ${name} };`,
-										);
-									}
-									const text = `import { ${name} } from "${generatedValuesModule}";\nexport { ${name} };`;
-									return lastImport
-										? fixer.insertTextAfter(
-												lastImport,
-												"\n" + text,
-											)
-										: fixer.insertTextBeforeRange(
-												[0, 0],
-												text + "\n",
-											);
-								}
-							: undefined,
-					});
+			},
+			ExportNamedDeclaration(node) {
+				checkModuleSource(node.source);
+				// The export must directly follow the import
+				if (
+					ccValuesName
+					&& ccValuesImport
+					&& isCCValuesExport(node, ccValuesName)
+					&& context.sourceCode.text
+						.slice(ccValuesImport.range[1], node.range[0])
+						.trim() === ""
+				) {
+					hasCCValuesExport = true;
 				}
+			},
+			ExportAllDeclaration(node) {
+				checkModuleSource(node.source);
+			},
+			TSImportEqualsDeclaration(node) {
+				if (
+					node.moduleReference.type
+					=== AST_NODE_TYPES.TSExternalModuleReference
+				) {
+					checkModuleSource(node.moduleReference.expression);
+				}
+			},
+			"Program:exit"(node) {
+				if (!ccValuesName || hasCCValuesExport) return;
+
+				const name = ccValuesName;
+				const importNode = ccValuesImport;
+				context.report({
+					node: importNode ?? node,
+					messageId: "missing-ccvalues-re-export",
+					data: { name },
+					fix: importNode
+						? (fixer) =>
+								fixer.insertTextAfter(
+									importNode,
+									`\nexport { ${name} };`,
+								)
+						: undefined,
+				});
 			},
 			CallExpression(node) {
 				if (isDefineCCValuesCall(node)) {
