@@ -182,4 +182,7 @@ test("A lookup cache computes a hash again after computing it failed", async (t)
 	t.expect(await lookupCache.getHash(config, deviceId)).toStrictEqual(
 		expected,
 	);
+
+	await lookupCache.getHash(config, deviceId);
+	t.expect(config.getHash).toHaveBeenCalledTimes(2);
 }, 60000);
