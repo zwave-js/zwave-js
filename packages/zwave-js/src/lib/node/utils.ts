@@ -364,12 +364,10 @@ export function getDefinedValueIDsInternal(
 
 /**
  * @internal
- * Returns the value IDs that are defined on all endpoints of this node, before translation.
+ * Returns the value IDs that are defined on all endpoints of the given node, without translating them.
  * `ccFilter` limits the result to the CCs for which it returns `true`.
  *
- * `getDefinedValueIDsInternal` translates all of the result.
- * `VirtualNode.getDefinedValueIDs` uses `ccFilter` to collect only the actuator CC value IDs of each physical node.
- * It merges them across nodes and translates only the ones it keeps.
+ * Use this to select value IDs first and translate only the selected ones, because translating is the slow part.
  */
 export function getUntranslatedValueIDs(
 	ctx: HostIDs
