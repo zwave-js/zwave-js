@@ -167,25 +167,51 @@ export class ValueDB extends TypedEventTarget<ValueDBEventCallbacks> {
 		this._db = valueDB;
 		this._metadata = metadataDB;
 
-		this._index = ownKeys ?? this.buildIndex();
+		if (ownKeys) {
+			for (const key of ownKeys) this.addToIndex(key);
+		} else {
+			this.buildIndex();
+		}
 	}
 
 	private nodeId: number;
 	private _db: Database<unknown>;
 	private _metadata: Database<ValueMetadata>;
-	private _index: Set<string>;
+	private _index = new Set<string>();
+	/** Contains the keys of `_index`, grouped by CC */
+	private _indexByCC = new Map<CommandClasses, Set<string>>();
 
-	private buildIndex(): Set<string> {
-		const ret = new Set<string>();
-		for (const key of this._db.keys()) {
-			if (compareDBKeyFast(key, this.nodeId)) ret.add(key);
-		}
-		for (const key of this._metadata.keys()) {
-			if (!ret.has(key) && compareDBKeyFast(key, this.nodeId)) {
-				ret.add(key);
-			}
+	private getKeysForCC(cc: CommandClasses): Set<string> {
+		let ret = this._indexByCC.get(cc);
+		if (!ret) {
+			ret = new Set();
+			this._indexByCC.set(cc, ret);
 		}
 		return ret;
+	}
+
+	/** Adds a key to the index and to the keys of its CC */
+	private addToIndex(key: string): void {
+		this._index.add(key);
+		const cc = extractCCFromDBKeyFast(key);
+		if (cc != undefined) this.getKeysForCC(cc).add(key);
+	}
+
+	private removeFromIndex(key: string): void {
+		this._index.delete(key);
+		const cc = extractCCFromDBKeyFast(key);
+		if (cc != undefined) this._indexByCC.get(cc)?.delete(key);
+	}
+
+	/** Adds the keys of this node from both DBs to the index */
+	private buildIndex(): void {
+		const prefix = `{"nodeId":${this.nodeId},`;
+		for (const key of this._db.keys()) {
+			if (key.startsWith(prefix)) this.addToIndex(key);
+		}
+		for (const key of this._metadata.keys()) {
+			if (key.startsWith(prefix)) this.addToIndex(key);
+		}
 	}
 
 	private valueIdToDBKey(valueID: ValueID): string {
@@ -252,7 +278,7 @@ export class ValueDB extends TypedEventTarget<ValueDBEventCallbacks> {
 				event = "value added";
 			}
 
-			this._index.add(dbKey);
+			this.addToIndex(dbKey);
 			this._db.set(dbKey, value, options.updateTimestamp !== false);
 			if (valueId.commandClass >= 0 && options.noEvent !== true) {
 				this.emit(event, cbArg);
@@ -275,7 +301,7 @@ export class ValueDB extends TypedEventTarget<ValueDBEventCallbacks> {
 	): boolean {
 		const dbKey: string = this.valueIdToDBKey(valueId);
 		if (!this._metadata.has(dbKey)) {
-			this._index.delete(dbKey);
+			this.removeFromIndex(dbKey);
 		}
 		if (this._db.has(dbKey)) {
 			const prevValue = this._db.get(dbKey);
@@ -334,11 +360,8 @@ export class ValueDB extends TypedEventTarget<ValueDBEventCallbacks> {
 	/** Returns all values that are stored for a given CC */
 	public getValues(forCC: CommandClasses): (ValueID & { value: unknown })[] {
 		const ret: ReturnType<ValueDB["getValues"]> = [];
-		for (const key of this._index) {
-			if (
-				compareDBKeyFast(key, this.nodeId, { commandClass: forCC })
-				&& this._db.has(key)
-			) {
+		for (const key of this._indexByCC.get(forCC) ?? []) {
+			if (this._db.has(key)) {
 				const vid = this.dbKeyToValueId(key);
 				if (!vid) {
 					this.dropBrokenEntry(key);
@@ -395,6 +418,7 @@ export class ValueDB extends TypedEventTarget<ValueDBEventCallbacks> {
 			}
 		}
 		this._index.clear();
+		this._indexByCC.clear();
 	}
 
 	private dropBrokenEntry(key: string): void {
@@ -402,7 +426,7 @@ export class ValueDB extends TypedEventTarget<ValueDBEventCallbacks> {
 		// When this happens for a key, we can no longer parse it, so we silently drop it from the DB
 		this._db.delete(key);
 		this._metadata.delete(key);
-		this._index.delete(key);
+		this.removeFromIndex(key);
 	}
 
 	/**
@@ -433,11 +457,11 @@ export class ValueDB extends TypedEventTarget<ValueDBEventCallbacks> {
 		if (valueEquals(existing, metadata)) return;
 
 		if (metadata) {
-			this._index.add(dbKey);
+			this.addToIndex(dbKey);
 			this._metadata.set(dbKey, metadata);
 		} else {
 			if (!this._db.has(dbKey)) {
-				this._index.delete(dbKey);
+				this.removeFromIndex(dbKey);
 			}
 			this._metadata.delete(dbKey);
 		}
@@ -472,11 +496,8 @@ export class ValueDB extends TypedEventTarget<ValueDBEventCallbacks> {
 		metadata: ValueMetadata;
 	})[] {
 		const ret: ReturnType<ValueDB["getAllMetadata"]> = [];
-		for (const key of this._index) {
-			if (
-				compareDBKeyFast(key, this.nodeId, { commandClass: forCC })
-				&& this._metadata.has(key)
-			) {
+		for (const key of this._indexByCC.get(forCC) ?? []) {
+			if (this._metadata.has(key)) {
 				const vid = this.dbKeyToValueId(key);
 				if (!vid) {
 					this.dropBrokenEntry(key);
@@ -620,44 +641,6 @@ export function dbKeyToValueIdFast(key: string): { nodeId: number } & ValueID {
 	}
 }
 
-/** Used to filter DB entries without JSON parsing */
-function compareDBKeyFast(
-	key: string,
-	nodeId: number,
-	valueId?: Partial<ValueID>,
-): boolean {
-	if (-1 === key.indexOf(`{"nodeId":${nodeId},`)) return false;
-	if (!valueId) return true;
-
-	if ("commandClass" in valueId) {
-		if (-1 === key.indexOf(`,"commandClass":${valueId.commandClass},`)) {
-			return false;
-		}
-	}
-	if ("endpoint" in valueId) {
-		if (-1 === key.indexOf(`,"endpoint":${valueId.endpoint},`)) {
-			return false;
-		}
-	}
-	if (typeof valueId.property === "string") {
-		if (-1 === key.indexOf(`,"property":"${valueId.property}"`)) {
-			return false;
-		}
-	} else if (typeof valueId.property === "number") {
-		if (-1 === key.indexOf(`,"property":${valueId.property}`)) return false;
-	}
-	if (typeof valueId.propertyKey === "string") {
-		if (-1 === key.indexOf(`,"propertyKey":"${valueId.propertyKey}"`)) {
-			return false;
-		}
-	} else if (typeof valueId.propertyKey === "number") {
-		if (-1 === key.indexOf(`,"propertyKey":${valueId.propertyKey}`)) {
-			return false;
-		}
-	}
-	return true;
-}
-
 /** Extracts an index for each node from one or more JSONL DBs */
 export function indexDBsByNode(
 	databases: Database<unknown>[],
@@ -674,6 +657,13 @@ export function indexDBsByNode(
 		}
 	}
 	return indexes;
+}
+
+function extractCCFromDBKeyFast(key: string): number | undefined {
+	const start = key.indexOf(",", 10) + 16; // ,"commandClass":
+	if (key.charCodeAt(start - 1) !== 58) return;
+	const cc = parseInt(key.slice(start));
+	return Number.isNaN(cc) ? undefined : cc;
 }
 
 function extractNodeIdFromDBKeyFast(key: string): number | undefined {
