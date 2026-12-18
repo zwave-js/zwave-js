@@ -217,6 +217,15 @@ async function generateIndex<T extends Record<string, unknown>>(
 	return index;
 }
 
+/** Parses an index file. Tries JSON.parse first because it is much faster than JSON5.parse. */
+function parseIndexFile(text: string): any {
+	try {
+		return JSON.parse(text.replace(/^\/\/.*/, ""));
+	} catch {
+		return JSON5.parse(text);
+	}
+}
+
 async function loadDeviceIndexShared<T extends Record<string, unknown>>(
 	fs: ReadFileSystemInfo & ReadFile & WriteFile,
 	devicesDir: string,
@@ -232,7 +241,7 @@ async function loadDeviceIndexShared<T extends Record<string, unknown>>(
 	if (!needsUpdate) {
 		try {
 			const fileContents = await readTextFile(fs, indexPath, "utf8");
-			index = JSON5.parse(fileContents);
+			index = parseIndexFile(fileContents);
 			mtimeIndex = (await fs.stat(indexPath)).mtime;
 		} catch {
 			logger?.print(
@@ -1199,6 +1208,15 @@ export class DeviceConfig {
 		// If we end up with just one legacy hash here, something went wrong. Just bail in that case.
 		if (current.version < 2 || cached.version < 2) {
 			return false;
+		}
+
+		// Normalization leaves a hash unchanged when it has the same version, except for v2
+		if (
+			current.version === cached.version
+			&& current.version > 2
+			&& Bytes.view(current.hashData).equals(cached.hashData)
+		) {
+			return true;
 		}
 
 		// The cached hash may need normalization (v2 fix, version upgrade)
