@@ -1359,6 +1359,50 @@ integrationTest(
 );
 
 integrationTest(
+	"deleteAllUsers on the root endpoint keeps the cached slots of endpoint 1",
+	{
+		nodeCapabilities: {
+			commandClasses: [
+				CommandClasses.Version,
+				ccCaps({
+					ccId: CommandClasses["User Code"],
+					version: 2,
+					numUsers: 10,
+					supportedASCIIChars: "0123456789",
+					supportedUserIDStatuses: [
+						UserIDStatus.Available,
+						UserIDStatus.Enabled,
+					],
+				}),
+			],
+		},
+
+		testBody: async (t, driver, node, mockController, mockNode) => {
+			const status = UserCodeCCValues.userIdStatus(1);
+			const code = UserCodeCCValues.userCode(1);
+			for (const endpoint of [0, 1]) {
+				node.valueDB.setValue(
+					status.endpoint(endpoint),
+					UserIDStatus.Enabled,
+				);
+				node.valueDB.setValue(code.endpoint(endpoint), "5678");
+			}
+
+			await node.accessControl!.deleteAllUsers();
+
+			t.expect(node.valueDB.getValue(status.endpoint(0))).toBe(
+				UserIDStatus.Available,
+			);
+			t.expect(node.valueDB.getValue(code.endpoint(0))).toBe("");
+			t.expect(node.valueDB.getValue(status.endpoint(1))).toBe(
+				UserIDStatus.Enabled,
+			);
+			t.expect(node.valueDB.getValue(code.endpoint(1))).toBe("5678");
+		},
+	},
+);
+
+integrationTest(
 	"deleteCredentials persists cleared slot as Available + empty code on UC",
 	{
 		nodeCapabilities: {
