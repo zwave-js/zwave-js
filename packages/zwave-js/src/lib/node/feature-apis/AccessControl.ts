@@ -1672,7 +1672,7 @@ export class AccessControlAPI extends FeatureAPI {
 		if (!valueDB) return;
 
 		// Include owners of cached credentials so orphaned credentials get purged
-		const cachedUserIds = new Set<number>();
+		const credentialKeysByUser = new Map<number, Set<number>>();
 		for (const { property, propertyKey, value } of valueDB.findValues(
 			(vid) =>
 				vid.endpoint === this.endpoint.index
@@ -1682,21 +1682,34 @@ export class AccessControlAPI extends FeatureAPI {
 			const userId = property === "credentialOwner" ? value : propertyKey;
 			// UUID 0 is no user. Reports for empty credential slots cache it as the owner.
 			if (typeof userId === "number" && userId > 0) {
-				cachedUserIds.add(userId);
+				let credentialKeys = credentialKeysByUser.get(userId);
+				if (!credentialKeys) {
+					credentialKeys = new Set();
+					credentialKeysByUser.set(userId, credentialKeys);
+				}
+				if (property === "credentialOwner") {
+					credentialKeys.add(propertyKey as number);
+				}
 			}
 		}
 
 		const reportedUserIds = new Set(reportedUsers.map((u) => u.userId));
 		const lastReportedUserId = reportedUsers.at(-1)?.userId ?? 0;
-		for (const userId of cachedUserIds) {
+		for (const [userId, credentialKeys] of credentialKeysByUser) {
 			if (reportedUserIds.has(userId)) continue;
 			if (!reachedEndOfList && userId > lastReportedUserId) continue;
-			this.#purgeCachedUser(userId);
+			this.#purgeCachedUser(userId, credentialKeys);
 		}
 	}
 
-	/** Removes the cached values of the given user and all their credentials */
-	#purgeCachedUser(userId: number): void {
+	/**
+	 * Removes the cached values of the given user and all their credentials
+	 * @param credentialKeys The property keys of the user's cached credentials
+	 */
+	#purgeCachedUser(
+		userId: number,
+		credentialKeys: ReadonlySet<number>,
+	): void {
 		const valueDB = this.endpoint.tryGetNode()?.valueDB;
 		if (!valueDB) return;
 
@@ -1709,7 +1722,12 @@ export class AccessControlAPI extends FeatureAPI {
 				this.endpoint.index,
 			),
 		);
-		this.#purgeCachedCredentials(userId);
+		this.#purgeCachedCredentials(
+			userId,
+			0,
+			Number.POSITIVE_INFINITY,
+			credentialKeys,
+		);
 	}
 
 	/** Returns the property keys of all cached credentials */
@@ -1734,15 +1752,14 @@ export class AccessControlAPI extends FeatureAPI {
 	 * @param userId The user ID to match, or 0 to match all users
 	 * @param fromKey The lower bound of the property key range to match (inclusive)
 	 * @param toKey The upper bound of the property key range to match (exclusive)
-	 * @param cachedKeys The property keys of the cached credentials. The set must
-	 * contain the key of every credential in the value DB. The default reads the
-	 * keys from the value DB.
+	 * @param cachedKeys The property keys to check. The set must contain the key
+	 * of every cached credential that matches `userId`.
 	 */
 	#purgeCachedCredentials(
 		userId: number,
-		fromKey = 0,
-		toKey = Number.POSITIVE_INFINITY,
-		cachedKeys: ReadonlySet<number> = this.#getCachedCredentialKeys(),
+		fromKey: number,
+		toKey: number,
+		cachedKeys: ReadonlySet<number>,
 	): void {
 		const valueDB = this.endpoint.tryGetNode()?.valueDB;
 		if (!valueDB) return;

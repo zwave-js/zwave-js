@@ -2823,6 +2823,69 @@ integrationTest(
 	},
 );
 
+integrationTest(
+	"getUsers scans the value DB once when it purges several users and their credentials",
+	{
+		nodeCapabilities: {
+			commandClasses: [
+				CommandClasses.Version,
+				ccCaps(defaultDeleteTestCaps),
+			],
+		},
+
+		testBody: async (t, driver, node, mockController, mockNode) => {
+			// Cache five users with one credential each
+			await populateUsers(node, [1, 2, 3, 4, 5]);
+			for (const userId of [1, 2, 3, 4, 5]) {
+				const added = createDeferredPromise<void>();
+				node.once("credential added", () => added.resolve());
+				await node.accessControl!.setCredential(
+					userId,
+					UserCredentialType.PINCode,
+					userId,
+					`000${userId}`,
+				);
+				await added;
+			}
+
+			// Delete users 1, 3 and 5 with their credentials on the node
+			for (const userId of [1, 3, 5]) {
+				mockNode.state.delete(`UserCredential_user_${userId}`);
+				mockNode.state.delete(
+					`UserCredential_cred_${UserCredentialType.PINCode}_${userId}`,
+				);
+			}
+
+			// Walk the users and count the scans over all values of the node
+			const scanSpies = (
+				[
+					"findValues",
+					"getValues",
+					"findMetadata",
+					"getAllMetadata",
+				] as const
+			).map((method) => vi.spyOn(node.valueDB, method));
+			const fresh = await node.accessControl!.getUsers();
+			const scans = scanSpies.reduce(
+				(sum, spy) => sum + spy.mock.calls.length,
+				0,
+			);
+
+			// The purge keeps users 2 and 4 with their credentials and scans once
+			t.expect(fresh.map((u) => u.userId)).toStrictEqual([2, 4]);
+			t.expect(
+				node.accessControl!.getUsersCached().map((u) => u.userId),
+			).toStrictEqual([2, 4]);
+			t.expect(
+				node
+					.accessControl!.getAllCredentialsCached()
+					.map((c) => c.userId),
+			).toStrictEqual([2, 4]);
+			t.expect(scans).toBe(1);
+		},
+	},
+);
+
 integrationTest("getUsers purges all cached users when the node has no users", {
 	nodeCapabilities: {
 		commandClasses: [CommandClasses.Version, ccCaps(defaultDeleteTestCaps)],
