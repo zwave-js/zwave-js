@@ -835,6 +835,7 @@ export class CommandClass implements CCId {
 			property: string | number,
 			propertyKey?: string | number,
 		): void => {
+			// Add each combination of property and property key once
 			let propertyKeys = addedPropertyKeys.get(property);
 			if (!propertyKeys) {
 				propertyKeys = new Set();

@@ -245,7 +245,7 @@ export function translateValueIDs<T extends ValueID>(
 	endpoint: EndpointId,
 	valueIds: readonly T[],
 ): (T & TranslatedValueID)[] {
-	// All value IDs of a CC share one instance, so translating must not change it
+	// Create one CC instance per CC and reuse it for all value IDs of that CC
 	const ccInstances = new Map<CommandClasses, CommandClass>();
 	return valueIds.map((valueId) => {
 		// Try to retrieve the speaking CC name
@@ -364,7 +364,12 @@ export function getDefinedValueIDsInternal(
 
 /**
  * @internal
- * Returns the untranslated value IDs that are defined on all endpoints of this node, optionally limited to some CCs
+ * Returns the value IDs that are defined on all endpoints of this node, before translation.
+ * `ccFilter` limits the result to the CCs for which it returns `true`.
+ *
+ * `getDefinedValueIDsInternal` translates all of the result.
+ * `VirtualNode.getDefinedValueIDs` uses `ccFilter` to collect only the actuator CC value IDs of each physical node.
+ * It merges them across nodes and translates only the ones it keeps.
  */
 export function getUntranslatedValueIDs(
 	ctx: HostIDs

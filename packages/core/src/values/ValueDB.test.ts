@@ -430,7 +430,7 @@ test("getValues() should ignore values from another node", (t) => {
 		.filter((t) => t.commandClass === requestedCC && t.nodeId === 2)
 		.map(({ nodeId, ...rest }) => rest);
 
-	// Write the values to the DB directly and rebuild the index
+	// Write the values to the DB directly and add them to the index
 	for (const { value, ...valueId } of values) {
 		(valueDB as any)._db.set(JSON.stringify(valueId), value);
 	}
@@ -549,7 +549,7 @@ test("findValues() -> should ignore values from another node", (t) => {
 		},
 	];
 
-	// Write the values to the DB directly and rebuild the index
+	// Write the values to the DB directly and add them to the index
 	for (const { value, ...valueId } of values) {
 		(valueDB as any)._db.set(JSON.stringify(valueId), value);
 	}
@@ -670,7 +670,7 @@ test("getAllMetadata() -> should ignore values from another node", (t) => {
 			metadata: meta,
 		}));
 
-	// Write the metadata to the DB directly and rebuild the index
+	// Write the metadata to the DB directly and add them to the index
 	for (const { meta, ...valueId } of metadata) {
 		(valueDB as any)._metadata.set(JSON.stringify(valueId), meta);
 	}
@@ -793,7 +793,7 @@ test("findMetadata() -> should ignore metadata from another node", (t) => {
 		},
 	];
 
-	// Write the metadata to the DB directly and rebuild the index
+	// Write the metadata to the DB directly and add them to the index
 	for (const { meta, ...valueId } of metadata) {
 		(valueDB as any)._metadata.set(JSON.stringify(valueId), meta);
 	}
@@ -1006,6 +1006,7 @@ test("keys that are invalid JSON should not cause a crash", (t) => {
 
 test("getValues() and getAllMetadata() should skip keys with a damaged CC or node ID", (t) => {
 	// Store a value and metadata under keys whose CC or node ID is not a plain number
+	// Only a damaged or hand-edited cache file contains such keys. setValue() and setMetadata() build every key with JSON.stringify
 	const keys = [
 		`{"nodeId":30,"commandClass":37x,"endpoint":0,"property":"currentValue"}`,
 		`{"nodeId":30,"commandClass": 37,"endpoint":0,"property":"currentValue"}`,
@@ -1021,7 +1022,7 @@ test("getValues() and getAllMetadata() should skip keys with a damaged CC or nod
 		new Set(keys),
 	);
 
-	// Neither CC 37 nor NaN finds any of these keys
+	// getValues() and getAllMetadata() return empty lists for CC 37 and NaN
 	t.expect(valueDB.getValues(37)).toStrictEqual([]);
 	t.expect(valueDB.getAllMetadata(37)).toStrictEqual([]);
 	t.expect(valueDB.getValues(NaN)).toStrictEqual([]);
@@ -1062,7 +1063,7 @@ test("getValues() and getAllMetadata() should not find values set with CC NaN or
 		valueDB.setValue(valueId, 1, { noEvent: true });
 		valueDB.setMetadata(valueId, ValueMetadata.Any, { noEvent: true });
 
-		// The lookup by the same CC finds neither
+		// The lookup by the same CC returns empty lists
 		t.expect(valueDB.getValues(cc)).toStrictEqual([]);
 		t.expect(valueDB.getAllMetadata(cc)).toStrictEqual([]);
 	}
