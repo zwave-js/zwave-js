@@ -59,6 +59,8 @@ export const consistentCCValueDefinitions: OxlintCompatibleRule = {
 		let ccValuesImport: TSESTree.ImportDeclaration | undefined;
 		let isCCValuesExported = false;
 
+		// Report imports from .values.ts files. They resolve in dev mode,
+		// but the build output does not contain them.
 		function checkModuleSource(source: TSESTree.Node | null): void {
 			if (
 				source?.type === AST_NODE_TYPES.Literal
