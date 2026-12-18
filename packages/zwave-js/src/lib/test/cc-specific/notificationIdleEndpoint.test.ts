@@ -52,6 +52,7 @@ integrationTest(
 				node.valueDB.setValue(cover.endpoint(endpoint), 0x03);
 			}
 
+			// Endpoint 1 reports idle without event parameters
 			let cc: CommandClass = new NotificationCCReport({
 				nodeId: mockController.ownNodeId,
 				notificationType: HOME_SECURITY,
@@ -64,6 +65,7 @@ integrationTest(
 			);
 			await wait(100);
 
+			// Endpoint 1 is idle and endpoint 0 keeps its events
 			t.expect(node.getValue(motion.endpoint(1))).toBe(0);
 			t.expect(node.getValue(cover.endpoint(1))).toBe(0);
 			t.expect(node.getValue(motion.endpoint(0))).toBe(0x07);

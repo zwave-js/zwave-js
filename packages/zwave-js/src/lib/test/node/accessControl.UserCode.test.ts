@@ -1380,6 +1380,7 @@ integrationTest(
 		testBody: async (t, driver, node, mockController, mockNode) => {
 			const status = UserCodeCCValues.userIdStatus(1);
 			const code = UserCodeCCValues.userCode(1);
+			// Cache an enabled user 1 on endpoints 0 and 1
 			for (const endpoint of [0, 1]) {
 				node.valueDB.setValue(
 					status.endpoint(endpoint),
@@ -1390,6 +1391,7 @@ integrationTest(
 
 			await node.accessControl!.deleteAllUsers();
 
+			// Slot 1 of endpoint 0 is Available with an empty code, and endpoint 1 is unchanged
 			t.expect(node.valueDB.getValue(status.endpoint(0))).toBe(
 				UserIDStatus.Available,
 			);

@@ -60,8 +60,10 @@ function userReport(reportedUserId: number): UserCredentialCCUserReport {
 
 test("a User Deleted report for all users on endpoint 1 keeps the users and credentials of endpoint 0", (t) => {
 	const { host, has } = setup();
+	// Endpoint 1 reports that all users were deleted
 	userReport(0).persistValues(host);
 
+	// Only endpoint 1 loses its users and credentials
 	const owner = UserCredentialCCValues.credentialOwner(PIN, slot);
 	const type = UserCredentialCCValues.userType(userId);
 	t.expect([has(type, 0), has(owner, 0)]).toStrictEqual([true, true]);
@@ -70,8 +72,10 @@ test("a User Deleted report for all users on endpoint 1 keeps the users and cred
 
 test("a User Deleted report on endpoint 1 keeps the user's credentials on endpoint 0", (t) => {
 	const { host, has } = setup();
+	// Endpoint 1 reports that the user was deleted
 	userReport(userId).persistValues(host);
 
+	// Only endpoint 1 loses the user's credentials
 	const owner = UserCredentialCCValues.credentialOwner(PIN, slot);
 	t.expect(has(owner, 0)).toBe(true);
 	t.expect(has(owner, 1)).toBe(false);
@@ -79,6 +83,7 @@ test("a User Deleted report on endpoint 1 keeps the user's credentials on endpoi
 
 test("a bulk Credential Deleted report on endpoint 1 keeps the credentials of endpoint 0", (t) => {
 	const { host, has } = setup();
+	// Endpoint 1 reports that all credentials of the user were deleted
 	new UserCredentialCCCredentialReport({
 		nodeId,
 		endpointIndex: 1,
@@ -91,6 +96,7 @@ test("a bulk Credential Deleted report on endpoint 1 keeps the credentials of en
 		credentialReadBack: false,
 	}).persistValues(host);
 
+	// Only endpoint 1 loses the user's credentials
 	const owner = UserCredentialCCValues.credentialOwner(PIN, slot);
 	t.expect(has(owner, 0)).toBe(true);
 	t.expect(has(owner, 1)).toBe(false);

@@ -44,6 +44,7 @@ function setup() {
 
 test("getPartialParamInfos() returns only the partials of the CC's endpoint", (t) => {
 	const { host, parameter, ccs } = setup();
+	// Each CC returns the partials of its own endpoint in insertion order
 	const infos = ccs.map((cc) =>
 		cc
 			.getPartialParamInfos(host, parameter)
@@ -59,12 +60,14 @@ test("getPartialParamInfos() returns only the partials of the CC's endpoint", (t
 			[1, 0x0f],
 		],
 	]);
+
+	// A parameter without partials returns an empty list
 	t.expect(ccs[0].getPartialParamInfos(host, parameter + 1)).toStrictEqual(
 		[],
 	);
 });
 
-test("composePartialParamValues() adds only the partials of the CC's endpoint", (t) => {
+test("composePartialParamValues() fills the other bits from the partials of the CC's endpoint", (t) => {
 	const { host, parameter, ccs } = setup();
 	// Endpoint 0 holds 1 in the low and 3 in the high nibble, endpoint 1 holds 4 and 2
 	t.expect(

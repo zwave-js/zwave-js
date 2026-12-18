@@ -1658,9 +1658,10 @@ test("clear() emits its events in index order and deletes values with a NaN prop
 	t.expect(valueDB["_metadata"].size).toBe(0);
 });
 
-test("getValues() and getAllMetadata() with a filter return only the matching endpoint", (t) => {
+test("getValues() and getAllMetadata() with a filter return only the entries of that endpoint and property", (t) => {
 	const { valueDB } = setup();
 	const cc = CommandClasses.Basic;
+	// Store values and metadata on endpoints 0 and 2 of two CCs
 	const ids = [
 		{ commandClass: cc, endpoint: 0, property: "foo" },
 		{ commandClass: cc, endpoint: 2, property: "foo" },
@@ -1672,6 +1673,7 @@ test("getValues() and getAllMetadata() with a filter return only the matching en
 		valueDB.setMetadata(id, ValueMetadata.Any);
 	});
 
+	// A filter by endpoint returns only the entries of that endpoint and CC
 	t.expect(properties(valueDB.getValues(cc, { endpoint: 0 }))).toStrictEqual([
 		["foo", undefined],
 		["FOO", undefined],
@@ -1682,15 +1684,18 @@ test("getValues() and getAllMetadata() with a filter return only the matching en
 	t.expect(valueDB.getAllMetadata(cc, { endpoint: 2 })).toStrictEqual([
 		{ ...ids[1], metadata: ValueMetadata.Any },
 	]);
+	// A filter by endpoint and property matches the property case-sensitively
 	t.expect(
 		properties(
 			valueDB.getAllMetadata(cc, { endpoint: 0, property: "FOO" }),
 		),
 	).toStrictEqual([["FOO", undefined]]);
+
+	// Without a filter, getValues() returns every endpoint
 	t.expect(valueDB.getValues(cc).map((v) => v.endpoint)).toStrictEqual([
 		0, 2, 0,
 	]);
-	// A JavaScript caller may leave out the endpoint
+	// An undefined endpoint from a JavaScript caller filters by endpoint 0
 	t.expect(
 		properties(valueDB.getValues(cc, { endpoint: undefined as any })),
 	).toStrictEqual([
@@ -1702,6 +1707,7 @@ test("getValues() and getAllMetadata() with a filter return only the matching en
 test("a filter by property keeps the order of interleaved properties", (t) => {
 	const { valueDB } = setup();
 	const cc = CommandClasses.Meter;
+	// Store values and metadata whose properties alternate between value and reset
 	const ids = [
 		{
 			commandClass: cc,
@@ -1728,6 +1734,7 @@ test("a filter by property keeps the order of interleaved properties", (t) => {
 		valueDB.setMetadata(id, ValueMetadata.Any);
 	});
 
+	// Filters by endpoint and by property keep the insertion order
 	t.expect(properties(valueDB.getValues(cc, { endpoint: 0 }))).toStrictEqual([
 		["value", 66049],
 		["reset", 1],
@@ -1745,7 +1752,7 @@ test("a filter by property keeps the order of interleaved properties", (t) => {
 		],
 	);
 
-	// A key that loses its last DB entry moves to the end of the filtered result too
+	// A key that loses its value and its metadata moves to the end of the filtered result
 	valueDB.setMetadata(ids[0], undefined);
 	valueDB.removeValue(ids[0]);
 	valueDB.setValue(ids[0], 0);
@@ -1753,6 +1760,7 @@ test("a filter by property keeps the order of interleaved properties", (t) => {
 		["value", 66561],
 		["value", 66049],
 	]);
+
 	// A key that keeps its metadata keeps its slot
 	valueDB.removeValue(ids[2]);
 	valueDB.setValue(ids[2], 2);
@@ -1762,15 +1770,17 @@ test("a filter by property keeps the order of interleaved properties", (t) => {
 	]);
 });
 
-test("a filter compares endpoint and property strictly and creates nothing", (t) => {
+test("a filter compares endpoint and property with === and leaves the index unchanged", (t) => {
 	const { valueDB } = setup();
 	const cc = CommandClasses.Configuration;
+	// Store values for the properties 1 and "1", with metadata only for 1
 	const numeric = { commandClass: cc, endpoint: 0, property: 1 };
 	const text = { commandClass: cc, endpoint: 0, property: "1" };
 	valueDB.setValue(numeric, "number");
 	valueDB.setValue(text, "string");
 	valueDB.setMetadata(numeric, ValueMetadata.Any);
 
+	// The number and the string select different entries, and a string endpoint matches nothing
 	t.expect(valueDB.getValues(cc, { endpoint: 0, property: 1 })).toStrictEqual(
 		[{ ...numeric, value: "number" }],
 	);
@@ -1782,6 +1792,7 @@ test("a filter compares endpoint and property strictly and creates nothing", (t)
 	).toStrictEqual([]);
 	t.expect(valueDB.getValues(cc, { endpoint: "0" as any })).toStrictEqual([]);
 
+	// Filters that match nothing return an empty list and leave the index unchanged
 	const before = JSON.stringify([...valueDB["_index"].entries()]);
 	t.expect(
 		valueDB.getValues(CommandClasses.Meter, { endpoint: 0 }),
@@ -1800,6 +1811,7 @@ test("a filter compares endpoint and property strictly and creates nothing", (t)
 test("filtered scans ignore other nodes and keys that were deleted from the DB directly", (t) => {
 	const values = new Map<string, unknown>();
 	const metadata = new Map<string, unknown>();
+	// Store the same value ID for nodes 1, 2 and 22
 	for (const nodeId of [1, 2, 22]) {
 		const key = JSON.stringify({
 			nodeId,
@@ -1811,6 +1823,8 @@ test("filtered scans ignore other nodes and keys that were deleted from the DB d
 		metadata.set(key, ValueMetadata.Any);
 	}
 	const filter = { endpoint: 1, property: "currentValue" };
+
+	// Filtered scans of node 2 return only its own entry, with or without ownKeys
 	for (const useOwnKeys of [false, true]) {
 		const valueDB = createValueDB(2, values, metadata, useOwnKeys);
 		t.expect(valueDB.getValues(CommandClasses.Basic, filter)).toStrictEqual(
@@ -1828,6 +1842,7 @@ test("filtered scans ignore other nodes and keys that were deleted from the DB d
 		).toHaveLength(1);
 	}
 
+	// Load node 2, then delete its value from the value DB directly
 	const valueDB = createValueDB(2, values, metadata, true);
 	const key = JSON.stringify({
 		nodeId: 2,
@@ -1835,10 +1850,14 @@ test("filtered scans ignore other nodes and keys that were deleted from the DB d
 		...filter,
 	});
 	values.delete(key);
+
+	// getValues() skips the key and getAllMetadata() still finds its metadata
 	t.expect(valueDB.getValues(CommandClasses.Basic, filter)).toStrictEqual([]);
 	t.expect(valueDB.getAllMetadata(CommandClasses.Basic, filter)).toHaveLength(
 		1,
 	);
+
+	// After the metadata is deleted directly as well, getAllMetadata() skips the key
 	metadata.delete(key);
 	t.expect(
 		valueDB.getAllMetadata(CommandClasses.Basic, filter),
@@ -1869,6 +1888,7 @@ test("filtered scans equal findValues() and findMetadata() after random operatio
 		const metadata = new Map<string, unknown>();
 		let valueDB = createValueDB(2, values, metadata, false);
 
+		// `check` compares every filter of every CC with findValues() and findMetadata() using the same condition
 		const check = (step: number) => {
 			for (const cc of ccs) {
 				for (const endpoint of endpoints) {
@@ -1893,6 +1913,7 @@ test("filtered scans equal findValues() and findMetadata() after random operatio
 						).toBe(JSON.stringify(valueDB.findMetadata(matches)));
 					}
 				}
+				// The scans without a filter equal the find results for the CC
 				const label = `seed ${seed}, step ${step}, ${cc}`;
 				t.expect(JSON.stringify(valueDB.getValues(cc)), label).toBe(
 					JSON.stringify(
@@ -1910,6 +1931,7 @@ test("filtered scans equal findValues() and findMetadata() after random operatio
 			}
 		};
 
+		// Apply random sets, removes, clears and reloads, and check after each step
 		for (let step = 0; step < 200; step++) {
 			const valueId: ValueID = {
 				commandClass: pick(ccs),
