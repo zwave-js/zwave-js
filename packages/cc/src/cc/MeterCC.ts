@@ -534,15 +534,7 @@ export class MeterCCAPI extends PhysicalCCAPI {
 					if (!valueDB) return;
 
 					if (isAccumulatedValue(meterType, scale)) {
-						valueDB.setValue(
-							{
-								commandClass: this.ccId,
-								endpoint: this.endpoint.index,
-								property,
-								propertyKey,
-							},
-							0,
-						);
+						valueDB.setValue(readingValueId, 0);
 					}
 				},
 
