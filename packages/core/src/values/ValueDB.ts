@@ -166,27 +166,23 @@ export class ValueDB extends TypedEventTarget<ValueDBEventCallbacks> {
 		this.nodeId = nodeId;
 		this._db = valueDB;
 		this._metadata = metadataDB;
+		this.keyPrefix = `{"nodeId":${nodeId},`;
 
-		this.setIndex(ownKeys ?? this.buildIndex());
+		if (ownKeys) {
+			for (const key of ownKeys) this.addToIndex(key);
+		} else {
+			this.buildIndex();
+		}
 	}
 
 	private nodeId: number;
+	/** Contains the start of each DB key of this node */
+	private keyPrefix: string;
 	private _db: Database<unknown>;
 	private _metadata: Database<ValueMetadata>;
-	private _index!: Set<string>;
+	private _index = new Set<string>();
 	/** Contains the keys of `_index` that belong to this node, grouped by CC */
-	private _indexByCC!: Map<CommandClasses, Set<string>>;
-
-	private setIndex(keys: Set<string>): void {
-		this._index = keys;
-		this._indexByCC = new Map();
-		for (const key of keys) {
-			const cc = extractCCFromDBKeyFast(key);
-			if (cc != undefined && dbKeyBelongsToNode(key, this.nodeId)) {
-				this.getKeysForCC(cc).add(key);
-			}
-		}
-	}
+	private _indexByCC = new Map<CommandClasses, Set<string>>();
 
 	private getKeysForCC(cc: CommandClasses): Set<string> {
 		let ret = this._indexByCC.get(cc);
@@ -197,11 +193,19 @@ export class ValueDB extends TypedEventTarget<ValueDBEventCallbacks> {
 		return ret;
 	}
 
+	/** Adds a key to the index. A key of this node also goes into the keys of its CC */
 	private addToIndex(key: string): void {
 		this._index.add(key);
 		// Take the CC from the key text because JSON writes NaN and Infinity as null
 		const cc = extractCCFromDBKeyFast(key);
-		if (cc != undefined) this.getKeysForCC(cc).add(key);
+		if (cc != undefined && this.dbKeyBelongsToNode(key)) {
+			this.getKeysForCC(cc).add(key);
+		}
+	}
+
+	/** Checks without JSON parsing whether a DB key belongs to this node */
+	private dbKeyBelongsToNode(key: string): boolean {
+		return key.includes(this.keyPrefix);
 	}
 
 	private removeFromIndex(key: string): void {
@@ -210,17 +214,14 @@ export class ValueDB extends TypedEventTarget<ValueDBEventCallbacks> {
 		if (cc != undefined) this._indexByCC.get(cc)?.delete(key);
 	}
 
-	private buildIndex(): Set<string> {
-		const ret = new Set<string>();
+	/** Adds the keys of this node from both DBs to the index */
+	private buildIndex(): void {
 		for (const key of this._db.keys()) {
-			if (dbKeyBelongsToNode(key, this.nodeId)) ret.add(key);
+			if (this.dbKeyBelongsToNode(key)) this.addToIndex(key);
 		}
 		for (const key of this._metadata.keys()) {
-			if (!ret.has(key) && dbKeyBelongsToNode(key, this.nodeId)) {
-				ret.add(key);
-			}
+			if (this.dbKeyBelongsToNode(key)) this.addToIndex(key);
 		}
-		return ret;
 	}
 
 	private valueIdToDBKey(valueID: ValueID): string {
@@ -648,11 +649,6 @@ export function dbKeyToValueIdFast(key: string): { nodeId: number } & ValueID {
 			property,
 		};
 	}
-}
-
-/** Checks without JSON parsing whether a DB key belongs to the given node */
-function dbKeyBelongsToNode(key: string, nodeId: number): boolean {
-	return key.includes(`{"nodeId":${nodeId},`);
 }
 
 /** Extracts an index for each node from one or more JSONL DBs */

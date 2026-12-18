@@ -434,7 +434,7 @@ test("getValues() should ignore values from another node", (t) => {
 	for (const { value, ...valueId } of values) {
 		(valueDB as any)._db.set(JSON.stringify(valueId), value);
 	}
-	valueDB["setIndex"](valueDB["buildIndex"]());
+	valueDB["buildIndex"]();
 
 	// getValues() returns the Basic CC values of node 2 and nothing else
 	const actual = valueDB.getValues(requestedCC);
@@ -553,7 +553,7 @@ test("findValues() -> should ignore values from another node", (t) => {
 	for (const { value, ...valueId } of values) {
 		(valueDB as any)._db.set(JSON.stringify(valueId), value);
 	}
-	valueDB["setIndex"](valueDB["buildIndex"]());
+	valueDB["buildIndex"]();
 
 	// Only the endpoint 2 value of node 2 is found
 	const { nodeId, ...expected } = values[1];
@@ -674,7 +674,7 @@ test("getAllMetadata() -> should ignore values from another node", (t) => {
 	for (const { meta, ...valueId } of metadata) {
 		(valueDB as any)._metadata.set(JSON.stringify(valueId), meta);
 	}
-	valueDB["setIndex"](valueDB["buildIndex"]());
+	valueDB["buildIndex"]();
 
 	// getAllMetadata() returns the Basic CC metadata of node 2 and nothing else
 	const actual = valueDB.getAllMetadata(requestedCC);
@@ -797,7 +797,7 @@ test("findMetadata() -> should ignore metadata from another node", (t) => {
 	for (const { meta, ...valueId } of metadata) {
 		(valueDB as any)._metadata.set(JSON.stringify(valueId), meta);
 	}
-	valueDB["setIndex"](valueDB["buildIndex"]());
+	valueDB["buildIndex"]();
 
 	// Only the endpoint 2 metadata of node 2 is found
 	const expectedMeta = metadata[1];
@@ -1012,10 +1012,12 @@ test("getValues() and getAllMetadata() should skip keys with a damaged CC or nod
 		`{"nodeId":30,"commandClass":037,"endpoint":0,"property":"currentValue"}`,
 		`{"nodeId":30x,"commandClass":37,"endpoint":0,"property":"currentValue"}`,
 	];
+	const values = new Map(keys.map((k) => [k, 1]));
+	const metadata = new Map(keys.map((k) => [k, { type: "number" }]));
 	const valueDB = new ValueDB(
 		30,
-		new Map(keys.map((k) => [k, 1])) as any,
-		new Map(keys.map((k) => [k, { type: "number" }])) as any,
+		values as any,
+		metadata as any,
 		new Set(keys),
 	);
 
@@ -1024,6 +1026,11 @@ test("getValues() and getAllMetadata() should skip keys with a damaged CC or nod
 	t.expect(valueDB.getAllMetadata(37)).toStrictEqual([]);
 	t.expect(valueDB.getValues(NaN)).toStrictEqual([]);
 	t.expect(valueDB.getAllMetadata(NaN)).toStrictEqual([]);
+
+	// clear() deletes all of them from both DBs
+	valueDB.clear({ noEvent: true });
+	t.expect([...values.keys()]).toStrictEqual([]);
+	t.expect([...metadata.keys()]).toStrictEqual([]);
 });
 
 test("getValues() and getAllMetadata() should find stored keys whose CC is not an integer", (t) => {
