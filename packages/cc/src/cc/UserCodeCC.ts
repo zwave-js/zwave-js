@@ -584,8 +584,12 @@ export class UserCodeCCAPI extends PhysicalCCAPI {
 		>,
 		userCode: string | BytesView,
 	): Promise<SupervisionResult | undefined> {
-		// CL:0063.01.31.02.1: V2+ nodes must use Extended User Code Set
-		if (this.version >= 2 || userId > 255) {
+		// CL:0063.01.31.02.1: V2+ nodes must use Extended User Code Set.
+		// Some V2 devices ignore status changes sent that way though.
+		const preferUserCodeSet = !!this.host.getDeviceConfig?.(
+			this.endpoint.nodeId,
+		)?.compat?.useUserCodeSet;
+		if (userId > 255 || (this.version >= 2 && !preferUserCodeSet)) {
 			return this.setMany([{ userId, userIdStatus, userCode }]);
 		}
 

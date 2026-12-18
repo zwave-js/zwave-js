@@ -696,3 +696,7 @@ Some devices incorrectly use the multi channel **destination** endpoint in repor
 
 When a device exposes no other way to configure timezone information, Z-Wave JS uses local time for setting the date and time using `Time Parameters CC`. Per the specification, UTC should be used for this, but it has been found that without timezone information, devices tend to falsely interpret UTC as local time in this case.
 By setting `useUTCInTimeParametersCC` to `true`, UTC is used anyways, so devices that get their timezone information from other sources can be configured correctly.
+
+### `useUserCodeSet`
+
+Per the specification, nodes supporting `User Code CC` version 2 or higher must be controlled using `Extended User Code Set`. Some devices accept that command but ignore status changes, e.g. disabling a user code. When this flag is `true`, Z-Wave JS uses `User Code Set` to configure individual user codes with IDs up to 255 instead.
