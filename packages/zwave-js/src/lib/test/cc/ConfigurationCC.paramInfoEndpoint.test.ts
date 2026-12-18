@@ -29,6 +29,7 @@ function setup() {
 
 test("deserializeParamInformationFromConfig() clears only the param information of the CC's endpoint", (t) => {
 	const { host, hasParamInfo } = setup();
+	// Load an empty param list from the config into the CC of endpoint 1
 	new ConfigurationCC({
 		nodeId,
 		endpointIndex: 1,

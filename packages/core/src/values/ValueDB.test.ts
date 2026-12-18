@@ -1851,7 +1851,7 @@ test("filtered scans ignore other nodes and keys that were deleted from the DB d
 	});
 	values.delete(key);
 
-	// getValues() skips the key and getAllMetadata() still finds its metadata
+	// The value scan skips the key and the metadata scan still finds it
 	t.expect(valueDB.getValues(CommandClasses.Basic, filter)).toStrictEqual([]);
 	t.expect(valueDB.getAllMetadata(CommandClasses.Basic, filter)).toHaveLength(
 		1,
