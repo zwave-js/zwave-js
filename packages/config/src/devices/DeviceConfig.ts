@@ -1210,15 +1210,6 @@ export class DeviceConfig {
 			return false;
 		}
 
-		// Normalization leaves a hash unchanged when it has the same version, except for v2
-		if (
-			current.version === cached.version
-			&& current.version > 2
-			&& Bytes.view(current.hashData).equals(cached.hashData)
-		) {
-			return true;
-		}
-
 		// The cached hash may need normalization (v2 fix, version upgrade)
 		let hashable: Record<string, any>;
 		try {

@@ -132,6 +132,14 @@ export abstract class DeviceConfigMixin
 		// If it was, a change in hash means the config has changed.
 		// We handle the different hash versions when loading the config already.
 		if (this._currentDeviceConfigHash) {
+			// The current hash is generated from the loaded config, so an identical cached hash means an unchanged config
+			if (
+				Bytes.view(this._currentDeviceConfigHash).equals(
+					this.cachedDeviceConfigHash,
+				)
+			) {
+				return false;
+			}
 			return !DeviceConfig.areHashesEqual(
 				this._currentDeviceConfigHash,
 				this.cachedDeviceConfigHash,
