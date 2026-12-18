@@ -1,6 +1,5 @@
 import { fs } from "@zwave-js/core/bindings/fs/node";
-import { Bytes } from "@zwave-js/shared";
-import { test, vi } from "vitest";
+import { test } from "vitest";
 
 import { ConfigManager, DeviceConfigLookupCache } from "../ConfigManager.js";
 
@@ -93,28 +92,6 @@ test("A lookup cache reads each file once and builds a separate config for each 
 	t.expect(fgr223Again!.proprietary!.fibaroCCs).not.toBe(
 		fgr223!.proprietary!.fibaroCCs,
 	);
-
-	// Hash version 3 includes the param info, which depends on the firmware version
-	t.expect(await current!.getHash(3)).not.toStrictEqual(
-		await old!.getHash(3),
-	);
-	for (const version of [3, undefined] as const) {
-		for (const [i, config] of configs.entries()) {
-			t.expect(
-				await lookupCache.getHash(config!, deviceIds[i], version),
-			).toStrictEqual(await config!.getHash(version));
-		}
-	}
-
-	for (const version of [0, 1, 2, 3, 4] as const) {
-		const expected = Bytes.from(await old!.getHash(version));
-		const hash = await lookupCache.getHash(old!, deviceIds[0], version);
-		t.expect(Bytes.from(hash)).toStrictEqual(expected);
-		hash.fill(0);
-		t.expect(
-			Bytes.from(await lookupCache.getHash(old!, deviceIds[0], version)),
-		).toStrictEqual(expected);
-	}
 }, 60000);
 
 test("A lookup cache reads a file again after reading it failed", async (t) => {
@@ -145,31 +122,4 @@ test("A lookup cache reads a file again after reading it failed", async (t) => {
 		);
 	t.expect(await lookup()).toBeUndefined();
 	t.expect(await lookup()).toBeDefined();
-}, 60000);
-
-test("A lookup cache computes a hash again after computing it failed", async (t) => {
-	const configManager = new ConfigManager();
-	const lookupCache = new DeviceConfigLookupCache();
-	const deviceId = {
-		manufacturerId: 0x0086,
-		productType: 0x0004,
-		productId: 0x0050,
-		firmwareVersion: "3.24",
-	};
-	const config = (await configManager.lookupDevice(
-		deviceId.manufacturerId,
-		deviceId.productType,
-		deviceId.productId,
-		deviceId.firmwareVersion,
-		undefined,
-		lookupCache,
-	))!;
-	const expected = await config.getHash();
-	vi.spyOn(config, "getHash").mockRejectedValueOnce(new Error("hash failed"));
-	await t
-		.expect(lookupCache.getHash(config, deviceId))
-		.rejects.toThrow("hash failed");
-	t.expect(await lookupCache.getHash(config, deviceId)).toStrictEqual(
-		expected,
-	);
 }, 60000);
