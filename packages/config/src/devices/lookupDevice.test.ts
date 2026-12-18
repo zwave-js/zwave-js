@@ -74,6 +74,26 @@ test("A lookup cache reads each file once and builds a separate config for each 
 	t.expect(old2!.devices).not.toBe(old!.devices);
 	t.expect(old2!.firmwareVersion).not.toBe(old!.firmwareVersion);
 
+	// The config constructor keeps the parsed `proprietary` object as it is
+	const [fgr223, fgr223Again] = await Promise.all(
+		[1, 2].map(() =>
+			configManager.lookupDevice(
+				0x010f,
+				0x0303,
+				0x1000,
+				"5.1",
+				undefined,
+				lookupCache,
+			),
+		),
+	);
+	t.expect(lookupCache.files.size).toBe(2);
+	t.expect(fgr223?.proprietary?.fibaroCCs).toBeDefined();
+	t.expect(fgr223Again!.proprietary).not.toBe(fgr223!.proprietary);
+	t.expect(fgr223Again!.proprietary!.fibaroCCs).not.toBe(
+		fgr223!.proprietary!.fibaroCCs,
+	);
+
 	// Hash version 3 includes the param info, which depends on the firmware version
 	t.expect(await current!.getHash(3)).not.toStrictEqual(
 		await old!.getHash(3),
