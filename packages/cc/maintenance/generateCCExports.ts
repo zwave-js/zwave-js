@@ -130,8 +130,8 @@ export async function generateCCExportsFile(
 					&& node.exportClause
 					&& ts.isNamedExports(node.exportClause)
 				) {
-					// Include re-exports marked with @publicAPI
-					// and the xyzCCValues const from _CCValues.generated.ts
+					// Also include all re-exports from other locations in the project
+					// that are marked with @publicAPI, and the xyzCCValues const
 					const isPublicAPI = hasPublicAPIComment(node, sourceFile);
 					for (const exportSpecifier of node.exportClause.elements) {
 						if (

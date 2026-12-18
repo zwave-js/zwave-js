@@ -59,8 +59,10 @@ export const consistentCCValueDefinitions: OxlintCompatibleRule = {
 				if (!isVHelperCall(node)) return;
 
 				for (const arg of node.arguments) {
-					// Return statements in block-body arrow functions are left alone,
-					// because codegen copies them verbatim
+					// Direct `as const` on an argument,
+					// or `as const` on the expression body of an arrow function argument.
+					// Block-body arrow functions are excluded because their return statements
+					// are copied verbatim by the codegen.
 					const candidate =
 						arg.type === AST_NODE_TYPES.ArrowFunctionExpression
 							? arg.body
