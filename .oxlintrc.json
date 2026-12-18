@@ -288,7 +288,7 @@
 			"files": ["packages/**/*.ts"],
 			"rules": {
 				"@zwave-js/no-unnecessary-bytes-from": "error",
-				"@zwave-js/consistent-cc-value-definitions": "error"
+				"@zwave-js/no-values-file-import": "error"
 			}
 		},
 		{
@@ -296,6 +296,18 @@
 			"rules": {
 				"@zwave-js/consistent-cc-classes": "error",
 				"@zwave-js/no-workspace-self-import": "error"
+			}
+		},
+		{
+			"files": ["packages/cc/src/cc/*CC.values.ts"],
+			"rules": {
+				"@zwave-js/consistent-cc-value-definitions": "error"
+			}
+		},
+		{
+			"files": ["packages/cc/src/cc/*CC.ts"],
+			"rules": {
+				"@zwave-js/consistent-cc-values-re-export": "error"
 			}
 		},
 		{

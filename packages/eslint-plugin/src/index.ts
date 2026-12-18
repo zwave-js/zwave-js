@@ -4,6 +4,7 @@ import { autoUnsigned } from "./rules/auto-unsigned.js";
 import { ccAPIValidateArgs } from "./rules/ccapi-validate-args.js";
 import { consistentCCClasses } from "./rules/consistent-cc-classes.js";
 import { consistentCCValueDefinitions } from "./rules/consistent-cc-value-definitions.js";
+import { consistentCCValuesReExport } from "./rules/consistent-cc-values-re-export.js";
 import { consistentConfigStringCase } from "./rules/consistent-config-string-case.js";
 import { consistentDeviceConfigPropertyOrder } from "./rules/consistent-device-config-property-order.js";
 import { consistentImportDeclarations } from "./rules/consistent-import-declarations.js";
@@ -22,6 +23,7 @@ import { noUnnecessaryBytesFrom } from "./rules/no-unnecessary-bytes-from.js";
 import { noUnnecessaryMinMaxValue } from "./rules/no-unnecessary-min-max-value.js";
 import { noUselessDescription } from "./rules/no-useless-description.js";
 import { noValueInOptionLabel } from "./rules/no-value-in-option-label.js";
+import { noValuesFileImport } from "./rules/no-values-file-import.js";
 import { noWorkspaceSelfImport } from "./rules/no-workspace-self-import.js";
 import { preferDefaultValue } from "./rules/prefer-defaultvalue.js";
 import { validAllowedValues } from "./rules/valid-allowed-values.js";
@@ -34,9 +36,11 @@ const oxlintCompatibleRules = eslintCompatPlugin({
 		"ccapi-validate-args": ccAPIValidateArgs,
 		"consistent-cc-classes": consistentCCClasses,
 		"consistent-cc-value-definitions": consistentCCValueDefinitions,
+		"consistent-cc-values-re-export": consistentCCValuesReExport,
 		"no-debug-in-tests": noDebugInTests,
 		"no-internal-cc-types": noInternalCCTypes,
 		"no-unnecessary-bytes-from": noUnnecessaryBytesFrom,
+		"no-values-file-import": noValuesFileImport,
 		"no-workspace-self-import": noWorkspaceSelfImport,
 	},
 } as unknown as Plugin).rules;
