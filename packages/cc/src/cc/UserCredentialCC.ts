@@ -1343,12 +1343,13 @@ export class UserCredentialCC extends CommandClass {
 		ctx: RefreshValuesContext,
 	): CachedUsersAndCredentials {
 		const cache: CachedUsersAndCredentials = new Map();
-		const values = this.getValueDB(ctx).findValues(
-			(vid) =>
-				vid.endpoint === this.endpointIndex
-				&& (UserCredentialCCValues.userType.is(vid)
-					|| UserCredentialCCValues.credentialOwner.is(vid)),
-		);
+		const values = this.getValueDB(ctx)
+			.getValues(this.ccId, { endpoint: this.endpointIndex })
+			.filter(
+				(vid) =>
+					UserCredentialCCValues.userType.is(vid)
+					|| UserCredentialCCValues.credentialOwner.is(vid),
+			);
 		for (const { property, propertyKey, value } of values) {
 			// Credentials are keyed by type and slot. Their value is the owner.
 			const userId = property === "credentialOwner" ? value : propertyKey;
@@ -2544,10 +2545,11 @@ export class UserCredentialCCUserReport extends UserCredentialCC {
 		if (this.userId === 0) {
 			if (this.reportType === UserCredentialUserReportType.UserDeleted) {
 				const valueDB = this.getValueDB(ctx);
-				const cachedUsersAndCredentials = valueDB.findValues(
-					(vid) =>
-						vid.endpoint === this.endpointIndex
-						&& (UserCredentialCCValues.userType.is(vid)
+				const cachedUsersAndCredentials = valueDB
+					.getValues(this.ccId, { endpoint: this.endpointIndex })
+					.filter(
+						(vid) =>
+							UserCredentialCCValues.userType.is(vid)
 							|| UserCredentialCCValues.userActive.is(vid)
 							|| UserCredentialCCValues.credentialRule.is(vid)
 							|| UserCredentialCCValues.expiringTimeoutMinutes.is(
@@ -2564,8 +2566,8 @@ export class UserCredentialCCUserReport extends UserCredentialCC {
 							)
 							|| UserCredentialCCValues.credentialModifierNodeId.is(
 								vid,
-							)),
-				);
+							),
+					);
 				for (const value of cachedUsersAndCredentials) {
 					valueDB.removeValue(value);
 				}
@@ -2594,11 +2596,14 @@ export class UserCredentialCCUserReport extends UserCredentialCC {
 
 			// Deleting a user also deletes all credentials assigned to them.
 			const valueDB = this.getValueDB(ctx);
-			const credentialOwners = valueDB.findValues(
-				(vid) =>
-					UserCredentialCCValues.credentialOwner.is(vid)
-					&& vid.endpoint === this.endpointIndex,
-			);
+			const credentialOwners = valueDB
+				.getValues(this.ccId, {
+					endpoint: this.endpointIndex,
+					property: "credentialOwner",
+				})
+				.filter((vid) =>
+					UserCredentialCCValues.credentialOwner.is(vid),
+				);
 			for (const { endpoint, propertyKey, value } of credentialOwners) {
 				if (value !== userId) continue;
 
@@ -3128,11 +3133,14 @@ export class UserCredentialCCCredentialReport extends UserCredentialCC {
 				// Bulk delete. Walk all cached credentials and remove those
 				// matching the (userId, type) filter (zero means wildcard).
 				const valueDB = this.getValueDB(ctx);
-				const credentialOwners = valueDB.findValues(
-					(vid) =>
-						UserCredentialCCValues.credentialOwner.is(vid)
-						&& vid.endpoint === this.endpointIndex,
-				);
+				const credentialOwners = valueDB
+					.getValues(this.ccId, {
+						endpoint: this.endpointIndex,
+						property: "credentialOwner",
+					})
+					.filter((vid) =>
+						UserCredentialCCValues.credentialOwner.is(vid),
+					);
 				for (const {
 					endpoint,
 					propertyKey,

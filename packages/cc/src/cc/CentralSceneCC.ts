@@ -100,13 +100,9 @@ export function refreshSceneMetadataFromConfigFile(
 
 	for (const { metadata, ...valueId } of valueDB.getAllMetadata(
 		CommandClasses["Central Scene"],
+		{ endpoint: endpointIndex, property: "scene" },
 	)) {
-		if (
-			(valueId.endpoint ?? 0) !== endpointIndex
-			|| !CentralSceneCCValues.scene.is(valueId)
-		) {
-			continue;
-		}
+		if (!CentralSceneCCValues.scene.is(valueId)) continue;
 
 		const sceneNumber = parseInt(valueId.propertyKey as string, 10);
 		const sceneConfig = deviceConfig?.scenes?.get(sceneNumber);

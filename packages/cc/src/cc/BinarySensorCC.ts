@@ -334,12 +334,10 @@ export class BinarySensorCC extends CommandClass {
 			sensorType = BinarySensorType.Any;
 		} else {
 			const existingSensorTypes = valueDB
-				.getAllMetadata(CommandClasses["Binary Sensor"])
-				.filter(
-					(v) =>
-						v.endpoint === this.endpointIndex
-						&& BinarySensorCCValues.state.is(v),
-				)
+				.getAllMetadata(CommandClasses["Binary Sensor"], {
+					endpoint: this.endpointIndex,
+				})
+				.filter((v) => BinarySensorCCValues.state.is(v))
 				.map(
 					(v) =>
 						(

@@ -212,13 +212,12 @@ export function handleNotificationReport(
 			} else {
 				// Reset all values to idle
 				const nonIdleValues = node.valueDB
-					.getValues(CommandClasses.Notification)
+					.getValues(CommandClasses.Notification, {
+						endpoint: command.endpointIndex,
+						property: notificationName,
+					})
 					.filter(
-						(v) =>
-							(v.endpoint || 0) === command.endpointIndex
-							&& v.property === notificationName
-							&& typeof v.value === "number"
-							&& v.value !== 0,
+						(v) => typeof v.value === "number" && v.value !== 0,
 					);
 				for (const v of nonIdleValues) {
 					setStateIdle(v.value as number);

@@ -617,12 +617,11 @@ export class MeterCCAPI extends PhysicalCCAPI {
 			if (!valueDB) return;
 
 			const accumulatedValues = valueDB
-				.findValues(
-					(vid) =>
-						vid.commandClass === this.ccId
-						&& vid.endpoint === this.endpoint.index
-						&& MeterCCValues.value.is(vid),
-				)
+				.getValues(this.ccId, {
+					endpoint: this.endpoint.index,
+					property: "value",
+				})
+				.filter((vid) => MeterCCValues.value.is(vid))
 				.filter(({ propertyKey }) => {
 					if (typeof propertyKey !== "number") return false;
 					const { meterType, scale } = splitPropertyKey(propertyKey);

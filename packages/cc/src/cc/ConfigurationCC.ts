@@ -463,13 +463,10 @@ export function refreshConfigParamMetadataFromConfigFile(
 	}
 
 	// Remove params that are in ValueDB with isFromConfig but no longer in config
-	for (const meta of valueDB.getAllMetadata(CommandClasses.Configuration)) {
-		if (
-			typeof meta.property !== "number"
-			|| (meta.endpoint ?? 0) !== endpointIndex
-		) {
-			continue;
-		}
+	for (const meta of valueDB.getAllMetadata(CommandClasses.Configuration, {
+		endpoint: endpointIndex,
+	})) {
+		if (typeof meta.property !== "number") continue;
 
 		const existing = meta.metadata as ConfigurationMetadata;
 		if (!existing.isFromConfig) continue;
@@ -1709,13 +1706,14 @@ export class ConfigurationCC extends CommandClass {
 		parameter: number,
 	): (ValueID & { metadata: ConfigurationMetadata })[] {
 		const valueDB = this.getValueDB(ctx);
-		return valueDB.findMetadata(
-			(id) =>
-				id.commandClass === this.ccId
-				&& (id.endpoint ?? 0) === this.endpointIndex
-				&& id.property === parameter
-				&& id.propertyKey != undefined,
-		) as (ValueID & { metadata: ConfigurationMetadata })[];
+		return valueDB
+			.getAllMetadata(this.ccId, {
+				endpoint: this.endpointIndex,
+				property: parameter,
+			})
+			.filter((id) => id.propertyKey != undefined) as (ValueID & {
+			metadata: ConfigurationMetadata;
+		})[];
 	}
 
 	/**
@@ -1745,14 +1743,16 @@ export class ConfigurationCC extends CommandClass {
 	): number {
 		const valueDB = this.getValueDB(ctx);
 		// Add the other values together
-		const otherValues = valueDB.findValues(
-			(id) =>
-				id.commandClass === this.ccId
-				&& (id.endpoint ?? 0) === this.endpointIndex
-				&& id.property === parameter
-				&& id.propertyKey != undefined
-				&& !partials.some((p) => id.propertyKey === p.bitMask),
-		);
+		const otherValues = valueDB
+			.getValues(this.ccId, {
+				endpoint: this.endpointIndex,
+				property: parameter,
+			})
+			.filter(
+				(id) =>
+					id.propertyKey != undefined
+					&& !partials.some((p) => id.propertyKey === p.bitMask),
+			);
 		let ret = 0;
 		for (const {
 			propertyKey: bitMask,
@@ -1774,11 +1774,10 @@ export class ConfigurationCC extends CommandClass {
 		const valueDB = this.getValueDB(ctx);
 
 		// Clear old param information
-		for (const meta of valueDB.getAllMetadata(this.ccId)) {
-			if (
-				typeof meta.property === "number"
-				&& (meta.endpoint ?? 0) === this.endpointIndex
-			) {
+		for (const meta of valueDB.getAllMetadata(this.ccId, {
+			endpoint: this.endpointIndex,
+		})) {
+			if (typeof meta.property === "number") {
 				// this is a param information, delete it
 				valueDB.setMetadata(
 					meta,

@@ -1673,12 +1673,20 @@ export class AccessControlAPI extends FeatureAPI {
 
 		// Include owners of cached credentials so orphaned credentials get purged
 		const cachedUserIds = new Set<number>();
-		for (const { property, propertyKey, value } of valueDB.findValues(
-			(vid) =>
-				vid.endpoint === this.endpoint.index
-				&& (UserCredentialCCValues.userType.is(vid)
-					|| UserCredentialCCValues.credentialOwner.is(vid)),
-		)) {
+		const cachedUsersAndCredentials = valueDB
+			.getValues(CommandClasses["User Credential"], {
+				endpoint: this.endpoint.index,
+			})
+			.filter(
+				(vid) =>
+					UserCredentialCCValues.userType.is(vid)
+					|| UserCredentialCCValues.credentialOwner.is(vid),
+			);
+		for (const {
+			property,
+			propertyKey,
+			value,
+		} of cachedUsersAndCredentials) {
 			const userId = property === "credentialOwner" ? value : propertyKey;
 			// UUID 0 is no user. Reports for empty credential slots cache it as the owner.
 			if (typeof userId === "number" && userId > 0) {
@@ -1728,11 +1736,12 @@ export class AccessControlAPI extends FeatureAPI {
 		if (!valueDB) return;
 
 		// Determine the ownership of all credentials
-		const credentialOwners = valueDB.findValues(
-			(vid) =>
-				UserCredentialCCValues.credentialOwner.is(vid)
-				&& vid.endpoint === this.endpoint.index,
-		);
+		const credentialOwners = valueDB
+			.getValues(CommandClasses["User Credential"], {
+				endpoint: this.endpoint.index,
+				property: "credentialOwner",
+			})
+			.filter((vid) => UserCredentialCCValues.credentialOwner.is(vid));
 		// And delete them if they lie in the half-open range [fromKey, toKey) (and optionally belong to the given user)
 		for (const { endpoint, propertyKey, value } of credentialOwners) {
 			const key = propertyKey as number;
@@ -1784,12 +1793,15 @@ export class AccessControlAPI extends FeatureAPI {
 		const valueDB = this.endpoint.tryGetNode()?.valueDB;
 		if (!valueDB) return;
 
-		let values = valueDB.findValues(
-			(vid) =>
-				vid.endpoint === this.endpoint.index
-				&& (UserCodeCCValues.userIdStatus.is(vid)
-					|| UserCodeCCValues.userCode.is(vid)),
-		);
+		let values = valueDB
+			.getValues(CommandClasses["User Code"], {
+				endpoint: this.endpoint.index,
+			})
+			.filter(
+				(vid) =>
+					UserCodeCCValues.userIdStatus.is(vid)
+					|| UserCodeCCValues.userCode.is(vid),
+			);
 		if (userId) {
 			values = values.filter((vid) => vid.propertyKey === userId);
 		}
@@ -1997,11 +2009,11 @@ export class AccessControlAPI extends FeatureAPI {
 		if (!valueDB) return [];
 
 		return valueDB
-			.findValues(
-				(vid) =>
-					UserCredentialCCValues.credentialOwner.is(vid)
-					&& vid.endpoint === this.endpoint.index,
-			)
+			.getValues(CommandClasses["User Credential"], {
+				endpoint: this.endpoint.index,
+				property: "credentialOwner",
+			})
+			.filter((vid) => UserCredentialCCValues.credentialOwner.is(vid))
 			.filter(({ propertyKey }) => typeof propertyKey === "number")
 			.toSorted(
 				(a, b) => (a.propertyKey as number) - (b.propertyKey as number),
