@@ -38,25 +38,11 @@ import {
 	implementedVersion,
 	shouldUseSupervision,
 } from "../lib/CommandClassDecorators.js";
-import { V } from "../lib/Values.js";
 import { SupervisionCommand } from "../lib/_Types.js";
 import type { CCEncodingContext, CCParsingContext } from "../lib/traits.js";
 
-export const SupervisionCCValues = V.defineCCValues(
-	CommandClasses.Supervision,
-	{
-		...V.dynamicPropertyAndKeyWithName(
-			"ccSupported",
-			"ccSupported",
-			(ccId: CommandClasses) => ccId,
-			({ property, propertyKey }) =>
-				property === "commandSupported"
-				&& typeof propertyKey === "number",
-			undefined,
-			{ internal: true, supportsEndpoints: false },
-		),
-	},
-);
+import { SupervisionCCValues } from "./_CCValues.generated.js";
+export { SupervisionCCValues };
 
 // @noSetValueAPI - This CC has no values to set
 // @noInterview - This CC is only used for encapsulation

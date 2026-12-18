@@ -35,14 +35,14 @@ const ignoredImports = new Set(["V", "ValueMetadata"]);
 
 /**
  * Auxiliary file generator for runCodegen.
- * Generates cc/_CCValues.generated.ts from CC source files.
+ * Generates cc/_CCValues.generated.ts from the cc/*CC.values.ts files.
  */
 export async function generateCCValueDefinitionsFile(
 	sourceFiles: SourceFile[],
 	srcDir: string,
 ): Promise<Map<string, string>> {
 	const ccSourceFiles = sourceFiles.filter((file) =>
-		file.getBaseNameWithoutExtension().endsWith("CC"),
+		file.getBaseName().endsWith("CC.values.ts"),
 	);
 
 	let result = "";

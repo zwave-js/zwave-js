@@ -36,36 +36,12 @@ import {
 	implementedVersion,
 	useSupervision,
 } from "../lib/CommandClassDecorators.js";
-import { V } from "../lib/Values.js";
 import { type AssociationAddress, AssociationCommand } from "../lib/_Types.js";
 import type { CCEncodingContext, CCParsingContext } from "../lib/traits.js";
 import * as ccUtils from "../lib/utils.js";
 
-export const AssociationCCValues = V.defineCCValues(
-	CommandClasses.Association,
-	{
-		...V.staticProperty("hasLifeline", undefined, { internal: true }),
-		...V.staticProperty("groupCount", undefined, { internal: true }),
-		...V.dynamicPropertyAndKeyWithName(
-			"maxNodes",
-			"maxNodes",
-			(groupId: number) => groupId,
-			({ property, propertyKey }) =>
-				property === "maxNodes" && typeof propertyKey === "number",
-			undefined,
-			{ internal: true },
-		),
-		...V.dynamicPropertyAndKeyWithName(
-			"nodeIds",
-			"nodeIds",
-			(groupId: number) => groupId,
-			({ property, propertyKey }) =>
-				property === "nodeIds" && typeof propertyKey === "number",
-			undefined,
-			{ internal: true },
-		),
-	},
-);
+import { AssociationCCValues } from "./_CCValues.generated.js";
+export { AssociationCCValues };
 
 // @noSetValueAPI
 

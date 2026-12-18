@@ -5,10 +5,8 @@ import {
 	type MessageOrCCLogEntry,
 	MessagePriority,
 	type MessageRecord,
-	ValueMetadata,
 	type WithAddress,
 	encodeBitMask,
-	enumValuesToMetadataStates,
 	logList,
 	parseBitMask,
 	validatePayload,
@@ -39,7 +37,6 @@ import {
 	expectedCCResponse,
 	implementedVersion,
 } from "../lib/CommandClassDecorators.js";
-import { V } from "../lib/Values.js";
 import {
 	ThermostatOperatingState,
 	ThermostatOperatingStateCommand,
@@ -47,16 +44,8 @@ import {
 } from "../lib/_Types.js";
 import type { CCEncodingContext, CCParsingContext } from "../lib/traits.js";
 
-export const ThermostatOperatingStateCCValues = V.defineCCValues(
-	CommandClasses["Thermostat Operating State"],
-	{
-		...V.staticPropertyWithName("operatingState", "state", {
-			...ValueMetadata.ReadOnlyUInt8,
-			label: "Operating state",
-			states: enumValuesToMetadataStates(ThermostatOperatingState),
-		}),
-	},
-);
+import { ThermostatOperatingStateCCValues } from "./_CCValues.generated.js";
+export { ThermostatOperatingStateCCValues };
 
 // @noSetValueAPI This CC is read-only
 

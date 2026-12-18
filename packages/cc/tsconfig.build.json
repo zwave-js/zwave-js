@@ -22,5 +22,6 @@
 		}
 	],
 	"include": ["src_gen/**/*.ts"],
-	"exclude": []
+	// Codegen compiles these into _CCValues.generated.ts
+	"exclude": ["src_gen/**/*.values.ts"]
 }

@@ -6,7 +6,6 @@ import {
 	type MessageOrCCLogEntry,
 	MessagePriority,
 	type SupervisionResult,
-	ValueMetadata,
 	type WithAddress,
 	encodeBitMask,
 	logList,
@@ -43,34 +42,11 @@ import {
 	expectedCCResponse,
 	implementedVersion,
 } from "../lib/CommandClassDecorators.js";
-import { V } from "../lib/Values.js";
 import { BinarySensorCommand, BinarySensorType } from "../lib/_Types.js";
 import type { CCEncodingContext, CCParsingContext } from "../lib/traits.js";
 
-export const BinarySensorCCValues = V.defineCCValues(
-	CommandClasses["Binary Sensor"],
-	{
-		...V.staticProperty("supportedSensorTypes", undefined, {
-			internal: true,
-		}),
-
-		...V.dynamicPropertyWithName(
-			"state",
-			/* property */ (sensorType: BinarySensorType) =>
-				getEnumMemberName(BinarySensorType, sensorType),
-			({ property }) =>
-				typeof property === "string" && property in BinarySensorType,
-			/* meta */ (sensorType: BinarySensorType) => ({
-				...ValueMetadata.ReadOnlyBoolean,
-				label: `Sensor state (${getEnumMemberName(
-					BinarySensorType,
-					sensorType,
-				)})`,
-				ccSpecific: { sensorType },
-			}),
-		),
-	},
-);
+import { BinarySensorCCValues } from "./_CCValues.generated.js";
+export { BinarySensorCCValues };
 
 // @noSetValueAPI This CC is read-only
 

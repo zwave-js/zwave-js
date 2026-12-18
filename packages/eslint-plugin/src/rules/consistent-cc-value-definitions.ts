@@ -10,6 +10,10 @@ const vHelperMethods = new Set([
 	"dynamicPropertyAndKeyWithName",
 ]);
 
+const valuesFileHeader = `// This file is not part of the build output.
+// Codegen compiles the definitions below into _CCValues.generated.ts.
+`;
+
 function isAsConstExpression(
 	node: TSESTree.Node,
 ): node is TSESTree.TSAsExpression {
@@ -24,6 +28,7 @@ function isAsConstExpression(
 function isVHelperCall(node: TSESTree.CallExpression): boolean {
 	return (
 		node.callee.type === AST_NODE_TYPES.MemberExpression
+		&& !node.callee.computed
 		&& node.callee.object.type === AST_NODE_TYPES.Identifier
 		&& node.callee.object.name === "V"
 		&& node.callee.property.type === AST_NODE_TYPES.Identifier
@@ -34,44 +39,47 @@ function isVHelperCall(node: TSESTree.CallExpression): boolean {
 export const consistentCCValueDefinitions: OxlintCompatibleRule = {
 	createOnce(context) {
 		return {
+			Program(node) {
+				if (context.sourceCode.text.startsWith(valuesFileHeader)) {
+					return;
+				}
+				context.report({
+					node,
+					loc: { line: 1, column: 0 },
+					messageId: "missing-header",
+					fix(fixer) {
+						return fixer.insertTextBeforeRange(
+							[0, 0],
+							valuesFileHeader + "\n",
+						);
+					},
+				});
+			},
 			CallExpression(node) {
 				if (!isVHelperCall(node)) return;
 
 				for (const arg of node.arguments) {
-					// Direct `as const` on an argument
-					if (isAsConstExpression(arg)) {
-						context.report({
-							node: arg,
-							messageId: "no-as-const",
-							fix(fixer) {
-								return fixer.replaceText(
-									arg,
-									context.sourceCode.getText(arg.expression),
-								);
-							},
-						});
-					}
-
-					// `as const` on the expression body of an arrow function argument.
+					// Direct `as const` on an argument,
+					// or `as const` on the expression body of an arrow function argument.
 					// Block-body arrow functions are excluded because their return statements
 					// are copied verbatim by the codegen.
-					if (
+					const candidate =
 						arg.type === AST_NODE_TYPES.ArrowFunctionExpression
-						&& arg.body.type !== AST_NODE_TYPES.BlockStatement
-						&& isAsConstExpression(arg.body)
-					) {
-						const body = arg.body;
-						context.report({
-							node: body,
-							messageId: "no-as-const",
-							fix(fixer) {
-								return fixer.replaceText(
-									body,
-									context.sourceCode.getText(body.expression),
-								);
-							},
-						});
-					}
+							? arg.body
+							: arg;
+					if (!isAsConstExpression(candidate)) continue;
+					context.report({
+						node: candidate,
+						messageId: "no-as-const",
+						fix(fixer) {
+							return fixer.replaceText(
+								candidate,
+								context.sourceCode.getText(
+									candidate.expression,
+								),
+							);
+						},
+					});
 				}
 			},
 		};
@@ -79,13 +87,15 @@ export const consistentCCValueDefinitions: OxlintCompatibleRule = {
 	meta: {
 		docs: {
 			description:
-				"Disallows unnecessary `as const` in CC value definitions, since the V helper type parameters are already `const`-annotated",
+				"Enforces the codegen header in `*CC.values.ts` files and disallows unnecessary `as const` in CC value definitions, since the V helper type parameters are already `const`-annotated",
 		},
 		type: "suggestion",
 		fixable: "code",
 		schema: [],
 		messages: {
 			"no-as-const": "Unnecessary `as const` in CC value definition.",
+			"missing-header":
+				"`.values.ts` files must start with the comment that says they are not part of the build output.",
 		},
 	},
 	defaultOptions: [],

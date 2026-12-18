@@ -5,7 +5,6 @@ import {
 	type MessageOrCCLogEntry,
 	MessagePriority,
 	type SupervisionResult,
-	ValueMetadata,
 	type WithAddress,
 	supervisedCommandSucceeded,
 	validatePayload,
@@ -40,17 +39,11 @@ import {
 	implementedVersion,
 	useSupervision,
 } from "../lib/CommandClassDecorators.js";
-import { V } from "../lib/Values.js";
 import { LockCommand } from "../lib/_Types.js";
 import type { CCEncodingContext, CCParsingContext } from "../lib/traits.js";
 
-export const LockCCValues = V.defineCCValues(CommandClasses.Lock, {
-	...V.staticProperty("locked", {
-		...ValueMetadata.Boolean,
-		label: "Locked",
-		description: "Whether the lock is locked",
-	}),
-});
+import { LockCCValues } from "./_CCValues.generated.js";
+export { LockCCValues };
 
 @API(CommandClasses.Lock)
 export class LockCCAPI extends PhysicalCCAPI {

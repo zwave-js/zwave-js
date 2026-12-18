@@ -299,13 +299,12 @@ ${printed.join("\n\n")}
 		}
 	}
 
-	// List defined value IDs
+	// List defined value IDs. CC files re-export them from _CCValues.generated.ts
 	const valueIDsConst = (() => {
-		for (const stmt of file.getVariableStatements()) {
-			if (!stmt.hasExportKeyword()) continue;
-			for (const decl of stmt.getDeclarations()) {
-				if (decl.getName()?.endsWith("CCValues")) {
-					return decl;
+		for (const decl of file.getExportDeclarations()) {
+			for (const spec of decl.getNamedExports()) {
+				if (spec.getName().endsWith("CCValues")) {
+					return spec.getNameNode();
 				}
 			}
 		}

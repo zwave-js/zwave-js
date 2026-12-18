@@ -30,7 +30,6 @@ import {
 	expectedCCResponse,
 	implementedVersion,
 } from "../lib/CommandClassDecorators.js";
-import { V } from "../lib/Values.js";
 import {
 	DoorLockLoggingCommand,
 	DoorLockLoggingEventType,
@@ -100,12 +99,8 @@ const eventTypeLabel = {
 
 const LATEST_RECORD_NUMBER_KEY = 0;
 
-export const DoorLockLoggingCCValues = V.defineCCValues(
-	CommandClasses["Door Lock Logging"],
-	{
-		...V.staticProperty("recordsCount", undefined, { internal: true }),
-	},
-);
+import { DoorLockLoggingCCValues } from "./_CCValues.generated.js";
+export { DoorLockLoggingCCValues };
 
 @API(CommandClasses["Door Lock Logging"])
 export class DoorLockLoggingCCAPI extends PhysicalCCAPI {

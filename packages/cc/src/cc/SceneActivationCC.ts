@@ -6,7 +6,6 @@ import {
 	type MessageOrCCLogEntry,
 	type MessageRecord,
 	type SupervisionResult,
-	ValueMetadata,
 	type WithAddress,
 	validatePayload,
 } from "@zwave-js/core";
@@ -30,29 +29,11 @@ import {
 	implementedVersion,
 	useSupervision,
 } from "../lib/CommandClassDecorators.js";
-import { V } from "../lib/Values.js";
 import { SceneActivationCommand } from "../lib/_Types.js";
 import type { CCEncodingContext, CCParsingContext } from "../lib/traits.js";
 
-export const SceneActivationCCValues = V.defineCCValues(
-	CommandClasses["Scene Activation"],
-	{
-		...V.staticProperty(
-			"sceneId",
-			{
-				...ValueMetadata.UInt8,
-				min: 1,
-				label: "Scene ID",
-				valueChangeOptions: ["transitionDuration"],
-			},
-			{ stateful: false },
-		),
-		...V.staticProperty("dimmingDuration", {
-			...ValueMetadata.Duration,
-			label: "Dimming duration",
-		}),
-	},
-);
+import { SceneActivationCCValues } from "./_CCValues.generated.js";
+export { SceneActivationCCValues };
 
 // @noInterview This CC is write-only
 

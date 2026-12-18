@@ -18,7 +18,6 @@ import {
 	type SupervisionResult,
 	type SupportsCC,
 	UNKNOWN_STATE,
-	ValueMetadata,
 	type WithAddress,
 	ZWaveError,
 	ZWaveErrorCodes,
@@ -63,7 +62,6 @@ import {
 	throwUnsupportedPropertyKey,
 	throwWrongValueType,
 } from "../lib/API.js";
-import { meterTypesToPropertyKey } from "../lib/CCValueUtils.js";
 import {
 	type CCRaw,
 	CommandClass,
@@ -84,68 +82,11 @@ import {
 	implementedVersion,
 	useSupervision,
 } from "../lib/CommandClassDecorators.js";
-import { V } from "../lib/Values.js";
 import { MeterCommand, type MeterReading, RateType } from "../lib/_Types.js";
 import type { CCEncodingContext, CCParsingContext } from "../lib/traits.js";
 
-export const MeterCCValues = V.defineCCValues(CommandClasses.Meter, {
-	...V.staticProperty("type", undefined, { internal: true }),
-	...V.staticProperty("supportsReset", undefined, { internal: true }),
-	...V.staticProperty("supportedScales", undefined, { internal: true }),
-	...V.staticProperty("supportedRateTypes", undefined, {
-		internal: true,
-	}),
-	...V.staticPropertyWithName("resetAll", "reset", {
-		...ValueMetadata.WriteOnlyBoolean,
-		label: `Reset accumulated values`,
-		states: {
-			true: "Reset",
-		},
-	}),
-	...V.dynamicPropertyAndKeyWithName(
-		"resetSingle",
-		"reset",
-		meterTypesToPropertyKey,
-		({ property, propertyKey }) =>
-			property === "reset" && typeof propertyKey === "number",
-		(meterType: number, rateType: RateType, scale: number) => ({
-			...ValueMetadata.WriteOnlyBoolean,
-			// This is only a placeholder label. A config manager is needed to
-			// determine the actual label.
-			label: `Reset (${
-				rateType === RateType.Consumed
-					? "Consumption, "
-					: rateType === RateType.Produced
-						? "Production, "
-						: ""
-			}${num2hex(scale)})`,
-			states: {
-				true: "Reset",
-			},
-			ccSpecific: {
-				meterType,
-				rateType,
-				scale,
-			},
-		}),
-	),
-	...V.dynamicPropertyAndKeyWithName(
-		"value",
-		"value",
-		meterTypesToPropertyKey,
-		({ property, propertyKey }) =>
-			property === "value" && typeof propertyKey === "number",
-		(meterType: number, rateType: RateType, scale: number) => ({
-			...ValueMetadata.ReadOnlyNumber,
-			// Label and unit can only be determined with a config manager
-			ccSpecific: {
-				meterType,
-				rateType,
-				scale,
-			},
-		}),
-	),
-});
+import { MeterCCValues } from "./_CCValues.generated.js";
+export { MeterCCValues };
 
 function splitPropertyKey(key: number): {
 	meterType: number;

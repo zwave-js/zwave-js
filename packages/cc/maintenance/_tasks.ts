@@ -6,12 +6,10 @@ import {
 	generateValidateArgsFiles,
 } from "@zwave-js/transformers/validateArgs";
 import c from "ansi-colors";
-import type ts from "typescript";
 
 import { generateCCAPIInterfaceFile } from "./generateCCAPIInterface.js";
 import { generateCCExportsFile } from "./generateCCExports.js";
 import { generateCCValueDefinitionsFile } from "./generateCCValueDefinitions.js";
-import { createDefineCCValuesTransformer } from "./transformers/defineCCValues.js";
 
 const argv = process.argv.slice(2);
 
@@ -37,20 +35,11 @@ const codegen = async () => {
 		srcDir: "src",
 		outDir: "src_gen",
 		tsConfigPath: "tsconfig.json",
-		getTransformers: (filePath, content) => {
-			const transformers: ts.TransformerFactory<ts.SourceFile>[] = [];
-
+		getTransformers: (_filePath, content) => {
 			// validateArgs transformer for files importing @zwave-js/transformers
 			if (content.includes('from "@zwave-js/transformers"')) {
-				transformers.push(createValidateArgsTransformer());
+				return [createValidateArgsTransformer()];
 			}
-
-			// defineCCValues transformer for CC files
-			if (filePath.endsWith("CC.ts")) {
-				transformers.push(createDefineCCValuesTransformer());
-			}
-
-			return transformers.length > 0 ? transformers : undefined;
 		},
 		generateAuxiliaryFiles: [generateValidateArgsFiles],
 		unchangedFileHandling: "symlink",

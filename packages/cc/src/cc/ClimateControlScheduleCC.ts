@@ -4,9 +4,7 @@ import {
 	type MaybeNotKnown,
 	type MessageOrCCLogEntry,
 	type SupervisionResult,
-	ValueMetadata,
 	type WithAddress,
-	enumValuesToMetadataStates,
 	validatePayload,
 } from "@zwave-js/core";
 import { Bytes, getEnumMemberName } from "@zwave-js/shared";
@@ -24,7 +22,6 @@ import {
 	implementedVersion,
 	useSupervision,
 } from "../lib/CommandClassDecorators.js";
-import { V } from "../lib/Values.js";
 import {
 	ClimateControlScheduleCommand,
 	ScheduleOverrideType,
@@ -40,35 +37,8 @@ import {
 } from "../lib/serializers.js";
 import type { CCEncodingContext, CCParsingContext } from "../lib/traits.js";
 
-export const ClimateControlScheduleCCValues = V.defineCCValues(
-	CommandClasses["Climate Control Schedule"],
-	{
-		...V.staticProperty("overrideType", {
-			...ValueMetadata.Number,
-			label: "Override type",
-			states: enumValuesToMetadataStates(ScheduleOverrideType),
-		}),
-		...V.staticProperty("overrideState", {
-			...ValueMetadata.Number,
-			label: "Override state",
-			min: -12.8,
-		}),
-		...V.dynamicPropertyAndKeyWithName(
-			"schedule",
-			"schedule",
-			(weekday: Weekday) => weekday,
-			({ property, propertyKey }) =>
-				property === "switchPoints"
-				&& typeof propertyKey === "number"
-				&& propertyKey >= Weekday.Monday
-				&& propertyKey <= Weekday.Sunday,
-			(weekday: Weekday) => ({
-				...ValueMetadata.Any,
-				label: `Schedule (${getEnumMemberName(Weekday, weekday)})`,
-			}),
-		),
-	},
-);
+import { ClimateControlScheduleCCValues } from "./_CCValues.generated.js";
+export { ClimateControlScheduleCCValues };
 
 @API(CommandClasses["Climate Control Schedule"])
 export class ClimateControlScheduleCCAPI extends CCAPI {

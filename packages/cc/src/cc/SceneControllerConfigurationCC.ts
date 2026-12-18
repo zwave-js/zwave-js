@@ -8,7 +8,6 @@ import {
 	type MessageOrCCLogEntry,
 	MessagePriority,
 	type SupervisionResult,
-	ValueMetadata,
 	type WithAddress,
 	ZWaveError,
 	ZWaveErrorCodes,
@@ -46,41 +45,12 @@ import {
 	implementedVersion,
 	useSupervision,
 } from "../lib/CommandClassDecorators.js";
-import { V } from "../lib/Values.js";
 import { SceneControllerConfigurationCommand } from "../lib/_Types.js";
 import type { CCEncodingContext, CCParsingContext } from "../lib/traits.js";
 
 import { AssociationCC } from "./AssociationCC.js";
-
-export const SceneControllerConfigurationCCValues = V.defineCCValues(
-	CommandClasses["Scene Controller Configuration"],
-	{
-		...V.dynamicPropertyAndKeyWithName(
-			"sceneId",
-			"sceneId",
-			(groupId: number) => groupId,
-			({ property, propertyKey }) =>
-				property === "sceneId" && typeof propertyKey === "number",
-			(groupId: number) => ({
-				...ValueMetadata.UInt8,
-				label: `Associated Scene ID (${groupId})`,
-				valueChangeOptions: ["transitionDuration"],
-			}),
-		),
-		...V.dynamicPropertyAndKeyWithName(
-			"dimmingDuration",
-			"dimmingDuration",
-			(groupId: number) => groupId,
-			({ property, propertyKey }) =>
-				property === "dimmingDuration"
-				&& typeof propertyKey === "number",
-			(groupId: number) => ({
-				...ValueMetadata.Duration,
-				label: `Dimming duration (${groupId})`,
-			}),
-		),
-	},
-);
+import { SceneControllerConfigurationCCValues } from "./_CCValues.generated.js";
+export { SceneControllerConfigurationCCValues };
 
 @API(CommandClasses["Scene Controller Configuration"])
 export class SceneControllerConfigurationCCAPI extends CCAPI {

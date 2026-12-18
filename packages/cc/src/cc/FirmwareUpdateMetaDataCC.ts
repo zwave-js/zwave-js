@@ -35,7 +35,6 @@ import {
 	expectedCCResponse,
 	implementedVersion,
 } from "../lib/CommandClassDecorators.js";
-import { V } from "../lib/Values.js";
 import {
 	FirmwareDownloadStatus,
 	FirmwareUpdateActivationStatus,
@@ -45,32 +44,10 @@ import {
 	FirmwareUpdateStatus,
 } from "../lib/_Types.js";
 import type { CCEncodingContext, CCParsingContext } from "../lib/traits.js";
-
 // @noSetValueAPI There are no values to set here
 
-export const FirmwareUpdateMetaDataCCValues = V.defineCCValues(
-	CommandClasses["Firmware Update Meta Data"],
-	{
-		...V.staticProperty("supportsActivation", undefined, {
-			internal: true,
-		}),
-		...V.staticProperty("firmwareUpgradable", undefined, {
-			internal: true,
-		}),
-		...V.staticProperty("additionalFirmwareIDs", undefined, {
-			internal: true,
-		}),
-		...V.staticProperty("continuesToFunction", undefined, {
-			internal: true,
-		}),
-		...V.staticProperty("supportsResuming", undefined, {
-			internal: true,
-		}),
-		...V.staticProperty("supportsNonSecureTransfer", undefined, {
-			internal: true,
-		}),
-	},
-);
+import { FirmwareUpdateMetaDataCCValues } from "./_CCValues.generated.js";
+export { FirmwareUpdateMetaDataCCValues };
 
 @API(CommandClasses["Firmware Update Meta Data"])
 export class FirmwareUpdateMetaDataCCAPI extends PhysicalCCAPI {

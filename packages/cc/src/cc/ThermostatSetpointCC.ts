@@ -6,7 +6,6 @@ import {
 	MessagePriority,
 	type Scale,
 	type SupervisionResult,
-	ValueMetadata,
 	type ValueMetadataNumeric,
 	type WithAddress,
 	ZWaveError,
@@ -53,7 +52,6 @@ import {
 	implementedVersion,
 	useSupervision,
 } from "../lib/CommandClassDecorators.js";
-import { V } from "../lib/Values.js";
 import {
 	ThermostatSetpointCommand,
 	ThermostatSetpointType,
@@ -73,38 +71,8 @@ function getSetpointUnit(scale: number): string {
 	return getScale(scale).unit ?? "";
 }
 
-export const ThermostatSetpointCCValues = V.defineCCValues(
-	CommandClasses["Thermostat Setpoint"],
-	{
-		...V.staticProperty("supportedSetpointTypes", undefined, {
-			internal: true,
-		}),
-		...V.dynamicPropertyAndKeyWithName(
-			"setpoint",
-			"setpoint",
-			(setpointType: ThermostatSetpointType) => setpointType,
-			({ property, propertyKey }) =>
-				property === "setpoint" && typeof propertyKey === "number",
-			(setpointType: ThermostatSetpointType) => ({
-				...ValueMetadata.Number,
-				label: `Setpoint (${getEnumMemberName(
-					ThermostatSetpointType,
-					setpointType,
-				)})`,
-				ccSpecific: { setpointType },
-			}),
-		),
-		...V.dynamicPropertyAndKeyWithName(
-			"setpointScale",
-			"setpointScale",
-			(setpointType: ThermostatSetpointType) => setpointType,
-			({ property, propertyKey }) =>
-				property === "setpointScale" && typeof propertyKey === "number",
-			undefined,
-			{ internal: true },
-		),
-	},
-);
+import { ThermostatSetpointCCValues } from "./_CCValues.generated.js";
+export { ThermostatSetpointCCValues };
 
 @API(CommandClasses["Thermostat Setpoint"])
 export class ThermostatSetpointCCAPI extends CCAPI {

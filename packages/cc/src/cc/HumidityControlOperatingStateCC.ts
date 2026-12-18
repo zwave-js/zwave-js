@@ -4,9 +4,7 @@ import {
 	type MaybeNotKnown,
 	type MessageOrCCLogEntry,
 	MessagePriority,
-	ValueMetadata,
 	type WithAddress,
-	enumValuesToMetadataStates,
 	validatePayload,
 } from "@zwave-js/core";
 import { Bytes, getEnumMemberName } from "@zwave-js/shared";
@@ -33,23 +31,14 @@ import {
 	expectedCCResponse,
 	implementedVersion,
 } from "../lib/CommandClassDecorators.js";
-import { V } from "../lib/Values.js";
 import {
 	HumidityControlOperatingState,
 	HumidityControlOperatingStateCommand,
 } from "../lib/_Types.js";
 import type { CCEncodingContext, CCParsingContext } from "../lib/traits.js";
 
-export const HumidityControlOperatingStateCCValues = V.defineCCValues(
-	CommandClasses["Humidity Control Operating State"],
-	{
-		...V.staticProperty("state", {
-			...ValueMetadata.ReadOnlyUInt8,
-			states: enumValuesToMetadataStates(HumidityControlOperatingState),
-			label: "Humidity control operating state",
-		}),
-	},
-);
+import { HumidityControlOperatingStateCCValues } from "./_CCValues.generated.js";
+export { HumidityControlOperatingStateCCValues };
 
 @API(CommandClasses["Humidity Control Operating State"])
 export class HumidityControlOperatingStateCCAPI extends CCAPI {

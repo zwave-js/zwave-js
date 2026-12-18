@@ -4,7 +4,6 @@ import {
 	type MaybeNotKnown,
 	type MessageOrCCLogEntry,
 	MessagePriority,
-	ValueMetadata,
 	type WithAddress,
 	logBuffer,
 	validatePayload,
@@ -33,7 +32,6 @@ import {
 	expectedCCResponse,
 	implementedVersion,
 } from "../lib/CommandClassDecorators.js";
-import { V } from "../lib/Values.js";
 import {
 	DeviceIdDataFormat,
 	DeviceIdType,
@@ -41,49 +39,8 @@ import {
 } from "../lib/_Types.js";
 import type { CCEncodingContext, CCParsingContext } from "../lib/traits.js";
 
-export const ManufacturerSpecificCCValues = V.defineCCValues(
-	CommandClasses["Manufacturer Specific"],
-	{
-		...V.staticProperty(
-			"manufacturerId",
-			{
-				...ValueMetadata.ReadOnlyUInt16,
-				label: "Manufacturer ID",
-			},
-			{ supportsEndpoints: false },
-		),
-		...V.staticProperty(
-			"productType",
-			{
-				...ValueMetadata.ReadOnlyUInt16,
-				label: "Product type",
-			},
-			{ supportsEndpoints: false },
-		),
-		...V.staticProperty(
-			"productId",
-			{
-				...ValueMetadata.ReadOnlyUInt16,
-				label: "Product ID",
-			},
-			{ supportsEndpoints: false },
-		),
-		...V.dynamicPropertyAndKeyWithName(
-			"deviceId",
-			"deviceId",
-			(type: DeviceIdType) => getEnumMemberName(DeviceIdType, type),
-			({ property, propertyKey }) =>
-				property === "deviceId"
-				&& typeof propertyKey === "string"
-				&& propertyKey in DeviceIdType,
-			(type: DeviceIdType) => ({
-				...ValueMetadata.ReadOnlyString,
-				label: `Device ID (${getEnumMemberName(DeviceIdType, type)})`,
-			}),
-			{ minVersion: 2 },
-		),
-	},
-);
+import { ManufacturerSpecificCCValues } from "./_CCValues.generated.js";
+export { ManufacturerSpecificCCValues };
 
 // @noSetValueAPI This CC is read-only
 

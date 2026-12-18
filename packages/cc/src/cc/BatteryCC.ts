@@ -14,10 +14,8 @@ import {
 	type NodeId,
 	type SinglecastCC,
 	type SupportsCC,
-	ValueMetadata,
 	type WithAddress,
 	encodeFloatWithScale,
-	enumValuesToMetadataStates,
 	parseFloatWithScale,
 	timespan,
 	validatePayload,
@@ -54,7 +52,6 @@ import {
 	expectedCCResponse,
 	implementedVersion,
 } from "../lib/CommandClassDecorators.js";
-import { V } from "../lib/Values.js";
 import {
 	BatteryChargingStatus,
 	BatteryCommand,
@@ -63,132 +60,8 @@ import {
 import type { CCEncodingContext, CCParsingContext } from "../lib/traits.js";
 
 import { NotificationCCValues } from "./NotificationCC.js";
-
-export const BatteryCCValues = V.defineCCValues(CommandClasses.Battery, {
-	...V.staticProperty("level", {
-		...ValueMetadata.ReadOnlyUInt8,
-		max: 100,
-		unit: "%",
-		label: "Battery level",
-	}),
-
-	...V.staticProperty(
-		"maximumCapacity",
-		{
-			...ValueMetadata.ReadOnlyUInt8,
-			max: 100,
-			unit: "%",
-			label: "Maximum capacity",
-		},
-		{
-			minVersion: 2,
-		},
-	),
-
-	...V.staticProperty(
-		"temperature",
-		{
-			...ValueMetadata.ReadOnlyInt8,
-			label: "Temperature",
-			// For now, only °C is specified as a valid unit
-			// If this ever changes, update the unit in persistValues on the fly
-			unit: "°C",
-		},
-		{
-			minVersion: 2,
-		},
-	),
-
-	...V.staticProperty(
-		"chargingStatus",
-		{
-			...ValueMetadata.ReadOnlyUInt8,
-			label: "Charging status",
-			states: enumValuesToMetadataStates(BatteryChargingStatus),
-		},
-		{
-			minVersion: 2,
-		},
-	),
-
-	...V.staticProperty(
-		"rechargeable",
-		{
-			...ValueMetadata.ReadOnlyBoolean,
-			label: "Rechargeable",
-		},
-		{
-			minVersion: 2,
-		},
-	),
-
-	...V.staticProperty(
-		"backup",
-		{
-			...ValueMetadata.ReadOnlyBoolean,
-			label: "Used as backup",
-		},
-		{
-			minVersion: 2,
-		},
-	),
-
-	...V.staticProperty(
-		"overheating",
-		{
-			...ValueMetadata.ReadOnlyBoolean,
-			label: "Overheating",
-		},
-		{
-			minVersion: 2,
-		},
-	),
-
-	...V.staticProperty(
-		"lowFluid",
-		{
-			...ValueMetadata.ReadOnlyBoolean,
-			label: "Fluid is low",
-		},
-		{
-			minVersion: 2,
-		},
-	),
-
-	...V.staticProperty(
-		"rechargeOrReplace",
-		{
-			...ValueMetadata.ReadOnlyUInt8,
-			label: "Recharge or replace",
-			states: enumValuesToMetadataStates(BatteryReplacementStatus),
-		},
-		{
-			minVersion: 2,
-		},
-	),
-
-	...V.staticProperty(
-		"disconnected",
-		{
-			...ValueMetadata.ReadOnlyBoolean,
-			label: "Battery is disconnected",
-		},
-		{
-			minVersion: 2,
-		},
-	),
-
-	...V.staticProperty(
-		"lowTemperatureStatus",
-		{
-			...ValueMetadata.ReadOnlyBoolean,
-			label: "Battery temperature is low",
-		},
-		{
-			minVersion: 3,
-		},
-	),
-});
+import { BatteryCCValues } from "./_CCValues.generated.js";
+export { BatteryCCValues };
 
 // @noSetValueAPI This CC is read-only
 

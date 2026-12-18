@@ -18,7 +18,6 @@ import {
 	type SupervisionResult,
 	type SupportsCC,
 	type ValueID,
-	ValueMetadata,
 	type WithAddress,
 	encodeBitMask,
 	encodeFloatWithScale,
@@ -63,7 +62,6 @@ import {
 	implementedVersion,
 	useSupervision,
 } from "../lib/CommandClassDecorators.js";
-import { V } from "../lib/Values.js";
 import {
 	MultilevelSensorCommand,
 	type MultilevelSensorValue,
@@ -71,40 +69,8 @@ import {
 import type { CCEncodingContext, CCParsingContext } from "../lib/traits.js";
 import type { GetUserPreferences } from "../lib/traits.js";
 
-export const MultilevelSensorCCValues = V.defineCCValues(
-	CommandClasses["Multilevel Sensor"],
-	{
-		...V.staticProperty("supportedSensorTypes", undefined, {
-			internal: true,
-		}),
-		...V.dynamicPropertyAndKeyWithName(
-			"supportedScales",
-			"supportedScales",
-			(sensorType: number) => sensorType,
-			({ property, propertyKey }) =>
-				property === "supportedScales"
-				&& typeof propertyKey === "number",
-			undefined,
-			{ internal: true },
-		),
-		...V.dynamicPropertyWithName(
-			"value",
-			// This should have been the sensor type, but it is too late to change now
-			// Maybe we can migrate this without breaking in the future
-			(sensorTypeName: string) => sensorTypeName,
-			({ property, propertyKey }) =>
-				typeof property === "string"
-				&& property !== "supportedSensorTypes"
-				&& property !== "supportedScales"
-				&& propertyKey == undefined,
-			(sensorTypeName: string) => ({
-				// Just the base metadata, to be extended using a config manager
-				...ValueMetadata.ReadOnlyNumber,
-				label: sensorTypeName,
-			}),
-		),
-	},
-);
+import { MultilevelSensorCCValues } from "./_CCValues.generated.js";
+export { MultilevelSensorCCValues };
 
 /**
  * Determine the scale to use to query a sensor reading. Uses the user-preferred scale if given,
