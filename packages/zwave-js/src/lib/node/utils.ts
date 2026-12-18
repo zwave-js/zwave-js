@@ -245,15 +245,11 @@ export function translateValueIDs<T extends ValueID>(
 	endpoint: EndpointId,
 	valueIds: readonly T[],
 ): (T & TranslatedValueID)[] {
+	const ret: (T & TranslatedValueID)[] = [];
 	// Create one CC instance per CC and reuse it for all value IDs of that CC
 	const ccInstances = new Map<CommandClasses, CommandClass>();
-	return valueIds.map((valueId) => {
-		// Try to retrieve the speaking CC name
-		const commandClassName = getCCName(valueId.commandClass);
-		const ret: T & TranslatedValueID = {
-			commandClassName,
-			...valueId,
-		};
+
+	for (const valueId of valueIds) {
 		let ccInstance = ccInstances.get(valueId.commandClass);
 		if (!ccInstance) {
 			ccInstance = CommandClass.createInstanceUnchecked(
@@ -271,23 +267,29 @@ export function translateValueIDs<T extends ValueID>(
 			ccInstances.set(valueId.commandClass, ccInstance);
 		}
 
+		const translated: T & TranslatedValueID = {
+			// Try to retrieve the speaking CC name
+			commandClassName: getCCName(valueId.commandClass),
+			...valueId,
+		};
 		// Retrieve the speaking property name
-		ret.propertyName = ccInstance.translateProperty(
+		translated.propertyName = ccInstance.translateProperty(
 			ctx,
 			valueId.property,
 			valueId.propertyKey,
 		);
 		// Try to retrieve the speaking property key
 		if (valueId.propertyKey != undefined) {
-			const propertyKey = ccInstance.translatePropertyKey(
+			translated.propertyKeyName = ccInstance.translatePropertyKey(
 				ctx,
 				valueId.property,
 				valueId.propertyKey,
 			);
-			ret.propertyKeyName = propertyKey;
 		}
-		return ret;
-	});
+		ret.push(translated);
+	}
+
+	return ret;
 }
 
 /**
