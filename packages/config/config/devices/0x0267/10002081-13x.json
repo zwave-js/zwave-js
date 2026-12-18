@@ -54,19 +54,23 @@
 			"#": "15",
 			"label": "Reset to Default",
 			"valueSize": 2,
-			"minValue": 17170,
-			"maxValue": 39015,
-			"defaultValue": 39015,
+			"defaultValue": 0,
 			"unsigned": true,
 			"writeOnly": true,
+			"destructive": true,
+			"allowManualEntry": false,
 			"options": [
 				{
-					"label": "Parameters, groups, and Z-Wave status are restored to default",
-					"value": 39015
+					"label": "No reset",
+					"value": 0
 				},
 				{
-					"label": "Parameters, except lock long press are restored to default",
+					"label": "Reset parameters except long press lock",
 					"value": 17170
+				},
+				{
+					"label": "Factory reset",
+					"value": 39015
 				}
 			]
 		},
@@ -116,33 +120,56 @@
 		},
 		{
 			"#": "21",
-			"label": "Device Mode",
+			"label": "Device State",
+			"description": "The low byte reports the last level or position (0–99). The high byte indicates off or stopped (0), on or moving down (1), or on or moving up (2).",
 			"valueSize": 2,
-			"defaultValue": 176,
-			"readOnly": true,
-			"allowManualEntry": false,
-			"options": [
+			"minValue": 0,
+			"maxValue": 611,
+			"readOnly": true
+		},
+		{
+			"#": "25",
+			"label": "Off Value",
+			"description": "Value sent by the down button when parameter 19 is set to 6.",
+			"valueSize": 1,
+			"allowed": [
 				{
-					"label": "0x01 represents load is on",
-					"value": 176
+					"range": [0, 99]
 				},
 				{
-					"label": "0xFF represents load is on",
-					"value": 177
+					"value": 255
+				}
+			],
+			"defaultValue": 0,
+			"unsigned": true,
+			"options": [
+				{
+					"label": "Activate load",
+					"value": 255
 				}
 			]
 		},
 		{
-			"#": "25",
-			"$import": "~/templates/master_template.json#base_0-99_nounit",
-			"label": "Off Value",
-			"defaultValue": 0
-		},
-		{
 			"#": "26",
-			"$import": "~/templates/master_template.json#base_0-99_nounit",
 			"label": "On Value",
-			"defaultValue": 0
+			"description": "Value sent by the up button when parameter 19 is set to 6.",
+			"valueSize": 1,
+			"allowed": [
+				{
+					"range": [0, 99]
+				},
+				{
+					"value": 255
+				}
+			],
+			"defaultValue": 255,
+			"unsigned": true,
+			"options": [
+				{
+					"label": "Activate load",
+					"value": 255
+				}
+			]
 		},
 		{
 			"#": "27",
