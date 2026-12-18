@@ -74,10 +74,16 @@ test("A lookup cache reads each file once and builds a separate config for each 
 	t.expect(old2!.devices).not.toBe(old!.devices);
 	t.expect(old2!.firmwareVersion).not.toBe(old!.firmwareVersion);
 
-	for (const [i, config] of configs.entries()) {
-		t.expect(
-			await lookupCache.getHash(config!, deviceIds[i]),
-		).toStrictEqual(await config!.getHash());
+	// Hash version 3 includes the param info, which depends on the firmware version
+	t.expect(await current!.getHash(3)).not.toStrictEqual(
+		await old!.getHash(3),
+	);
+	for (const version of [3, undefined] as const) {
+		for (const [i, config] of configs.entries()) {
+			t.expect(
+				await lookupCache.getHash(config!, deviceIds[i], version),
+			).toStrictEqual(await config!.getHash(version));
+		}
 	}
 
 	for (const version of [0, 1, 2, 3, 4] as const) {
