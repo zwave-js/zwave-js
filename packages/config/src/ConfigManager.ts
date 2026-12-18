@@ -7,6 +7,7 @@ import {
 import {
 	Bytes,
 	type BytesView,
+	type JSONObject,
 	getErrorMessage,
 	getenv,
 	pathExists,
@@ -16,6 +17,7 @@ import path from "pathe";
 
 import { configDir } from "#config_dir";
 
+import { readJsonWithTemplate } from "./JsonTemplate.js";
 import { ConfigLogger } from "./Logger.js";
 import {
 	type ManufacturersMap,
@@ -44,11 +46,12 @@ import {
 
 /**
  * Shares parsed device config files and device config hashes between the lookups for many nodes.
+ * Every lookup builds its config from its own copy of the parsed file, so no two configs share an object.
  * Use one instance for a single pass over all nodes. It does not see files that change on disk during its lifetime.
  */
 export class DeviceConfigLookupCache {
 	/** @internal */
-	public readonly files = new Map<string, Promise<ConditionalDeviceConfig>>();
+	public readonly files = new Map<string, Promise<JSONObject>>();
 	private readonly hashes = new Map<string, Promise<BytesView>>();
 
 	/** Returns the hash of a device config that was looked up with this cache and evaluated for `deviceId` */
@@ -376,18 +379,28 @@ export class ConfigManager {
 				rootDir === devicesDir ? undefined : [devicesDir];
 
 			try {
-				const cacheKey = `${rootDir}\0${filePath}`;
-				let config = lookupCache?.files.get(cacheKey);
-				if (!config) {
-					config = ConditionalDeviceConfig.from(
+				if (!lookupCache) {
+					return await ConditionalDeviceConfig.from(
 						fs,
 						filePath,
 						isEmbedded,
 						{ rootDir, fallbackDirs },
 					);
-					lookupCache?.files.set(cacheKey, config);
 				}
-				return await config;
+				const cacheKey = `${rootDir}\0${filePath}`;
+				let json = lookupCache.files.get(cacheKey);
+				if (!json) {
+					json = readJsonWithTemplate(fs, filePath, [
+						rootDir,
+						...(fallbackDirs ?? []),
+					]);
+					lookupCache.files.set(cacheKey, json);
+				}
+				return new ConditionalDeviceConfig(
+					filePath,
+					isEmbedded,
+					structuredClone(await json),
+				);
 			} catch (e) {
 				if (getenv("NODE_ENV") !== "test") {
 					(await this.getLogger()).print(
