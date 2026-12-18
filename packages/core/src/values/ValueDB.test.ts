@@ -1140,12 +1140,16 @@ test("removeValue() then setValue() moves the key to the end, unless the key sti
 	const a = { commandClass: cc, endpoint: 0, property: "a" };
 	const b = { commandClass: cc, endpoint: 0, property: "b" };
 	const c = { commandClass: cc, endpoint: 0, property: "c" };
+	// Store a, b and c in this order
 	valueDB.setValue(a, 1);
 	valueDB.setValue(b, 2);
 	valueDB.setValue(c, 3);
 
+	// Remove a and set it again
 	valueDB.removeValue(a);
 	valueDB.setValue(a, 1);
+
+	// Both scans return a last
 	t.expect(properties(valueDB.getValues(cc))).toStrictEqual([
 		["b", undefined],
 		["c", undefined],
@@ -1157,16 +1161,19 @@ test("removeValue() then setValue() moves the key to the end, unless the key sti
 		["a", undefined],
 	]);
 
+	// Give b metadata, then remove its value and set it again
 	valueDB.setMetadata(b, ValueMetadata.Any);
 	valueDB.removeValue(b);
 	valueDB.setValue(b, 2);
+
+	// b keeps its slot because its key never left the DB
 	t.expect(properties(valueDB.getValues(cc))).toStrictEqual([
 		["b", undefined],
 		["c", undefined],
 		["a", undefined],
 	]);
 
-	// Interleaved properties of one CC
+	// Remove and set again one of several interleaved properties of the Meter CC
 	const meter = CommandClasses.Meter;
 	const value1 = { commandClass: meter, property: "value", propertyKey: 1 };
 	const value2 = { commandClass: meter, property: "value", propertyKey: 2 };
@@ -1176,6 +1183,8 @@ test("removeValue() then setValue() moves the key to the end, unless the key sti
 	valueDB.setValue(reset, false);
 	valueDB.removeValue(value1);
 	valueDB.setValue(value1, 1);
+
+	// Only value1 moves to the end
 	t.expect(properties(valueDB.getValues(meter))).toStrictEqual([
 		["value", 2],
 		["reset", undefined],
@@ -1191,17 +1200,21 @@ test("a metadata-only key keeps its slot at runtime and moves behind the keys wi
 	const a = { commandClass: cc, endpoint: 0, property: "a" };
 	const m = { commandClass: cc, endpoint: 0, property: "m" };
 	const c = { commandClass: cc, endpoint: 0, property: "c" };
+	// Add a value for a, metadata only for m and a value for c, then metadata for a and c
 	valueDB.setValue(a, 1);
 	valueDB.setMetadata(m, ValueMetadata.Any);
 	valueDB.setValue(c, 3);
 	valueDB.setMetadata(a, ValueMetadata.Any);
 	valueDB.setMetadata(c, ValueMetadata.Any);
 
+	// At runtime m stays between a and c
 	t.expect(properties(valueDB.getAllMetadata(cc))).toStrictEqual([
 		["a", undefined],
 		["m", undefined],
 		["c", undefined],
 	]);
+
+	// After a reload with or without ownKeys, m comes after a and c
 	for (const useOwnKeys of [false, true]) {
 		const reloaded = createValueDB(2, values, metadata, useOwnKeys);
 		t.expect(properties(reloaded.getAllMetadata(cc))).toStrictEqual([
@@ -1217,11 +1230,12 @@ test("a metadata-only key keeps its slot at runtime and moves behind the keys wi
 	}
 });
 
-test("the index built with and without ownKeys gives the same results as the runtime index", (t) => {
+test("scans after a reload with or without ownKeys return the same results as before the reload", (t) => {
 	const values = new Map<string, unknown>();
 	const metadata = new Map<string, unknown>();
 	const valueDB = createValueDB(2, values, metadata, false);
 	const ccs = [CommandClasses.Basic, CommandClasses.Meter, 0x70];
+	// Fill the DB with values and metadata of three CCs, then remove one value and add another
 	for (let i = 0; i < 12; i++) {
 		const valueId: ValueID = {
 			commandClass: ccs[i % 3],
@@ -1235,6 +1249,7 @@ test("the index built with and without ownKeys gives the same results as the run
 	valueDB.removeValue({ commandClass: ccs[1], endpoint: 1, property: "p1" });
 	valueDB.setValue({ commandClass: ccs[0], endpoint: 1, property: "new" }, 1);
 
+	// Both reloaded instances return the scans of the original instance
 	const expected = scanAll(valueDB, ccs);
 	t.expect(scanAll(createValueDB(2, values, metadata, true), ccs)).toBe(
 		expected,
@@ -1244,15 +1259,19 @@ test("the index built with and without ownKeys gives the same results as the run
 	);
 });
 
-test("an empty ownKeys set gives an empty index even if the DBs hold keys of the node", (t) => {
+test("with an empty ownKeys set, scans return nothing even if the DBs hold keys of the node", (t) => {
 	const values = new Map<string, unknown>();
 	const metadata = new Map<string, unknown>();
+	// Write a value and metadata of node 2
 	const writer = createValueDB(2, values, metadata, false);
 	const id = { commandClass: CommandClasses.Basic, property: "a" };
 	writer.setValue(id, 1);
 	writer.setMetadata(id, ValueMetadata.Any);
 
+	// Load node 2 with an empty ownKeys set
 	const valueDB = new ValueDB(2, values as any, metadata as any, new Set());
+
+	// No scan finds the key and the index is empty
 	t.expect(valueDB.getValues(CommandClasses.Basic)).toStrictEqual([]);
 	t.expect(valueDB.getAllMetadata(CommandClasses.Basic)).toStrictEqual([]);
 	t.expect(valueDB.findValues(() => true)).toStrictEqual([]);
@@ -1263,6 +1282,7 @@ test("an empty ownKeys set gives an empty index even if the DBs hold keys of the
 test("scans ignore keys of other nodes with the same CC, endpoint and property", (t) => {
 	const values = new Map<string, unknown>();
 	const metadata = new Map<string, unknown>();
+	// Store the same value ID for nodes 1, 2, 12 and 22
 	for (const nodeId of [1, 2, 22, 12]) {
 		const key = JSON.stringify({
 			nodeId,
@@ -1280,6 +1300,8 @@ test("scans ignore keys of other nodes with the same CC, endpoint and property",
 			property: "currentValue",
 		},
 	];
+
+	// Every scan of node 2 returns only its own entry, with or without ownKeys
 	for (const useOwnKeys of [false, true]) {
 		const valueDB = createValueDB(2, values, metadata, useOwnKeys);
 		t.expect(valueDB.getValues(CommandClasses.Basic)).toStrictEqual([
@@ -1305,6 +1327,7 @@ test("scans skip a key that was deleted from the DB directly, and setValue() put
 	const a = { commandClass: cc, endpoint: 0, property: "a" };
 	const b = { commandClass: cc, endpoint: 0, property: "b" };
 	const c = { commandClass: cc, endpoint: 0, property: "c" };
+	// Store a, b and c with metadata and a Meter value without metadata
 	for (const id of [a, b, c]) valueDB.setMetadata(id, ValueMetadata.Any);
 	valueDB.setValue(a, 1);
 	valueDB.setValue(b, 2);
@@ -1312,8 +1335,11 @@ test("scans skip a key that was deleted from the DB directly, and setValue() put
 	valueDB.setValue({ commandClass: CommandClasses.Meter, property: "v" }, 4);
 	t.expect(valueDB.getAllMetadata(CommandClasses.Meter)).toStrictEqual([]);
 
+	// Delete the value of b from the value DB directly
 	const keyB = JSON.stringify({ nodeId: 2, ...b });
 	values.delete(keyB);
+
+	// The value scans skip b
 	t.expect(properties(valueDB.getValues(cc))).toStrictEqual([
 		["a", undefined],
 		["c", undefined],
@@ -1324,7 +1350,10 @@ test("scans skip a key that was deleted from the DB directly, and setValue() put
 		["v", undefined],
 	]);
 
+	// Delete the metadata of b from the metadata DB directly
 	metadata.delete(keyB);
+
+	// The metadata scans skip b
 	t.expect(properties(valueDB.getAllMetadata(cc))).toStrictEqual([
 		["a", undefined],
 		["c", undefined],
@@ -1334,7 +1363,10 @@ test("scans skip a key that was deleted from the DB directly, and setValue() put
 		["c", undefined],
 	]);
 
+	// Set b again
 	valueDB.setValue(b, 2);
+
+	// b is back between a and c
 	t.expect(properties(valueDB.getValues(cc))).toStrictEqual([
 		["a", undefined],
 		["b", undefined],
@@ -1342,13 +1374,15 @@ test("scans skip a key that was deleted from the DB directly, and setValue() put
 	]);
 });
 
-test("scans return fresh objects with a propertyKey only where the key has one", (t) => {
+test("scans return new objects in a fixed property order, with a propertyKey only where the key has one", (t) => {
 	const { valueDB } = setup();
 	const cc = CommandClasses.Basic;
+	// Store a without a property key and b with one
 	valueDB.setValue({ commandClass: cc, property: "a" }, 1);
 	valueDB.setValue({ commandClass: cc, property: "b", propertyKey: 0 }, 2);
 	valueDB.setMetadata({ commandClass: cc, property: "a" }, ValueMetadata.Any);
 
+	// Results list their properties in a fixed order and have propertyKey only for b
 	const values = valueDB.getValues(cc);
 	t.expect(Object.keys(values[0])).toStrictEqual([
 		"commandClass",
@@ -1377,12 +1411,15 @@ test("scans return fresh objects with a propertyKey only where the key has one",
 		"value",
 	]);
 
+	// Change returned objects and the predicate arguments
 	values[0].property = "changed";
 	(values[1] as any).endpoint = 5;
 	const mutated = valueDB.findValues((id) => {
 		id.property = "changed";
 		return true;
 	});
+
+	// The find results keep the changes the predicate made
 	t.expect(mutated.map((v) => v.property)).toStrictEqual([
 		"changed",
 		"changed",
@@ -1393,6 +1430,7 @@ test("scans return fresh objects with a propertyKey only where the key has one",
 	});
 	t.expect(mutatedMeta[0].endpoint).toBe(7);
 
+	// Later scans are unaffected by those changes
 	const expected = JSON.stringify([
 		{ commandClass: cc, endpoint: 0, property: "a", value: 1 },
 		{
@@ -1411,11 +1449,14 @@ test("scans return fresh objects with a propertyKey only where the key has one",
 test("keys with a CC that is not an integer are found under that CC", (t) => {
 	const values = new Map<string, unknown>();
 	const metadata = new Map<string, unknown>();
+	// Write keys with the CCs 37.5 and 1e-7 directly to the DBs
 	for (const cc of ["37.5", "1e-7"]) {
 		const key = `{"nodeId":2,"commandClass":${cc},"endpoint":0,"property":"currentValue"}`;
 		values.set(key, 1);
 		metadata.set(key, ValueMetadata.Any);
 	}
+
+	// The scans of each CC find its key, and the scans of CC 37 and CC 0 find nothing
 	for (const useOwnKeys of [false, true]) {
 		const valueDB = createValueDB(2, values, metadata, useOwnKeys);
 		for (const cc of [37.5, 1e-7]) {
@@ -1441,7 +1482,7 @@ test("keys with a CC that is not an integer are found under that CC", (t) => {
 	}
 });
 
-test("strings with escapes come back unescaped after a reload", (t) => {
+test("properties and property keys with escaped characters come back unescaped after a reload", (t) => {
 	const values = new Map<string, unknown>();
 	const metadata = new Map<string, unknown>();
 	const ids: ValueID[] = [
@@ -1454,9 +1495,11 @@ test("strings with escapes come back unescaped after a reload", (t) => {
 		},
 		{ commandClass: 37, endpoint: 0, property: ',"commandClass":38,' },
 	];
+	// Store a value for each ID
 	const valueDB = createValueDB(2, values, metadata, false);
 	ids.forEach((id, i) => valueDB.setValue(id, i));
 
+	// After a reload, getValues() returns the original IDs and getValue() finds each of them
 	for (const useOwnKeys of [false, true]) {
 		const reloaded = createValueDB(2, values, metadata, useOwnKeys);
 		const result = reloaded.getValues(37);
@@ -1466,11 +1509,13 @@ test("strings with escapes come back unescaped after a reload", (t) => {
 		for (const { value, ...id } of result) {
 			t.expect(reloaded.getValue(id)).toBe(value);
 		}
+		// The property that contains `"commandClass":38` is not found under CC 38
 		t.expect(reloaded.getValues(38)).toStrictEqual([]);
 	}
 });
 
 test("keys that are not written by valueIdToDBKey appear in no scan and are deleted by clear()", (t) => {
+	// `damaged` holds keys of node 30 that valueIdToDBKey never writes
 	const damaged = [
 		`{"nodeId":30,"commandClass":37x,"endpoint":0,"property":"currentValue"}`,
 		`{"nodeId":30,"commandClass": 37,"endpoint":0,"property":"currentValue"}`,
@@ -1480,11 +1525,12 @@ test("keys that are not written by valueIdToDBKey appear in no scan and are dele
 		`{"nodeId":30,"commandClass":37,"endpoint<\u0011\u0000"property":"x"}`,
 		`{"nodeId":30,"commandClass":37,"endpoint":0,"prop`,
 	];
-	// indexDBsByNode reads the node ID with parseInt, so this one only reaches ownKeys
+	// indexDBsByNode reads the node ID with parseInt, so only ownKeys contains `damagedNodeId`
 	const damagedNodeId = `{"nodeId":30x,"commandClass":37,"endpoint":0,"property":"currentValue"}`;
 	const valid = `{"nodeId":30,"commandClass":37,"endpoint":0,"property":"currentValue"}`;
 
 	for (const useOwnKeys of [false, true]) {
+		// Store a value and metadata for every key
 		const keys = [...damaged, damagedNodeId, valid];
 		const values = new Map<string, unknown>(keys.map((k) => [k, 1]));
 		const metadata = new Map<string, unknown>(
@@ -1496,6 +1542,7 @@ test("keys that are not written by valueIdToDBKey appear in no scan and are dele
 		valueDB.on("value removed", onValueRemoved);
 		valueDB.on("metadata updated", onMetadataUpdated);
 
+		// The scans return only the valid key, and the DBs still hold every key
 		const validResult = {
 			commandClass: 37,
 			endpoint: 0,
@@ -1520,7 +1567,10 @@ test("keys that are not written by valueIdToDBKey appear in no scan and are dele
 			t.expect(metadata.has(key)).toBe(true);
 		}
 
+		// Clear the value DB
 		valueDB.clear();
+
+		// clear() deletes every key in the index and emits events only for the valid key
 		const deleted = useOwnKeys ? keys : [...damaged, valid];
 		for (const key of deleted) {
 			t.expect(values.has(key), key).toBe(false);
@@ -1541,10 +1591,12 @@ test("a value with a NaN property is found by getValue() but by no scan", (t) =>
 	const values = new Map<string, unknown>();
 	const metadata = new Map<string, unknown>();
 	const valueDB = createValueDB(2, values, metadata, false);
+	// Store a value and metadata with the property NaN
 	const id = { commandClass: 37, endpoint: 0, property: NaN };
 	valueDB.setValue(id, 1);
 	valueDB.setMetadata(id, ValueMetadata.Any);
 
+	// The live instance and both reloads find it by ID, but no scan returns it
 	const dbs = [
 		valueDB,
 		createValueDB(2, values, metadata, false),
@@ -1575,6 +1627,7 @@ test("clear() emits its events in index order and deletes values with a NaN prop
 	const c = { commandClass: cc, endpoint: 0, property: "c" };
 	const nan = { commandClass: cc, endpoint: 0, property: NaN };
 	const cc0 = { commandClass: 0, endpoint: 0, property: "z" };
+	// Fill the DB in a known order, then forget the events of the setup
 	valueDB.setValue(a, 1);
 	valueDB.setMetadata(b, ValueMetadata.Any);
 	valueDB.setValue(c, 3);
@@ -1586,6 +1639,8 @@ test("clear() emits its events in index order and deletes values with a NaN prop
 	onMetadataUpdated.resetHistory();
 
 	valueDB.clear();
+
+	// The events follow the index order and skip the NaN value
 	t.expect(JSON.stringify(events)).toBe(
 		JSON.stringify([
 			["value removed", { ...a, prevValue: 1 }],
@@ -1595,6 +1650,8 @@ test("clear() emits its events in index order and deletes values with a NaN prop
 			["value removed", { ...cc0, prevValue: 5 }],
 		]),
 	);
+
+	// Both DBs are empty, including the NaN value
 	t.expect(valueDB["_index"].size).toBe(0);
 	t.expect(valueDB.getValue(nan)).toBeUndefined();
 	t.expect(valueDB["_db"].size).toBe(0);
