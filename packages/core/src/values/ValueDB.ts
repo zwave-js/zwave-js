@@ -675,9 +675,9 @@ function extractCCFromDBKeyFast(key: string): number | undefined {
 	const end = key.indexOf(",", start);
 	if (end === -1) return;
 	const text = key.slice(start, end);
-	const cc = Number(text);
-	// The key belongs to a CC only if String(cc) gives back the exact key text
-	return String(cc) === text ? cc : undefined;
+	const cc = parseFloat(text);
+	// The key belongs to a CC only if the parsed number formats back to the exact key text
+	return cc.toString() === text ? cc : undefined;
 }
 
 function extractNodeIdFromDBKeyFast(key: string): number | undefined {
