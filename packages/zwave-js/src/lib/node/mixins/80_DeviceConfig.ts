@@ -1,6 +1,11 @@
 import { refreshSceneMetadataFromConfigFile } from "@zwave-js/cc/CentralSceneCC";
 import { refreshConfigParamMetadataFromConfigFile } from "@zwave-js/cc/ConfigurationCC";
-import { DeviceConfig, parseDeviceConfigHash } from "@zwave-js/config";
+import {
+	DeviceConfig,
+	type DeviceConfigHashVersion,
+	type DeviceConfigLookupCache,
+	parseDeviceConfigHash,
+} from "@zwave-js/config";
 import { InterviewStage, type MaybeNotKnown, NOT_KNOWN } from "@zwave-js/core";
 import { Bytes, type BytesView, formatId } from "@zwave-js/shared";
 
@@ -162,7 +167,9 @@ export abstract class DeviceConfigMixin
 	/**
 	 * Loads the device configuration for this node from a config file
 	 */
-	protected async loadDeviceConfig(): Promise<void> {
+	protected async loadDeviceConfig(
+		lookupCache?: DeviceConfigLookupCache,
+	): Promise<void> {
 		// But the configuration definitions might change
 		if (
 			this.manufacturerId == undefined
@@ -173,12 +180,20 @@ export abstract class DeviceConfigMixin
 		}
 
 		// Try to load the config file
+		const deviceId = {
+			manufacturerId: this.manufacturerId,
+			productType: this.productType,
+			productId: this.productId,
+			firmwareVersion: this.firmwareVersion,
+			sdkVersion: this.sdkVersion,
+		};
 		this.deviceConfig = await this.driver.configManager.lookupDevice(
-			this.manufacturerId,
-			this.productType,
-			this.productId,
-			this.firmwareVersion,
-			this.sdkVersion,
+			deviceId.manufacturerId,
+			deviceId.productType,
+			deviceId.productId,
+			deviceId.firmwareVersion,
+			deviceId.sdkVersion,
+			lookupCache,
 		);
 		this._endpointGroups =
 			this.deviceConfig?.endpointGroups
@@ -197,6 +212,11 @@ export abstract class DeviceConfigMixin
 			);
 			return;
 		}
+
+		const deviceConfig = this.deviceConfig;
+		const getHash = (version?: DeviceConfigHashVersion) =>
+			lookupCache?.getHash(deviceConfig, deviceId, version)
+			?? deviceConfig.getHash(version);
 
 		// We need to remember the hash of the device config here, because we're in an async context
 		// and later comparisons are sync.
@@ -221,14 +241,14 @@ export abstract class DeviceConfigMixin
 		if (this.cachedDeviceConfigHash?.length === 16 && !hasVersionPrefix) {
 			// MD5 = version 0
 			cachedHashVersion = 0;
-			this._currentDeviceConfigHash = await this.deviceConfig.getHash(0);
+			this._currentDeviceConfigHash = await getHash(0);
 		} else if (
 			this.cachedDeviceConfigHash?.length === 32
 			&& !hasVersionPrefix
 		) {
 			// SHA-256 = version 1
 			cachedHashVersion = 1;
-			this._currentDeviceConfigHash = await this.deviceConfig.getHash(1);
+			this._currentDeviceConfigHash = await getHash(1);
 		} else {
 			// Variable length prefixed hash - determine the hash version from the cache
 			if (this.cachedDeviceConfigHash) {
@@ -240,7 +260,7 @@ export abstract class DeviceConfigMixin
 				}
 			}
 			// Use that version for comparison purposes if possible
-			this._currentDeviceConfigHash = await this.deviceConfig.getHash();
+			this._currentDeviceConfigHash = await getHash();
 			// and default to requiring an upgrade if the version could not be parsed
 			cachedHashVersion ??= 0;
 		}
@@ -253,7 +273,7 @@ export abstract class DeviceConfigMixin
 				cachedHashVersion < DeviceConfig.maxHashVersion
 				&& this.hasDeviceConfigChanged() === false
 			) {
-				this.cachedDeviceConfigHash = await this.deviceConfig.getHash();
+				this.cachedDeviceConfigHash = await getHash();
 				// Also update the current hash to the new version, in case
 				// it was previously generated with an older version
 				this._currentDeviceConfigHash = this.cachedDeviceConfigHash;

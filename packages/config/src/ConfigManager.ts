@@ -4,7 +4,12 @@ import {
 	ZWaveErrorCodes,
 	isZWaveError,
 } from "@zwave-js/core";
-import { getErrorMessage, getenv, pathExists } from "@zwave-js/shared";
+import {
+	type BytesView,
+	getErrorMessage,
+	getenv,
+	pathExists,
+} from "@zwave-js/shared";
 import type { FileSystem } from "@zwave-js/shared/bindings";
 import path from "pathe";
 
@@ -20,6 +25,7 @@ import { PACKAGE_VERSION } from "./_version.js";
 import {
 	ConditionalDeviceConfig,
 	type DeviceConfig,
+	type DeviceConfigHashVersion,
 	type DeviceConfigIndex,
 	type FulltextDeviceConfigIndex,
 	generatePriorityDeviceIndex,
@@ -27,12 +33,46 @@ import {
 	loadDeviceIndexInternal,
 	loadFulltextDeviceIndexInternal,
 } from "./devices/DeviceConfig.js";
+import type { DeviceID } from "./devices/shared.js";
 import {
 	type SyncExternalConfigDirResult,
 	getDeviceEntryPredicate,
 	getExternalConfigDirEnvVariable,
 	syncExternalConfigDir,
 } from "./utils.js";
+
+/**
+ * Shares parsed device config files and device config hashes between the lookups for many nodes.
+ * Use one instance for a single pass over all nodes. It does not see files that change on disk during its lifetime.
+ */
+export class DeviceConfigLookupCache {
+	/** @internal */
+	public readonly files = new Map<string, Promise<ConditionalDeviceConfig>>();
+	private readonly hashes = new Map<string, Promise<BytesView>>();
+
+	/** Returns the hash of a device config that was looked up with this cache and evaluated for `deviceId` */
+	public async getHash(
+		config: DeviceConfig,
+		deviceId: DeviceID,
+		version?: DeviceConfigHashVersion,
+	): Promise<BytesView> {
+		const key = JSON.stringify([
+			config.filename,
+			version,
+			deviceId.manufacturerId,
+			deviceId.productType,
+			deviceId.productId,
+			deviceId.firmwareVersion,
+			deviceId.sdkVersion,
+		]);
+		let hash = this.hashes.get(key);
+		if (!hash) {
+			hash = config.getHash(version);
+			this.hashes.set(key, hash);
+		}
+		return (await hash).slice();
+	}
+}
 
 export interface ConfigManagerOptions {
 	bindings?: FileSystem;
@@ -285,12 +325,14 @@ export class ConfigManager {
 	 * @param productId The product id of the device
 	 * @param firmwareVersion If known, configuration for a specific firmware version can be loaded.
 	 * If this is `undefined` or not given, the first matching file with a defined firmware range will be returned.
+	 * @param lookupCache Shares parsed files between lookups.
 	 */
 	public async lookupDevicePreserveConditions(
 		manufacturerId: number,
 		productType: number,
 		productId: number,
 		firmwareVersion?: string,
+		lookupCache?: DeviceConfigLookupCache,
 	): Promise<ConditionalDeviceConfig | undefined> {
 		// Load/regenerate the index if necessary
 		if (!this.index) await this.loadDeviceIndex();
@@ -333,12 +375,18 @@ export class ConfigManager {
 				rootDir === devicesDir ? undefined : [devicesDir];
 
 			try {
-				return await ConditionalDeviceConfig.from(
-					fs,
-					filePath,
-					isEmbedded,
-					{ rootDir, fallbackDirs },
-				);
+				const cacheKey = `${rootDir}\0${filePath}`;
+				let config = lookupCache?.files.get(cacheKey);
+				if (!config) {
+					config = ConditionalDeviceConfig.from(
+						fs,
+						filePath,
+						isEmbedded,
+						{ rootDir, fallbackDirs },
+					);
+					lookupCache?.files.set(cacheKey, config);
+				}
+				return await config;
 			} catch (e) {
 				if (getenv("NODE_ENV") !== "test") {
 					(await this.getLogger()).print(
@@ -361,6 +409,7 @@ export class ConfigManager {
 	 * @param firmwareVersion If known, configuration for a specific firmware version can be loaded.
 	 * If this is `undefined` or not given, the first matching file with a defined firmware range will be returned.
 	 * @param sdkVersion If known, the SDK version can be used in conditional settings.
+	 * @param lookupCache Shares parsed files between lookups. Every call still evaluates its own config.
 	 */
 	public async lookupDevice(
 		manufacturerId: number,
@@ -368,12 +417,14 @@ export class ConfigManager {
 		productId: number,
 		firmwareVersion?: string,
 		sdkVersion?: string,
+		lookupCache?: DeviceConfigLookupCache,
 	): Promise<DeviceConfig | undefined> {
 		const ret = await this.lookupDevicePreserveConditions(
 			manufacturerId,
 			productType,
 			productId,
 			firmwareVersion,
+			lookupCache,
 		);
 		return ret?.evaluate({
 			manufacturerId,

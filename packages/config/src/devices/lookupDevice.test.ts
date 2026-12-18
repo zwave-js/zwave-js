@@ -1,6 +1,6 @@
 import { test } from "vitest";
 
-import { ConfigManager } from "../ConfigManager.js";
+import { ConfigManager, DeviceConfigLookupCache } from "../ConfigManager.js";
 
 test("Z-TRM3 with commandClasses.add compat should work", async (t) => {
 	const configManager = new ConfigManager();
@@ -39,3 +39,40 @@ test("Associations on endpoints should work - including imports", async (t) => {
 		maxNodes: 5,
 	});
 }, 60000); // This test might take a while
+
+test("A lookup cache shares the parsed file and evaluates the config for each device", async (t) => {
+	// Aeotec DSD31 has parameter 38 from firmware 3.25 on
+	const configManager = new ConfigManager();
+	const lookupCache = new DeviceConfigLookupCache();
+	const deviceIds = ["3.24", "3.25", "3.24"].map((firmwareVersion) => ({
+		manufacturerId: 0x0086,
+		productType: 0x0004,
+		productId: 0x0050,
+		firmwareVersion,
+	}));
+	const configs = [];
+	for (const id of deviceIds) {
+		configs.push(
+			await configManager.lookupDevice(
+				id.manufacturerId,
+				id.productType,
+				id.productId,
+				id.firmwareVersion,
+				undefined,
+				lookupCache,
+			),
+		);
+	}
+	const [old, current, old2] = configs;
+	t.expect(lookupCache.files.size).toBe(1);
+	t.expect(old?.paramInformation?.get({ parameter: 38 })).toBeUndefined();
+	t.expect(current?.paramInformation?.get({ parameter: 38 })).toBeDefined();
+	t.expect(old2).not.toBe(old);
+	t.expect(old2).toStrictEqual(old);
+
+	for (const [i, config] of configs.entries()) {
+		t.expect(
+			await lookupCache.getHash(config!, deviceIds[i]),
+		).toStrictEqual(await config!.getHash());
+	}
+}, 60000);
