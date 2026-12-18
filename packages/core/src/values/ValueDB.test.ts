@@ -392,6 +392,7 @@ test("getValues() should return all values stored for the given CC", (t) => {
 
 test("getValues() should ignore values from another node", (t) => {
 	const { valueDB } = setup();
+	// Values of node 2, which owns the DB, and of node 1
 	const values = [
 		{
 			nodeId: 2,
@@ -422,18 +423,20 @@ test("getValues() should ignore values from another node", (t) => {
 			value: "4",
 		},
 	];
+
+	// Expect only the Basic CC values of node 2
 	const requestedCC = CommandClasses.Basic;
 	const expected = values
 		.filter((t) => t.commandClass === requestedCC && t.nodeId === 2)
 		.map(({ nodeId, ...rest }) => rest);
 
+	// Write the values to the DB directly and rebuild the index
 	for (const { value, ...valueId } of values) {
 		(valueDB as any)._db.set(JSON.stringify(valueId), value);
 	}
-
-	// we're bypassing the index, so we need to fix that
 	valueDB["setIndex"](valueDB["buildIndex"]());
 
+	// getValues() returns the Basic CC values of node 2 and nothing else
 	const actual = valueDB.getValues(requestedCC);
 	t.expect(actual.length).toBe(expected.length);
 	t.expect(actual).toStrictEqual(expected);
@@ -514,6 +517,7 @@ test("findValues() -> should return all values whose id matches the given predic
 
 test("findValues() -> should ignore values from another node", (t) => {
 	const { valueDB } = setup();
+	// Values of node 2, which owns the DB, and of node 1
 	const values = [
 		{
 			nodeId: 2,
@@ -544,14 +548,14 @@ test("findValues() -> should ignore values from another node", (t) => {
 			value: "4",
 		},
 	];
+
+	// Write the values to the DB directly and rebuild the index
 	for (const { value, ...valueId } of values) {
 		(valueDB as any)._db.set(JSON.stringify(valueId), value);
 	}
-
-	// we're bypassing the index, so we need to fix that
 	valueDB["setIndex"](valueDB["buildIndex"]());
 
-	// The node has nodeID 2
+	// Only the endpoint 2 value of node 2 is found
 	const { nodeId, ...expected } = values[1];
 	t.expect(valueDB.findValues((id) => id.endpoint === 2)).toStrictEqual([
 		expected,
@@ -625,6 +629,7 @@ test("getAllMetadata() -> returns all metadata for a given CC", (t) => {
 
 test("getAllMetadata() -> should ignore values from another node", (t) => {
 	const { valueDB } = setup();
+	// Metadata of node 2, which owns the DB, and of node 1
 	const metadata = [
 		{
 			nodeId: 2,
@@ -655,6 +660,8 @@ test("getAllMetadata() -> should ignore values from another node", (t) => {
 			meta: ValueMetadata.Any,
 		},
 	];
+
+	// Expect only the Basic CC metadata of node 2
 	const requestedCC = CommandClasses.Basic;
 	const expected = metadata
 		.filter((t) => t.commandClass === requestedCC && t.nodeId === 2)
@@ -663,13 +670,13 @@ test("getAllMetadata() -> should ignore values from another node", (t) => {
 			metadata: meta,
 		}));
 
+	// Write the metadata to the DB directly and rebuild the index
 	for (const { meta, ...valueId } of metadata) {
 		(valueDB as any)._metadata.set(JSON.stringify(valueId), meta);
 	}
-
-	// we're bypassing the index, so we need to fix that
 	valueDB["setIndex"](valueDB["buildIndex"]());
 
+	// getAllMetadata() returns the Basic CC metadata of node 2 and nothing else
 	const actual = valueDB.getAllMetadata(requestedCC);
 	t.expect(actual.length).toBe(expected.length);
 	t.expect(actual).toStrictEqual(expected);
@@ -754,6 +761,7 @@ test("findMetadata() -> should return all metadata whose id matches the given pr
 test("findMetadata() -> should ignore metadata from another node", (t) => {
 	const { valueDB } = setup();
 
+	// Metadata of node 2, which owns the DB, and of node 1
 	const metadata = [
 		{
 			nodeId: 2,
@@ -784,14 +792,14 @@ test("findMetadata() -> should ignore metadata from another node", (t) => {
 			meta: ValueMetadata.Any,
 		},
 	];
+
+	// Write the metadata to the DB directly and rebuild the index
 	for (const { meta, ...valueId } of metadata) {
 		(valueDB as any)._metadata.set(JSON.stringify(valueId), meta);
 	}
-
-	// we're bypassing the index, so we need to fix that
 	valueDB["setIndex"](valueDB["buildIndex"]());
 
-	// The node has nodeID 2
+	// Only the endpoint 2 metadata of node 2 is found
 	const expectedMeta = metadata[1];
 	const expected = {
 		...pick(expectedMeta, ["commandClass", "endpoint", "property"]),
@@ -997,6 +1005,7 @@ test("keys that are invalid JSON should not cause a crash", (t) => {
 });
 
 test("getValues() and getAllMetadata() should skip keys with a damaged CC or node ID", (t) => {
+	// Store a value and metadata under keys whose CC or node ID is not a plain number
 	const keys = [
 		`{"nodeId":30,"commandClass":37x,"endpoint":0,"property":"currentValue"}`,
 		`{"nodeId":30,"commandClass": 37,"endpoint":0,"property":"currentValue"}`,
@@ -1010,6 +1019,7 @@ test("getValues() and getAllMetadata() should skip keys with a damaged CC or nod
 		new Set(keys),
 	);
 
+	// Neither CC 37 nor NaN finds any of these keys
 	t.expect(valueDB.getValues(37)).toStrictEqual([]);
 	t.expect(valueDB.getAllMetadata(37)).toStrictEqual([]);
 	t.expect(valueDB.getValues(NaN)).toStrictEqual([]);
@@ -1017,6 +1027,7 @@ test("getValues() and getAllMetadata() should skip keys with a damaged CC or nod
 });
 
 test("getValues() and getAllMetadata() should find stored keys whose CC is not an integer", (t) => {
+	// Store a value and metadata for each CC that is not an integer
 	const ccs = [37.5, 1e-7, -1, Infinity, 1e21];
 	const keys = ccs.map(
 		(cc) =>
@@ -1029,6 +1040,7 @@ test("getValues() and getAllMetadata() should find stored keys whose CC is not a
 		new Set(keys),
 	);
 
+	// Each CC finds its own value and metadata
 	for (const cc of ccs) {
 		t.expect(valueDB.getValues(cc)).toHaveLength(1);
 		t.expect(valueDB.getAllMetadata(cc)).toHaveLength(1);
@@ -1036,12 +1048,14 @@ test("getValues() and getAllMetadata() should find stored keys whose CC is not a
 });
 
 test("getValues() and getAllMetadata() should not find values set with CC NaN or Infinity", (t) => {
-	// The DB key of these value IDs contains "commandClass":null
 	const valueDB = new ValueDB(30, new Map() as any, new Map() as any);
 	for (const cc of [NaN, Infinity]) {
+		// Set a value and metadata. Their DB key contains "commandClass":null
 		const valueId = { commandClass: cc, property: "currentValue" };
 		valueDB.setValue(valueId, 1, { noEvent: true });
 		valueDB.setMetadata(valueId, ValueMetadata.Any, { noEvent: true });
+
+		// The lookup by the same CC finds neither
 		t.expect(valueDB.getValues(cc)).toStrictEqual([]);
 		t.expect(valueDB.getAllMetadata(cc)).toStrictEqual([]);
 	}
