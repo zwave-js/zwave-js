@@ -1,6 +1,6 @@
 import * as crypto from "node:crypto";
 
-import { isUint8Array } from "@zwave-js/shared";
+import { type BytesView, isUint8Array } from "@zwave-js/shared";
 import { test } from "vitest";
 
 import { SecurityClass } from "../definitions/SecurityClass.js";
@@ -8,6 +8,7 @@ import { ZWaveErrorCodes } from "../error/ZWaveError.js";
 import { assertZWaveError } from "../test/assertZWaveError.js";
 
 import { SecurityManager2 } from "./Manager2.js";
+import { SPANState } from "./Manager2Types.js";
 
 async function dummyInit(
 	man: SecurityManager2,
@@ -72,6 +73,51 @@ test("nextNonce() -> two nonces should be different", async (t) => {
 	const nonce1 = await man.nextNonce(2);
 	const nonce2 = await man.nextNonce(2);
 	t.expect(nonce1).not.toStrictEqual(nonce2);
+});
+
+function getCurrentSPAN(
+	man: SecurityManager2,
+	nodeId: number,
+): { nonce: BytesView; expires: number } {
+	const spanState = man.getSPANState(nodeId);
+	if (spanState.type !== SPANState.SPAN || !spanState.currentSPAN) {
+		throw new Error(`No current SPAN for node ${nodeId}`);
+	}
+	return spanState.currentSPAN;
+}
+
+test("refreshCurrentSPAN() -> should extend the expiry when the remembered SPAN is the given nonce", async (t) => {
+	const man = await SecurityManager2.create();
+	await dummyInit(man, { nodeId: 2 });
+
+	const nonce = await man.nextNonce(2, true);
+	getCurrentSPAN(man, 2).expires = 0;
+
+	man.refreshCurrentSPAN(2, nonce);
+	t.expect(getCurrentSPAN(man, 2).expires).toBeGreaterThan(0);
+});
+
+test("refreshCurrentSPAN() -> should leave the expiry of a newer SPAN unchanged when given an older nonce", async (t) => {
+	const man = await SecurityManager2.create();
+	await dummyInit(man, { nodeId: 2 });
+
+	const olderNonce = await man.nextNonce(2, true);
+	await man.nextNonce(2, true);
+	getCurrentSPAN(man, 2).expires = 0;
+
+	man.refreshCurrentSPAN(2, olderNonce);
+	t.expect(getCurrentSPAN(man, 2).expires).toBe(0);
+});
+
+test("refreshCurrentSPAN() -> should never shorten a later expiry", async (t) => {
+	const man = await SecurityManager2.create();
+	await dummyInit(man, { nodeId: 2 });
+
+	const nonce = await man.nextNonce(2, true);
+	getCurrentSPAN(man, 2).expires = Number.MAX_SAFE_INTEGER;
+
+	man.refreshCurrentSPAN(2, nonce);
+	t.expect(getCurrentSPAN(man, 2).expires).toBe(Number.MAX_SAFE_INTEGER);
 });
 
 test("initializeSPAN() -> should throw if either entropy input does not have length 16", async (t) => {
