@@ -174,13 +174,16 @@ integrationTest.sequential(
 				false,
 			);
 			// ...and did not need to resynchronize
-			t.expect(
-				mockNode.receivedControllerFrames.some(
-					(f) =>
-						f.type === MockZWaveFrameType.Request
-						&& f.payload instanceof Security2CCNonceReport,
-				),
-			).toBe(false);
+			mockNode.assertReceivedControllerFrame(
+				(f) =>
+					f.type === MockZWaveFrameType.Request
+					&& f.payload instanceof Security2CCNonceReport,
+				{
+					noMatch: true,
+					errorMessage:
+						"The driver should not have sent a Nonce Report",
+				},
+			);
 			// The command that collided is still delivered
 			t.expect(turnOffResult).toStrictEqual({
 				status: SupervisionStatus.Success,

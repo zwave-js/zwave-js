@@ -690,12 +690,17 @@ export const secureMessageGeneratorS2: MessageGeneratorImplementation<
 	// The node may have encrypted a command of its own with the SPAN we just used. We accept that
 	// for a short time after our command was transmitted. Serial collisions can delay the transmission
 	// considerably after the nonce was generated, so the time is counted from the transmit callback.
-	// Until then, the serial API is busy with this frame, so the remembered SPAN must be ours.
+	// Other S2 commands to this node can be sent between the segments of a Transport Service
+	// session, so the SPAN is only refreshed while it is still the one this command used.
+	const secureCommand = msg.command;
 	const onSecureMessageSent = (
 		sentMsg: Message,
 		result: Message | undefined,
 	): void => {
-		if (isTransmitReport(result)) secMan.refreshCurrentSPAN(nodeId);
+		const nonce = secureCommand.getNonce();
+		if (isTransmitReport(result) && nonce) {
+			secMan.refreshCurrentSPAN(nodeId, nonce);
+		}
 		onMessageSent(sentMsg, result);
 	};
 
