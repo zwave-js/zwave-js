@@ -392,6 +392,21 @@ export class SecurityManager2 {
 		return nonce;
 	}
 
+	/**
+	 * Restarts the validity period of the remembered SPAN for the given peer, without shortening it.
+	 * Call this when the frame encrypted with it was actually transmitted.
+	 */
+	public refreshCurrentSPAN(peerNodeId: number): void {
+		const spanState = this.spanTable.get(peerNodeId);
+		if (spanState?.type !== SPANState.SPAN || !spanState.currentSPAN) {
+			return;
+		}
+		spanState.currentSPAN.expires = Math.max(
+			spanState.currentSPAN.expires,
+			highResTimestamp() + SINGLECAST_NONCE_EXPIRY_NS,
+		);
+	}
+
 	/** Returns the next sequence number to use for outgoing messages to the given node */
 	public nextSequenceNumber(peerNodeId: number): number {
 		let seq = this.ownSequenceNumbers.get(peerNodeId);
