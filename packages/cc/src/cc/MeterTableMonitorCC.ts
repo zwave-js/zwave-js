@@ -4,7 +4,6 @@ import {
 	type MaybeNotKnown,
 	type MessageOrCCLogEntry,
 	MessagePriority,
-	ValueMetadata,
 	type WithAddress,
 	ZWaveError,
 	ZWaveErrorCodes,
@@ -24,7 +23,6 @@ import {
 	type PollValueImplementation,
 	throwUnsupportedProperty,
 } from "../lib/API.js";
-import { meterTablePropertyKey } from "../lib/CCValueUtils.js";
 import {
 	type CCRaw,
 	CommandClass,
@@ -42,7 +40,6 @@ import {
 	expectedCCResponse,
 	implementedVersion,
 } from "../lib/CommandClassDecorators.js";
-import { V } from "../lib/Values.js";
 import {
 	MeterTableMeterType,
 	MeterTableMonitorCommand,
@@ -52,6 +49,9 @@ import {
 	getMeterTableScale,
 } from "../lib/_Types.js";
 import type { CCEncodingContext, CCParsingContext } from "../lib/traits.js";
+
+import { MeterTableMonitorCCValues } from "./_CCValues.generated.js";
+export { MeterTableMonitorCCValues };
 
 /** The bit numbers that are set in a 24-bit dataset mask, lowest first */
 export function meterTableDatasets(mask: number): number[] {
@@ -180,44 +180,6 @@ function encodeDataset(mask: number): Bytes {
 	ret.writeUIntBE(mask, 0, 3);
 	return ret;
 }
-
-export const MeterTableMonitorCCValues = V.defineCCValues(
-	CommandClasses["Meter Table Monitor"],
-	{
-		...V.staticProperty("meterType", undefined, { internal: true }),
-		...V.staticProperty("rateType", undefined, { internal: true }),
-		...V.staticProperty("payMeter", undefined, { internal: true }),
-		...V.staticProperty("supportedDatasets", undefined, {
-			internal: true,
-		}),
-		...V.staticProperty("meterId", {
-			...ValueMetadata.ReadOnlyString,
-			label: "Meter ID",
-		}),
-		...V.staticProperty("pointAdmNumber", {
-			...ValueMetadata.ReadOnlyString,
-			label: "Meter point administration number",
-		}),
-		...V.dynamicPropertyAndKeyWithName(
-			"value",
-			"value",
-			meterTablePropertyKey,
-			({ property, propertyKey }) =>
-				property === "value" && typeof propertyKey === "number",
-			(
-				meterType: number,
-				rateType: MeterTableRateType,
-				dataset: number,
-			) => ({
-				...ValueMetadata.ReadOnlyNumber,
-				label: `Dataset ${dataset}`,
-				// label, unit and the rest of ccSpecific are set when a value
-				// is received
-				ccSpecific: { meterType, rateType, dataset },
-			}),
-		),
-	},
-);
 
 // @noSetValueAPI This CC is read-only
 
