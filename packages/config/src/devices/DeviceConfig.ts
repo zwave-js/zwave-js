@@ -1189,6 +1189,9 @@ export class DeviceConfig {
 		currentHash: BytesView,
 		cachedHash: BytesView,
 	): boolean {
+		// Identical hashes need no normalization
+		if (Bytes.view(currentHash).equals(cachedHash)) return true;
+
 		const current = parseHash(currentHash);
 		const cached = parseHash(cachedHash);
 		// If one of the hashes could not be parsed, they are not equal
