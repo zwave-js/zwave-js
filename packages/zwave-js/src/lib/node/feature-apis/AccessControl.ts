@@ -1938,16 +1938,17 @@ export class AccessControlAPI extends FeatureAPI {
 				credentials.push(credential);
 			}
 
+			// Add 1 to the packed key because slot 0xffff + 1 does not fit into the slot bits
+			const afterReportedKey =
+				credentialPropertyKey(reportedType, reportedSlot) + 1;
+
 			const nextType =
 				result.nextCredentialType ?? UserCredentialType.None;
 			const nextSlot = result.nextCredentialSlot ?? 0;
 			// A zero next pointer marks the end of the node's credential sequence,
 			// so purge all stale credentials after the last result
 			if (nextType === UserCredentialType.None && nextSlot === 0) {
-				purge(
-					credentialPropertyKey(reportedType, reportedSlot + 1),
-					scopeEnd,
-				);
+				purge(afterReportedKey, scopeEnd);
 				break;
 			}
 			// Per CC:0083.01.0C.11.024/.025, the next pointer advances to the next
@@ -1957,10 +1958,7 @@ export class AccessControlAPI extends FeatureAPI {
 			if (filterType != undefined && nextType !== filterType) {
 				// Purge the filtered type's tail when the pointer crosses into a later type
 				if (nextType > filterType) {
-					purge(
-						credentialPropertyKey(reportedType, reportedSlot + 1),
-						scopeEnd,
-					);
+					purge(afterReportedKey, scopeEnd);
 				}
 				break;
 			}
@@ -1969,10 +1967,7 @@ export class AccessControlAPI extends FeatureAPI {
 				break;
 			}
 
-			purge(
-				credentialPropertyKey(reportedType, reportedSlot + 1),
-				credentialPropertyKey(nextType, nextSlot),
-			);
+			purge(afterReportedKey, credentialPropertyKey(nextType, nextSlot));
 
 			queryType = nextType;
 			querySlot = nextSlot;
