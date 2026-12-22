@@ -1673,6 +1673,7 @@ export class AccessControlAPI extends FeatureAPI {
 
 		// Include owners of cached credentials so orphaned credentials get purged
 		const credentialKeysByUser = new Map<number, Set<number>>();
+		// Scan the value DB once to find the cached users and the keys of their cached credentials
 		for (const { property, propertyKey, value } of valueDB.findValues(
 			(vid) =>
 				vid.endpoint === this.endpoint.index
@@ -1695,6 +1696,7 @@ export class AccessControlAPI extends FeatureAPI {
 
 		const reportedUserIds = new Set(reportedUsers.map((u) => u.userId));
 		const lastReportedUserId = reportedUsers.at(-1)?.userId ?? 0;
+		// Purge the cached users that the node did not report
 		for (const [userId, credentialKeys] of credentialKeysByUser) {
 			if (reportedUserIds.has(userId)) continue;
 			if (!reachedEndOfList && userId > lastReportedUserId) continue;
@@ -1722,12 +1724,7 @@ export class AccessControlAPI extends FeatureAPI {
 				this.endpoint.index,
 			),
 		);
-		this.#purgeCachedCredentials(
-			userId,
-			0,
-			Number.POSITIVE_INFINITY,
-			credentialKeys,
-		);
+		this.#purgeCachedCredentials(userId, credentialKeys);
 	}
 
 	/** Returns the property keys of all cached credentials */
@@ -1750,16 +1747,16 @@ export class AccessControlAPI extends FeatureAPI {
 	 * Removes cached credential values from the value DB that belong to the given
 	 * user and fall within the given property-key range.
 	 * @param userId The user ID to match, or 0 to match all users
-	 * @param fromKey The lower bound of the property key range to match (inclusive)
-	 * @param toKey The upper bound of the property key range to match (exclusive)
 	 * @param cachedKeys The property keys to check. The set must contain the key
 	 * of every cached credential that matches `userId`.
+	 * @param fromKey The lower bound of the property key range to match (inclusive)
+	 * @param toKey The upper bound of the property key range to match (exclusive)
 	 */
 	#purgeCachedCredentials(
 		userId: number,
-		fromKey: number,
-		toKey: number,
 		cachedKeys: ReadonlySet<number>,
+		fromKey = 0,
+		toKey = Number.POSITIVE_INFINITY,
 	): void {
 		const valueDB = this.endpoint.tryGetNode()?.valueDB;
 		if (!valueDB) return;
@@ -1884,7 +1881,7 @@ export class AccessControlAPI extends FeatureAPI {
 		let cachedKeys: Set<number> | undefined;
 		const purge = (fromKey: number, toKey: number) => {
 			cachedKeys ??= this.#getCachedCredentialKeys();
-			this.#purgeCachedCredentials(userId, fromKey, toKey, cachedKeys);
+			this.#purgeCachedCredentials(userId, cachedKeys, fromKey, toKey);
 		};
 
 		// U3C credential enumeration behaves like a cursor walk.
