@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 
 import { CommandClasses } from "@zwave-js/core";
 import { Bytes, isUint8Array } from "@zwave-js/shared";
+import sinon from "sinon";
 import { beforeAll, test } from "vitest";
 
 import { ConfigManager } from "../ConfigManager.js";
@@ -113,7 +114,19 @@ test("hash() produces different hashes for different algorithms", async (t) => {
 	t.expect(md5Hash).not.toStrictEqual(sha256Hash);
 }, 60000); // This test might take a while
 
-test("areHashesEqual() returns false for two identical malformed hashes", (t) => {
-	const hash = Bytes.from("$v4$garbage", "utf8");
-	t.expect(DeviceConfig.areHashesEqual(hash, Bytes.from(hash))).toBe(false);
+test("areHashesEqual() returns true for identical hashes without normalizing the cached hash", async (t) => {
+	// Watch JSON.parse, which the normalization of the cached hash calls
+	const spy = sinon.spy(JSON, "parse");
+	t.onTestFinished(() => spy.restore());
+
+	// For each hash version, a copy of the hash is equal to it
+	for (const version of [0, 1, undefined] as const) {
+		const hash = await testConfig.getHash(version);
+		t.expect(DeviceConfig.areHashesEqual(hash, Bytes.from(hash))).toBe(
+			true,
+		);
+	}
+
+	// The normalization never ran
+	t.expect(spy.callCount).toBe(0);
 });

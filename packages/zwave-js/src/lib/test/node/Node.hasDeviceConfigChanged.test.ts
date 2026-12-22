@@ -1,10 +1,9 @@
 import path from "node:path";
 
-import { ConfigManager, DeviceConfig } from "@zwave-js/config";
+import { ConfigManager, type DeviceConfig } from "@zwave-js/config";
 import { InterviewStage } from "@zwave-js/core";
 import { Bytes, type BytesView } from "@zwave-js/shared";
-import sinon from "sinon";
-import { afterEach, beforeAll, test } from "vitest";
+import { beforeAll, test } from "vitest";
 
 import type { Driver } from "../../driver/Driver.js";
 import { ZWaveNode } from "../../node/Node.js";
@@ -34,8 +33,6 @@ beforeAll(async () => {
 	changedConfig.proprietary = { foo: 1 };
 });
 
-afterEach(() => sinon.restore());
-
 function makeNode(current: BytesView, cached: BytesView): ZWaveNode {
 	const driver = createEmptyMockDriver();
 	const node = new ZWaveNode(2, driver as unknown as Driver);
@@ -46,19 +43,13 @@ function makeNode(current: BytesView, cached: BytesView): ZWaveNode {
 	return node;
 }
 
-test("hasDeviceConfigChanged() returns false for identical hashes without normalizing the cached hash", async (t) => {
-	// Watch the comparison that parses and normalizes both hashes
-	const spy = sinon.spy(DeviceConfig, "areHashesEqual");
-
+test("hasDeviceConfigChanged() returns false for identical hashes", async (t) => {
 	// For each hash version, a cached copy of the current hash means no change
 	for (const version of [0, 1, undefined] as const) {
 		const hash = await config.getHash(version);
 		const node = makeNode(hash, Bytes.from(hash));
 		t.expect(node.hasDeviceConfigChanged()).toBe(false);
 	}
-
-	// The normalizing comparison never ran
-	t.expect(spy.callCount).toBe(0);
 });
 
 test("hasDeviceConfigChanged() returns true for a same-version hash of a changed config", async (t) => {
