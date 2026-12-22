@@ -178,6 +178,8 @@
 		}
 	],
 	"compat": {
+		// The device ignores disabling user codes via Extended User Code Set
+		"useUserCodeSet": true,
 		"commandClasses": {
 			"remove": {
 				// https://github.com/zwave-js/zwave-js/discussions/5566#discussioncomment-6702982

@@ -333,6 +333,18 @@ compat option useUTCInTimeParametersCC must be true or omitted`,
 			this.useUTCInTimeParametersCC = definition.useUTCInTimeParametersCC;
 		}
 
+		if (definition.useUserCodeSet != undefined) {
+			if (definition.useUserCodeSet !== true) {
+				throwInvalidConfig(
+					"devices",
+					`config/devices/${filename}:
+compat option useUserCodeSet must be true or omitted`,
+				);
+			}
+
+			this.useUserCodeSet = definition.useUserCodeSet;
+		}
+
 		if (definition.manualValueRefreshDelayMs != undefined) {
 			if (typeof definition.manualValueRefreshDelayMs !== "number") {
 				throwInvalidConfig(
@@ -654,6 +666,7 @@ compat option overrideQueries must be an object!`,
 	public readonly treatSetAsReport?: ReadonlySet<string>;
 	public readonly treatDestinationEndpointAsSource?: boolean;
 	public readonly useUTCInTimeParametersCC?: boolean;
+	public readonly useUserCodeSet?: boolean;
 	public readonly queryOnWakeup?: readonly [
 		string,
 		string,
@@ -697,6 +710,7 @@ compat option overrideQueries must be an object!`,
 			"treatSetAsReport",
 			"treatDestinationEndpointAsSource",
 			"useUTCInTimeParametersCC",
+			"useUserCodeSet",
 			"queryOnWakeup",
 		]);
 		return stripUndefined(ret);
