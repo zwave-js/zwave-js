@@ -115,13 +115,19 @@ test("hash() produces different hashes for different algorithms", async (t) => {
 }, 60000); // This test might take a while
 
 test("areHashesEqual() returns true for identical hashes without normalizing the cached hash", async (t) => {
+	// Create one hash per hash version
+	const hashes = await Promise.all(
+		([0, 1, undefined] as const).map((version) =>
+			testConfig.getHash(version),
+		),
+	);
+
 	// Watch JSON.parse, which the normalization of the cached hash calls
 	const spy = sinon.spy(JSON, "parse");
 	t.onTestFinished(() => spy.restore());
 
-	// For each hash version, a copy of the hash is equal to it
-	for (const version of [0, 1, undefined] as const) {
-		const hash = await testConfig.getHash(version);
+	// A copy of each hash is equal to it
+	for (const hash of hashes) {
 		t.expect(DeviceConfig.areHashesEqual(hash, Bytes.from(hash))).toBe(
 			true,
 		);
