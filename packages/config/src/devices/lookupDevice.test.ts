@@ -54,6 +54,10 @@ test("A lookup cache reads each file once and builds a separate config for each 
 		},
 	});
 
+	// Load the device index before counting because generating it reads every device file
+	await configManager.loadDeviceIndex();
+	dsd31Reads = 0;
+
 	// Look up the DSD31 with firmware 3.24, 3.25 and 3.24 again through one cache
 	const lookupCache = new DeviceConfigLookupCache();
 	const deviceIds = ["3.24", "3.25", "3.24"].map((firmwareVersion) => ({
