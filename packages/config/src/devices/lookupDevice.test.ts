@@ -1,7 +1,10 @@
 import { fs } from "@zwave-js/core/bindings/fs/node";
 import { test } from "vitest";
 
-import { ConfigManager, DeviceConfigLookupCache } from "../ConfigManager.js";
+import {
+	ConfigManager,
+	type DeviceConfigLookupCache,
+} from "../ConfigManager.js";
 
 test("Z-TRM3 with commandClasses.add compat should work", async (t) => {
 	const configManager = new ConfigManager();
@@ -59,7 +62,7 @@ test("A lookup cache reads each file once and builds a separate config for each 
 	dsd31Reads = 0;
 
 	// Look up the DSD31 with firmware 3.24, 3.25 and 3.24 again through one cache
-	const lookupCache = new DeviceConfigLookupCache();
+	const lookupCache: DeviceConfigLookupCache = new Map();
 	const deviceIds = ["3.24", "3.25", "3.24"].map((firmwareVersion) => ({
 		manufacturerId: 0x0086,
 		productType: 0x0004,
@@ -82,7 +85,7 @@ test("A lookup cache reads each file once and builds a separate config for each 
 	const [old, current, old2] = configs;
 
 	// The DSD31 file was read once
-	t.expect(lookupCache.files.size).toBe(1);
+	t.expect(lookupCache.size).toBe(1);
 	t.expect(dsd31Reads).toBe(1);
 
 	// Each config has the parameters of its firmware version
@@ -110,7 +113,7 @@ test("A lookup cache reads each file once and builds a separate config for each 
 	);
 
 	// The FGR-223 file was cached once, and each config has its own `proprietary` object
-	t.expect(lookupCache.files.size).toBe(2);
+	t.expect(lookupCache.size).toBe(2);
 	t.expect(fgr223?.proprietary?.fibaroCCs).toBeDefined();
 	t.expect(fgr223Again!.proprietary).not.toBe(fgr223!.proprietary);
 	t.expect(fgr223Again!.proprietary!.fibaroCCs).not.toBe(
@@ -139,7 +142,7 @@ test("A lookup cache reads a file again after reading it failed", async (t) => {
 	failRead = true;
 
 	// Prepare a DSD31 lookup through one cache
-	const lookupCache = new DeviceConfigLookupCache();
+	const lookupCache: DeviceConfigLookupCache = new Map();
 	const lookup = () =>
 		configManager.lookupDevice(
 			0x0086,

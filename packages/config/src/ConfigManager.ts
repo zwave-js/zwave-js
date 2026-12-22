@@ -43,12 +43,9 @@ import {
 /**
  * Shares parsed device config files between the lookups for many nodes.
  * Every lookup builds its config from its own copy of the parsed file, so no two configs share an object.
- * Use one instance for a single pass over all nodes. It does not see files that change on disk during its lifetime.
+ * Use one map for a single pass over all nodes. It does not see files that change on disk during its lifetime.
  */
-export class DeviceConfigLookupCache {
-	/** @internal */
-	public readonly files = new Map<string, Promise<JSONObject>>();
-}
+export type DeviceConfigLookupCache = Map<string, Promise<JSONObject>>;
 
 export interface ConfigManagerOptions {
 	bindings?: FileSystem;
@@ -360,17 +357,17 @@ export class ConfigManager {
 					);
 				}
 				const key = `${rootDir}\0${filePath}`;
-				let json = lookupCache.files.get(key);
+				let json = lookupCache.get(key);
 				if (!json) {
 					const read = readJsonWithTemplate(fs, filePath, [
 						rootDir,
 						...(fallbackDirs ?? []),
 					]);
-					lookupCache.files.set(key, read);
+					lookupCache.set(key, read);
 					// Remove a failed read so the next lookup reads the file again
 					read.catch(() => {
-						if (lookupCache.files.get(key) === read) {
-							lookupCache.files.delete(key);
+						if (lookupCache.get(key) === read) {
+							lookupCache.delete(key);
 						}
 					});
 					json = read;
