@@ -64,15 +64,32 @@ export class SetPriorityRouteRequest extends Message {
 	}
 
 	public static from(
-		_raw: MessageRaw,
-		_ctx: MessageParsingContext,
+		raw: MessageRaw,
+		ctx: MessageParsingContext,
 	): SetPriorityRouteRequest {
-		throw new ZWaveError(
-			`${this.name}: deserialization not implemented`,
-			ZWaveErrorCodes.Deserialization_NotImplemented,
+		let offset = 0;
+		const { nodeId, bytesRead: nodeIdBytes } = parseNodeID(
+			raw.payload,
+			ctx.nodeIdType,
+			offset,
 		);
+		offset += nodeIdBytes;
+		const destinationNodeId = nodeId;
 
-		// return new SetPriorityRouteRequest({});
+		let repeaters: number[] | undefined;
+		let routeSpeed: ZWaveDataRate | undefined;
+		if (raw.payload.length > offset) {
+			repeaters = [
+				...raw.payload.subarray(offset, offset + MAX_REPEATERS),
+			].filter((id) => id > 0);
+			routeSpeed = raw.payload[offset + MAX_REPEATERS];
+		}
+
+		return new this(
+			repeaters != undefined && routeSpeed != undefined
+				? { destinationNodeId, repeaters, routeSpeed }
+				: { destinationNodeId },
+		);
 	}
 
 	public destinationNodeId: number;
@@ -126,6 +143,7 @@ export class SetPriorityRouteRequest extends Message {
 }
 
 export interface SetPriorityRouteResponseOptions {
+	destinationNodeId?: number;
 	success: boolean;
 }
 
@@ -139,7 +157,7 @@ export class SetPriorityRouteResponse
 	) {
 		super(options);
 
-		// TODO: Check implementation:
+		this.destinationNodeId = options.destinationNodeId;
 		this.success = options.success;
 	}
 
@@ -148,7 +166,7 @@ export class SetPriorityRouteResponse
 		ctx: MessageParsingContext,
 	): SetPriorityRouteResponse {
 		// Byte(s) 0/1 are the node ID - this is missing from the Host API specs
-		const { /* nodeId, */ bytesRead } = parseNodeID(
+		const { nodeId, bytesRead } = parseNodeID(
 			raw.payload,
 			ctx.nodeIdType,
 			0,
@@ -156,8 +174,20 @@ export class SetPriorityRouteResponse
 		const success = raw.payload[bytesRead] !== 0;
 
 		return new this({
+			destinationNodeId: nodeId,
 			success,
 		});
+	}
+
+	public readonly destinationNodeId?: number;
+
+	public serialize(ctx: MessageEncodingContext): Promise<Bytes> {
+		this.payload = Bytes.concat([
+			encodeNodeID(this.destinationNodeId ?? 0, ctx.nodeIdType),
+			[this.success ? 0x01 : 0x00],
+		]);
+
+		return super.serialize(ctx);
 	}
 
 	isOK(): boolean {
