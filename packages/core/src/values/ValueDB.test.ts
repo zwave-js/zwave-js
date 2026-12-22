@@ -390,8 +390,36 @@ test("getValues() should return all values stored for the given CC", (t) => {
 	t.expect(actual).toStrictEqual(expected);
 });
 
+test("new ValueDB() without own keys should index the keys of node 2 from DBs shared with nodes 12 and 21", (t) => {
+	// Fill the shared DBs with keys of node 2, of nodes 12 and 21, and a driver key without a node ID
+	const key = (nodeId: number, property: string) =>
+		JSON.stringify({
+			nodeId,
+			commandClass: CommandClasses.Basic,
+			endpoint: 0,
+			property,
+		});
+	const values = new Map<string, unknown>([
+		[key(12, "a"), 1],
+		[key(2, "b"), 2],
+		[key(21, "c"), 3],
+		["uuid", "abc"],
+	]);
+	const metadata = new Map<string, ValueMetadata>([
+		[key(21, "d"), ValueMetadata.Any],
+		[key(2, "e"), ValueMetadata.Any],
+	]);
+
+	// Create the value DB of node 2 without passing its keys
+	const valueDB = new ValueDB(2, values as any, metadata as any);
+
+	// The index holds the keys of node 2 from both DBs
+	t.expect([...valueDB["_index"]]).toStrictEqual([key(2, "b"), key(2, "e")]);
+});
+
 test("getValues() should ignore values from another node", (t) => {
 	const { valueDB } = setup();
+	// Create values for node 2, which owns the DB, and for node 1
 	const values = [
 		{
 			nodeId: 2,
@@ -422,18 +450,20 @@ test("getValues() should ignore values from another node", (t) => {
 			value: "4",
 		},
 	];
+
+	// Expect only the Basic CC values of node 2
 	const requestedCC = CommandClasses.Basic;
 	const expected = values
 		.filter((t) => t.commandClass === requestedCC && t.nodeId === 2)
 		.map(({ nodeId, ...rest }) => rest);
 
+	// Write the values to the DB directly and add them to the index
 	for (const { value, ...valueId } of values) {
 		(valueDB as any)._db.set(JSON.stringify(valueId), value);
 	}
+	valueDB["buildIndex"]();
 
-	// we're bypassing the index, so we need to fix that
-	valueDB["_index"] = valueDB["buildIndex"]();
-
+	// getValues() returns the Basic CC values of node 2 and nothing else
 	const actual = valueDB.getValues(requestedCC);
 	t.expect(actual.length).toBe(expected.length);
 	t.expect(actual).toStrictEqual(expected);
@@ -514,6 +544,7 @@ test("findValues() -> should return all values whose id matches the given predic
 
 test("findValues() -> should ignore values from another node", (t) => {
 	const { valueDB } = setup();
+	// Create values for node 2, which owns the DB, and for node 1
 	const values = [
 		{
 			nodeId: 2,
@@ -544,14 +575,14 @@ test("findValues() -> should ignore values from another node", (t) => {
 			value: "4",
 		},
 	];
+
+	// Write the values to the DB directly and add them to the index
 	for (const { value, ...valueId } of values) {
 		(valueDB as any)._db.set(JSON.stringify(valueId), value);
 	}
+	valueDB["buildIndex"]();
 
-	// we're bypassing the index, so we need to fix that
-	valueDB["_index"] = valueDB["buildIndex"]();
-
-	// The node has nodeID 2
+	// Only the endpoint 2 value of node 2 is found
 	const { nodeId, ...expected } = values[1];
 	t.expect(valueDB.findValues((id) => id.endpoint === 2)).toStrictEqual([
 		expected,
@@ -625,6 +656,7 @@ test("getAllMetadata() -> returns all metadata for a given CC", (t) => {
 
 test("getAllMetadata() -> should ignore values from another node", (t) => {
 	const { valueDB } = setup();
+	// Create metadata for node 2, which owns the DB, and for node 1
 	const metadata = [
 		{
 			nodeId: 2,
@@ -655,6 +687,8 @@ test("getAllMetadata() -> should ignore values from another node", (t) => {
 			meta: ValueMetadata.Any,
 		},
 	];
+
+	// Expect only the Basic CC metadata of node 2
 	const requestedCC = CommandClasses.Basic;
 	const expected = metadata
 		.filter((t) => t.commandClass === requestedCC && t.nodeId === 2)
@@ -663,13 +697,13 @@ test("getAllMetadata() -> should ignore values from another node", (t) => {
 			metadata: meta,
 		}));
 
+	// Write the metadata to the DB directly and add them to the index
 	for (const { meta, ...valueId } of metadata) {
 		(valueDB as any)._metadata.set(JSON.stringify(valueId), meta);
 	}
+	valueDB["buildIndex"]();
 
-	// we're bypassing the index, so we need to fix that
-	valueDB["_index"] = valueDB["buildIndex"]();
-
+	// getAllMetadata() returns the Basic CC metadata of node 2 and nothing else
 	const actual = valueDB.getAllMetadata(requestedCC);
 	t.expect(actual.length).toBe(expected.length);
 	t.expect(actual).toStrictEqual(expected);
@@ -754,6 +788,7 @@ test("findMetadata() -> should return all metadata whose id matches the given pr
 test("findMetadata() -> should ignore metadata from another node", (t) => {
 	const { valueDB } = setup();
 
+	// Create metadata for node 2, which owns the DB, and for node 1
 	const metadata = [
 		{
 			nodeId: 2,
@@ -784,14 +819,14 @@ test("findMetadata() -> should ignore metadata from another node", (t) => {
 			meta: ValueMetadata.Any,
 		},
 	];
+
+	// Write the metadata to the DB directly and add them to the index
 	for (const { meta, ...valueId } of metadata) {
 		(valueDB as any)._metadata.set(JSON.stringify(valueId), meta);
 	}
+	valueDB["buildIndex"]();
 
-	// we're bypassing the index, so we need to fix that
-	valueDB["_index"] = valueDB["buildIndex"]();
-
-	// The node has nodeID 2
+	// Only the endpoint 2 metadata of node 2 is found
 	const expectedMeta = metadata[1];
 	const expected = {
 		...pick(expectedMeta, ["commandClass", "endpoint", "property"]),
@@ -994,6 +1029,9 @@ test("keys that are invalid JSON should not cause a crash", (t) => {
 
 	t.expect(valueDB.getAllMetadata(44)).toStrictEqual([]);
 	t.expect(valueDB["_index"].size).toBe(0);
+	t.expect(valueDB["_indexByCC"].get(44)?.size).toBe(0);
+	t.expect(valueDB["_db"].size).toBe(0);
+	t.expect(valueDB["_metadata"].size).toBe(0);
 });
 
 test("valueEquals() -> should return true for primitive types with equal values", (t) => {

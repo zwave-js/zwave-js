@@ -44,7 +44,6 @@ import {
 	logText,
 	parseCCId,
 	toLogPayload,
-	valueIdToString,
 } from "@zwave-js/core";
 import {
 	Bytes,
@@ -826,21 +825,31 @@ export class CommandClass implements CCId {
 			>,
 		includeInternal: boolean = false,
 	): ValueID[] {
-		// In order to compare value ids, we need them to be strings
-		const ret = new Map<string, ValueID>();
+		const ret: ValueID[] = [];
+		const addedPropertyKeys = new Map<
+			string | number,
+			Set<string | number | undefined>
+		>();
 
 		const addValueId = (
 			property: string | number,
 			propertyKey?: string | number,
 		): void => {
-			const valueId: ValueID = {
+			// Add each combination of property and property key once
+			let propertyKeys = addedPropertyKeys.get(property);
+			if (!propertyKeys) {
+				propertyKeys = new Set();
+				addedPropertyKeys.set(property, propertyKeys);
+			} else if (propertyKeys.has(propertyKey)) {
+				return;
+			}
+			propertyKeys.add(propertyKey);
+			ret.push({
 				commandClass: this.ccId,
 				endpoint: this.endpointIndex,
 				property,
 				propertyKey,
-			};
-			const dbKey = valueIdToString(valueId);
-			if (!ret.has(dbKey)) ret.set(dbKey, valueId);
+			});
 		};
 
 		// Return all value IDs for this CC...
@@ -905,7 +914,7 @@ export class CommandClass implements CCId {
 			}
 		}
 
-		return [...ret.values()];
+		return ret;
 	}
 
 	/** Determines if the given value is an internal value */
