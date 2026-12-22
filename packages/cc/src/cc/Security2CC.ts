@@ -1404,10 +1404,13 @@ export class Security2CCMessageEncapsulation extends Security2CC {
 		// Check the sequence number to avoid duplicates
 		const sequenceNumber: number | undefined = raw.payload[0];
 
-		// Ensure the node has a security class
+		// Ensure the node has a security class. During bootstrapping, the
+		// node may use the temporary key while its cached classes are still
+		// all marked as not granted.
 		validatePayload.withReason("No security class granted")(
-			ctx.getHighestSecurityClass(ctx.sourceNodeId)
-				!== SecurityClass.None,
+			securityManager.tempKeys.has(ctx.sourceNodeId)
+				|| ctx.getHighestSecurityClass(ctx.sourceNodeId)
+					!== SecurityClass.None,
 		);
 
 		const hasExtensions = !!(raw.payload[1] & 0b1);
