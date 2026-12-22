@@ -25970,8 +25970,8 @@ export enum ZWaveProtocolCommand {
 
 // Warnings were encountered during analysis:
 //
-// src_gen/cc/TransportServiceCC.ts:21:5 - (ae-unresolved-link) The @link reference could not be resolved: The package "@zwave-js/cc" does not have an export "RELAXED_TIMING_THRESHOLD"
-// src_gen/cc/TransportServiceCC.ts:23:5 - (ae-unresolved-link) The @link reference could not be resolved: The package "@zwave-js/cc" does not have an export "RELAXED_TIMING_THRESHOLD"
+// src_gen/cc/TransportServiceCC.ts:37:2 - (ae-unresolved-link) The @link reference could not be resolved: The package "@zwave-js/cc" does not have an export "RELAXED_TIMING_THRESHOLD"
+// src_gen/cc/TransportServiceCC.ts:39:2 - (ae-unresolved-link) The @link reference could not be resolved: The package "@zwave-js/cc" does not have an export "RELAXED_TIMING_THRESHOLD"
 // src_gen/cc/_CCValues.generated.ts:2681:17 - (ae-forgotten-export) The symbol "shouldAutoCreateAutoRelockConfigValue" needs to be exported by the entry point index.d.ts
 // src_gen/cc/_CCValues.generated.ts:2744:17 - (ae-forgotten-export) The symbol "shouldAutoCreateHoldAndReleaseConfigValue" needs to be exported by the entry point index.d.ts
 // src_gen/cc/_CCValues.generated.ts:2807:17 - (ae-forgotten-export) The symbol "shouldAutoCreateTwistAssistConfigValue" needs to be exported by the entry point index.d.ts
