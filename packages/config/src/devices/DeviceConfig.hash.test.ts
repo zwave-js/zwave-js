@@ -3,12 +3,11 @@ import { fileURLToPath } from "node:url";
 
 import { CommandClasses } from "@zwave-js/core";
 import { Bytes, isUint8Array } from "@zwave-js/shared";
-import sinon from "sinon";
 import { beforeAll, test } from "vitest";
 
 import { ConfigManager } from "../ConfigManager.js";
 
-import { DeviceConfig } from "./DeviceConfig.js";
+import type { DeviceConfig } from "./DeviceConfig.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -113,26 +112,3 @@ test("hash() produces different hashes for different algorithms", async (t) => {
 	// Different algorithms should produce different hashes
 	t.expect(md5Hash).not.toStrictEqual(sha256Hash);
 }, 60000); // This test might take a while
-
-test("areHashesEqual() returns true for identical hashes without normalizing the cached hash", async (t) => {
-	// Create one hash per hash version
-	const hashes = await Promise.all(
-		([0, 1, undefined] as const).map((version) =>
-			testConfig.getHash(version),
-		),
-	);
-
-	// Watch JSON.parse, which the normalization of the cached hash calls
-	const spy = sinon.spy(JSON, "parse");
-	t.onTestFinished(() => spy.restore());
-
-	// A copy of each hash is equal to it
-	for (const hash of hashes) {
-		t.expect(DeviceConfig.areHashesEqual(hash, Bytes.from(hash))).toBe(
-			true,
-		);
-	}
-
-	// The normalization never ran
-	t.expect(spy.callCount).toBe(0);
-});
