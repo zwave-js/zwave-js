@@ -51,8 +51,13 @@
 			"defaultValue": 0,
 			"unsigned": true,
 			"writeOnly": true,
+			"destructive": true,
 			"allowManualEntry": false,
 			"options": [
+				{
+					"label": "No reset",
+					"value": 0
+				},
 				{
 					"label": "Configuration values are restored",
 					"value": 17170
@@ -119,6 +124,10 @@
 			"allowManualEntry": false,
 			"options": [
 				{
+					"label": "Idle",
+					"value": 0
+				},
+				{
 					"label": "Identify",
 					"value": 255
 				}
@@ -127,11 +136,11 @@
 		{
 			"#": "21",
 			"label": "Device State",
-			"description": "Configuration used to know the device state and last active dimming value in case of act retransmitting values different from 0 or 0xff. this value is represented in hexadecimal. byte 0 informs about load state (0 load is off and 1 load is on) byte 1 informs about last active load value (0-0x63 or 0xff)",
+			"description": "The high byte reports the load state (0 = off, 1 = on). The low byte reports the last active dimming level.",
 			"valueSize": 2,
 			"minValue": 0,
 			"maxValue": 355,
-			"defaultValue": 0
+			"readOnly": true
 		},
 		{
 			"#": "27",
