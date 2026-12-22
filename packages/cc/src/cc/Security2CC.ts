@@ -1689,9 +1689,10 @@ export class Security2CCMessageEncapsulation extends Security2CC {
 
 	public readonly securityClass?: SecurityClass;
 
+	private iv?: BytesView;
+
 	// Only used for testing/debugging purposes
 	private key?: BytesView;
-	private iv?: BytesView;
 	private authData?: BytesView;
 	private authTag?: BytesView;
 	private ciphertext?: BytesView;
@@ -1789,6 +1790,11 @@ export class Security2CCMessageEncapsulation extends Security2CC {
 
 	public hasMOSExtension(): boolean {
 		return this.extensions.some((e) => e instanceof MOSExtension);
+	}
+
+	/** Returns the nonce this command was last encrypted with, if it was serialized */
+	public getNonce(): BytesView | undefined {
+		return this.iv;
 	}
 
 	/** Returns the Sender's Entropy Input if this command contains an SPAN extension */
@@ -1947,7 +1953,7 @@ export class Security2CCMessageEncapsulation extends Security2CC {
 				SECURITY_S2_AUTH_TAG_LENGTH,
 			);
 
-		// Remember key and IV for debugging purposes
+		// The IV identifies the SPAN this command used. The rest is remembered for debugging purposes
 		this.key = key;
 		this.iv = iv;
 		this.authData = authData;

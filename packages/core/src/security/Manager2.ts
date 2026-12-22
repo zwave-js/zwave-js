@@ -3,6 +3,7 @@
 import {
 	Bytes,
 	type BytesView,
+	areUint8ArraysEqual,
 	createWrappingCounter,
 	getEnumMemberName,
 } from "@zwave-js/shared";
@@ -390,6 +391,26 @@ export class SecurityManager2 {
 				}
 			: undefined;
 		return nonce;
+	}
+
+	/**
+	 * Restarts the validity period of the remembered SPAN for the given peer, without shortening it.
+	 * Call this when the frame encrypted with it was actually transmitted.
+	 * Nothing happens when the remembered SPAN is no longer the given nonce.
+	 */
+	public refreshCurrentSPAN(peerNodeId: number, nonce: BytesView): void {
+		const spanState = this.spanTable.get(peerNodeId);
+		if (
+			spanState?.type !== SPANState.SPAN
+			|| !spanState.currentSPAN
+			|| !areUint8ArraysEqual(spanState.currentSPAN.nonce, nonce)
+		) {
+			return;
+		}
+		spanState.currentSPAN.expires = Math.max(
+			spanState.currentSPAN.expires,
+			highResTimestamp() + SINGLECAST_NONCE_EXPIRY_NS,
+		);
 	}
 
 	/** Returns the next sequence number to use for outgoing messages to the given node */
