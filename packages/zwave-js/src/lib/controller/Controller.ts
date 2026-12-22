@@ -40,6 +40,7 @@ import {
 	utils as ccUtils,
 } from "@zwave-js/cc";
 import type { IndicatorObject } from "@zwave-js/cc/IndicatorCC";
+import type { DeviceConfigLookupCache } from "@zwave-js/config";
 import {
 	BasicDeviceClass,
 	type CCId,
@@ -8137,8 +8138,9 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 		const cache = this.driver.networkCache;
 
 		// Deserialize information for all nodes
+		const lookupCache: DeviceConfigLookupCache = new Map();
 		for (const node of this.nodes.values()) {
-			await node.deserialize();
+			await node.deserialize(lookupCache);
 		}
 
 		// Remove nodes which no longer exist from the cache

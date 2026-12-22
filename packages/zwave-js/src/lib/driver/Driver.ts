@@ -63,7 +63,11 @@ import {
 	registerCCs,
 } from "@zwave-js/cc";
 import { userCodeToLogString } from "@zwave-js/cc/UserCodeCC";
-import { ConfigManager, type DeviceConfig } from "@zwave-js/config";
+import {
+	ConfigManager,
+	type DeviceConfig,
+	type DeviceConfigLookupCache,
+} from "@zwave-js/config";
 import {
 	type CCId,
 	CommandClasses,
@@ -9291,8 +9295,9 @@ ${handlers.length} left`,
 
 		// Now try to apply them to all known devices
 		if (this._controller) {
+			const lookupCache: DeviceConfigLookupCache = new Map();
 			for (const node of this._controller.nodes.values()) {
-				if (node.ready) await node["loadDeviceConfig"]();
+				if (node.ready) await node["loadDeviceConfig"](lookupCache);
 			}
 		}
 
