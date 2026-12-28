@@ -9230,9 +9230,9 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 		// data, default to a sane (but maybe slow) size
 		const chunkSize = (await read(0, 0xff)).buffer.length || 48;
 
-		if (nvmData.at(-1) !== 0xff) {
+		if (nvmData.subarray(-4).some((byte) => byte !== 0xff)) {
 			this.driver.controllerLog.print(
-				"The last byte of the NVM backup is not 0xFF. On some controllers, restoring it erases the flash page after the NVM, which can hold the bootloader keys.",
+				"The last 4 bytes of the NVM backup are not all 0xFF. On some controllers, restoring it erases the flash page after the NVM, which can hold the bootloader keys.",
 				"warn",
 			);
 		}
