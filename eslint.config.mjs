@@ -55,6 +55,8 @@ export default tseslint.config(
 			"eslint.config.mjs",
 			// And on generated source files
 			"packages/*/src_gen/**",
+			// Nested worktrees have their own config and dependencies
+			".claude/worktrees/**",
 		],
 	},
 	{

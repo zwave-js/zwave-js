@@ -4,6 +4,50 @@
 <!--
 	Add placeholder for next release with `wip` snippet
 -->
+## __WORK IN PROGRESS__
+This release focuses on performance improvements, particularly for speeding up the startup in networks with many devices.
+Users with upwards of 100 devices should see significantly faster startup times.
+
+### Bugfixes
+* Fixed a regression from version `15.32.4` that could cause restored NVM to appear empty on controllers with SDK 7.23.1 (#9660)
+* Each device config file is now parsed only once during startup (#9631)
+* Speed up checking whether a device might need a re-interview in the case where the device config has not changed (#9633)
+* Speed up `getDefinedValueIDs` (#9630)
+* Fixed an issue where cached credentials could be discarded when a credential walk reports slot 65535 (#9643)
+* Scan the value DB only once when `getUsers` purges users (#9642)
+* Scan the value DB only once per User Credential walk (#9641)
+* Resetting a single meter using Supervision now sets the meter reading to 0, not the `reset` value (#9637)
+* The auto-generated device index is now parsed with `JSON.parse` which is faster than `JSON5.parse` for large JSON files (#9634)
+* Strip secrets from the serial port URL when it fails to parse (#9596)
+* Sending fragmented commands to S2 nodes using Transport Service now works correctly (#9626)
+* When users and/or credentials are reported as non-existing by User Credential CC, treat them as absent (#9623)
+* Cached User Credential users and credentials after the last reported one are now removed (#9616)
+* An enabled hardware watchdog is now restarted after a failed NVM backup or restore (#9620)
+* Fixed an issue with `Multi Channel Association CC V1` where other destinations than the requested one were incorrectly removed (#9613)
+* Link reliability metrics are now averaged only over recorded samples, so missing/failed transmissions do not skew the results (#9618)
+* Creating a SmartStart provisioning entry that would grant security classes without a configured key now fails with an error (#9604)
+* Fixes an issue where `zwave-js` would remove its own endpoint associations when receiving a request to remove node ID associations (#9614)
+* When the Configuration CC `resetBulk` falls back to individual reset commands, the API now correctly accumulates Supervision results (#9611)
+* Encode and decode `Protection CC` minute timeouts correctly (#9617)
+* `Driver.unregisterRequestHandler` now correctly unregisters request handlers that are not the first one for a function type (#9619)
+* Encode and decode infinite `Protection CC` timeouts correctly (#9612)
+* Fixes an issue where automatic controller recovery could continue to interview the controller or reopen the serial port after the driver was destroyed (#9609)
+* Fixes an issue with multicast commands where verification polls were only scheduled for the first node in the group (#9607)
+* Keep nonces alive when the nonce timeout is infinite (#9605)
+* Only grant S2 security classes that have a network key configured (#9602)
+* Discard received network keys when S2 bootstrapping fails as the joining node (#9601)
+* Ignore Notification reports with undefined enum event parameters. This could lead to invalid states being exposed for some misbehaving devices (#9600)
+
+### Config file changes
+* Update Simon S100 Rocker iO dimmer product IDs and parameters (#9581)
+* Override User Code capabilities for the Kaadas ML2 lock (#9657)
+
+### Changes under the hood
+* CC values are now defined in separate .values.ts files, rather than inline (#9636)
+* Mock controller serial data chunks are now split into frames instead of crashing the parser (#9622)
+* Use `nano-spawn` in the test runner script (#9610)
+* Store the new timeout handle when refreshing a `Timer` instance (#9606)
+
 ## 15.34.1 (2026-12-11)
 ### Bugfixes
 * Strip secrets from the serial port URL when logging it (#9587)
