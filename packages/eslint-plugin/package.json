@@ -1,6 +1,6 @@
 {
   "name": "@zwave-js/eslint-plugin",
-  "version": "15.34.1",
+  "version": "15.34.2",
   "description": "zwave-js: custom lint rules",
   "private": true,
   "keywords": [],

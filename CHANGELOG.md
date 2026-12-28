@@ -4,7 +4,7 @@
 <!--
 	Add placeholder for next release with `wip` snippet
 -->
-## __WORK IN PROGRESS__
+## 15.34.2 (2026-12-28)
 This release focuses on performance improvements, particularly for speeding up the startup in networks with many devices.
 Users with upwards of 100 devices should see significantly faster startup times.
 

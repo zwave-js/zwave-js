@@ -1,6 +1,6 @@
 {
   "name": "@zwave-js/flash",
-  "version": "15.34.1",
+  "version": "15.34.2",
   "description": "zwave-js: firmware flash utility",
   "keywords": [],
   "publishConfig": {
