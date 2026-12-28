@@ -9,7 +9,7 @@ import { MockZWaveFrameType, ccCaps } from "@zwave-js/testing";
 
 import { integrationTest } from "../integrationTestSuite.js";
 
-for (const productId of [0x00c7, 0x00c8]) {
+for (const productId of [0x00c7, 0x00c8, 0x0003]) {
 	integrationTest(
 		`Kaadas lock 0x021d:0x0103:0x${productId
 			.toString(16)
