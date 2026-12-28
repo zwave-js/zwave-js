@@ -7,9 +7,9 @@ import type { BytesView } from "@zwave-js/shared";
 import type { ZWaveController } from "./Controller.js";
 
 /**
- * Shortens a 700+ series NVM write that ends exactly at the end of the NVM by dropping its trailing 0xFF bytes.
+ * Shortens a 700+ series NVM write that ends exactly at the end of the NVM by dropping its trailing 0xFF words.
  * This works around a firmware bug that can erase the flash page after the NVM.
- * Returns the data unchanged if the write ends elsewhere or its last byte is not 0xFF.
+ * Returns the data unchanged if the write ends elsewhere or its last 4 bytes are not all 0xFF.
  *
  * **Note:** Only call this when the target flash is erased before or by this write, because the dropped bytes are never written.
  */
@@ -26,6 +26,8 @@ export function trimNVMWriteAtEnd(
 	let end = data.length;
 	// Keep at least one byte, so a write that starts a page still makes ZPAL erase that page
 	while (end > 1 && data[end - 1] === 0xff) end--;
+	// Some SDK versions write stray bytes to flash when the length is not a multiple of the 4-byte word size
+	end = Math.min(Math.ceil(end / 4) * 4, data.length);
 	return data.subarray(0, end);
 }
 
