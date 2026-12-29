@@ -287,6 +287,9 @@ export class AlarmSensorCCReport extends AlarmSensorCC {
 		)(sourceNodeId === 0 || sourceNodeId === ctx.sourceNodeId);
 
 		const sensorType: AlarmSensorType = raw.payload[1];
+		validatePayload.withReason(`Invalid sensor state ${raw.payload[2]}`)(
+			raw.payload[2] <= 0x64 || raw.payload[2] === 0xff,
+		);
 		// Any positive value gets interpreted as alarm
 		const state: boolean = raw.payload[2] > 0;
 		// Severity only ranges from 1 to 100
