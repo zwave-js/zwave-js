@@ -13,16 +13,18 @@ import {
 	encodeBitMask,
 	encodeFloatWithScale,
 	getNamedScale,
+	getNamedScaleGroup,
 	getUnknownScale,
 	logDict,
 	logList,
 	logText,
 	parseBitMask,
+	parseEnumValue,
 	parseFloatWithScale,
 	supervisedCommandSucceeded,
 	validatePayload,
 } from "@zwave-js/core";
-import { Bytes, getEnumMemberName, pick } from "@zwave-js/shared";
+import { Bytes, getEnumMemberName, num2hex, pick } from "@zwave-js/shared";
 import { validateArgs } from "@zwave-js/transformers";
 
 import {
@@ -176,14 +178,10 @@ export class HumidityControlSetpointCCAPI extends CCAPI {
 				this.commandOptions,
 			);
 		if (!response) return;
-		return response.type === HumidityControlSetpointType["N/A"]
-			? // not supported
-				undefined
-			: // supported
-				{
-					value: response.value,
-					scale: response.scale,
-				};
+		return {
+			value: response.value,
+			scale: response.scale,
+		};
 	}
 
 	@validateArgs()
@@ -559,21 +557,18 @@ export class HumidityControlSetpointCCReport extends HumidityControlSetpointCC {
 		ctx: CCParsingContext,
 	): HumidityControlSetpointCCReport {
 		validatePayload(raw.payload.length >= 1);
-		const type: HumidityControlSetpointType = raw.payload[0] & 0b1111;
-
+		const type = parseEnumValue(
+			HumidityControlSetpointType,
+			raw.payload[0] & 0b1111,
+		);
 		// Setpoint type 0 is not defined in the spec, prevent devices from using it.
-		if (type === 0) {
-			// Not supported
-			return new this({
-				nodeId: ctx.sourceNodeId,
-				type,
-				value: 0,
-				scale: 0,
-			});
-		}
+		validatePayload(type !== HumidityControlSetpointType["N/A"]);
 
 		// parseFloatWithScale does its own validation
 		const { value, scale } = parseFloatWithScale(raw.payload.subarray(1));
+		validatePayload.withReason(
+			`Unknown humidity scale ${num2hex(scale)} or corrupted data`,
+		)(scale in getNamedScaleGroup("humidity"));
 
 		return new this({
 			nodeId: ctx.sourceNodeId,
@@ -891,7 +886,11 @@ export class HumidityControlSetpointCCCapabilitiesReport extends HumidityControl
 		ctx: CCParsingContext,
 	): HumidityControlSetpointCCCapabilitiesReport {
 		validatePayload(raw.payload.length >= 1);
-		const type: HumidityControlSetpointType = raw.payload[0] & 0b1111;
+		const type = parseEnumValue(
+			HumidityControlSetpointType,
+			raw.payload[0] & 0b1111,
+		);
+		validatePayload(type !== HumidityControlSetpointType["N/A"]);
 
 		// parseFloatWithScale does its own validation
 		const {
@@ -901,6 +900,11 @@ export class HumidityControlSetpointCCCapabilitiesReport extends HumidityControl
 		} = parseFloatWithScale(raw.payload.subarray(1));
 		const { value: maxValue, scale: maxValueScale } = parseFloatWithScale(
 			raw.payload.subarray(1 + bytesRead),
+		);
+		const knownScales = getNamedScaleGroup("humidity");
+		validatePayload.withReason("Unknown humidity scale or corrupted data")(
+			minValueScale in knownScales,
+			maxValueScale in knownScales,
 		);
 
 		return new this({
