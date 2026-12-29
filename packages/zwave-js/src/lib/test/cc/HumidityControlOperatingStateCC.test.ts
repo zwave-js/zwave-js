@@ -4,6 +4,7 @@ import {
 	HumidityControlOperatingStateCCGet,
 	HumidityControlOperatingStateCCReport,
 	HumidityControlOperatingStateCommand,
+	InvalidCC,
 } from "@zwave-js/cc";
 import { CommandClasses } from "@zwave-js/core";
 import { Bytes } from "@zwave-js/shared";
@@ -43,6 +44,21 @@ test("the Report command should be deserialized correctly", async (t) => {
 	t.expect(cc.constructor).toBe(HumidityControlOperatingStateCCReport);
 
 	t.expect(cc.state).toBe(HumidityControlOperatingState.Humidifying);
+});
+
+test("the Report command should reject reserved states during parsing", async (t) => {
+	for (const value of [0x03, 0x0f]) {
+		const ccData = buildCCBuffer(
+			Uint8Array.from([
+				HumidityControlOperatingStateCommand.Report,
+				value,
+			]),
+		);
+		const cc = await CommandClass.parse(ccData, {
+			sourceNodeId: 1,
+		} as any);
+		t.expect(cc).toBeInstanceOf(InvalidCC);
+	}
 });
 
 // test("the CC values should have the correct metadata", (t) => {
