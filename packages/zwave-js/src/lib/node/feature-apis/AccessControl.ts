@@ -28,7 +28,7 @@ import {
 	ZWaveErrorCodes,
 	supervisedCommandSucceeded,
 } from "@zwave-js/core";
-import { Bytes, getEnumMemberName } from "@zwave-js/shared";
+import { Bytes, getEnumMemberName, isEnumMember } from "@zwave-js/shared";
 
 import { FeatureAPI } from "./FeatureAPI.js";
 
@@ -993,6 +993,7 @@ export class AccessControlAPI extends FeatureAPI {
 			if (
 				result.userIdStatus === UserIDStatus.Available
 				|| result.userIdStatus === UserIDStatus.StatusNotAvailable
+				|| !isEnumMember(UserIDStatus, result.userIdStatus)
 			) {
 				return undefined;
 			}
@@ -1651,9 +1652,7 @@ export class AccessControlAPI extends FeatureAPI {
 				userType = UserCredentialUserType.NonAccess;
 				break;
 			default:
-				active = true;
-				userType = UserCredentialUserType.General;
-				break;
+				return undefined;
 		}
 
 		return { userId, active, userType };
@@ -1999,6 +1998,7 @@ export class AccessControlAPI extends FeatureAPI {
 						entry.userIdStatus === UserIDStatus.Available
 						|| entry.userIdStatus
 							=== UserIDStatus.StatusNotAvailable
+						|| !isEnumMember(UserIDStatus, entry.userIdStatus)
 					) {
 						continue;
 					}

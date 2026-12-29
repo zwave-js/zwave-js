@@ -17,6 +17,7 @@ import {
 	enumValuesToMetadataStates,
 	logList,
 	parseBitMask,
+	parseEnumValue,
 	supervisedCommandSucceeded,
 	validatePayload,
 } from "@zwave-js/core";
@@ -24,6 +25,7 @@ import {
 	Bytes,
 	type BytesView,
 	getEnumMemberName,
+	isEnumMember,
 	isPrintableASCII,
 	isPrintableASCIIWithWhitespace,
 	isUint8Array,
@@ -1444,7 +1446,7 @@ export class UserCodeCCReport
 	public static from(raw: CCRaw, ctx: CCParsingContext): UserCodeCCReport {
 		validatePayload(raw.payload.length >= 2);
 		const userId = raw.payload[0];
-		const userIdStatus: UserIDStatus = raw.payload[1];
+		const userIdStatus = parseEnumValue(UserIDStatus, raw.payload[1]);
 		let userCode: string | Bytes;
 
 		if (
@@ -1898,7 +1900,7 @@ export class UserCodeCCKeypadModeReport extends UserCodeCC {
 		ctx: CCParsingContext,
 	): UserCodeCCKeypadModeReport {
 		validatePayload(raw.payload.length >= 1);
-		const keypadMode: KeypadMode = raw.payload[0];
+		const keypadMode = parseEnumValue(KeypadMode, raw.payload[0]);
 
 		return new this({
 			nodeId: ctx.sourceNodeId,
@@ -2252,6 +2254,8 @@ export class UserCodeCCExtendedUserCodeReport extends UserCodeCC {
 		if (!super.persistValues(ctx)) return false;
 
 		for (const { userId, userIdStatus, userCode } of this.userCodes) {
+			// A reserved status only invalidates its own block
+			if (!isEnumMember(UserIDStatus, userIdStatus)) continue;
 			persistUserCode.call(this, ctx, userId, userIdStatus, userCode);
 		}
 		return true;
