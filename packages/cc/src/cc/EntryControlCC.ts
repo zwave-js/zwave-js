@@ -12,6 +12,7 @@ import {
 	getCCName,
 	encodeBitMask,
 	parseBitMask,
+	parseEnumValue,
 	supervisedCommandSucceeded,
 	validatePayload,
 } from "@zwave-js/core";
@@ -382,7 +383,10 @@ export class EntryControlCCNotification extends EntryControlCC {
 		validatePayload(raw.payload.length >= 4);
 		const sequenceNumber = raw.payload[0];
 		let dataType: EntryControlDataTypes = raw.payload[1] & 0b11;
-		const eventType: EntryControlEventTypes = raw.payload[2];
+		const eventType = parseEnumValue(
+			EntryControlEventTypes,
+			raw.payload[2],
+		);
 		const eventDataLength = raw.payload[3];
 		validatePayload(eventDataLength >= 0 && eventDataLength <= 32);
 		const offset = 4;
