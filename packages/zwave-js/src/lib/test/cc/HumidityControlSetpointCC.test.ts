@@ -11,6 +11,7 @@ import {
 	HumidityControlSetpointCCSupportedReport,
 	HumidityControlSetpointCommand,
 	HumidityControlSetpointType,
+	InvalidCC,
 } from "@zwave-js/cc";
 import { CommandClasses, encodeFloatWithScale } from "@zwave-js/core";
 import { createTestingHost } from "@zwave-js/host";
@@ -305,6 +306,49 @@ test("the CapabilitiesReport command should set the correct metadata", async (t)
 			setpointType: HumidityControlSetpointType.Humidifier,
 		},
 	});
+});
+
+test("the Report command should reject reserved types and scales during parsing", async (t) => {
+	for (const [type, scale] of [
+		[0x00, 0],
+		[0x04, 0],
+		[HumidityControlSetpointType.Humidifier, 2],
+		[HumidityControlSetpointType.Humidifier, 3],
+	]) {
+		const ccData = buildCCBuffer(
+			Bytes.concat([
+				[HumidityControlSetpointCommand.Report, type],
+				encodeFloatWithScale(12, scale),
+			]),
+		);
+		const cc = await CommandClass.parse(ccData, {
+			sourceNodeId: nodeId,
+		} as any);
+		t.expect(cc).toBeInstanceOf(InvalidCC);
+	}
+});
+
+test("the CapabilitiesReport command should reject reserved types and scales during parsing", async (t) => {
+	for (const [type, minScale, maxScale] of [
+		[0x00, 0, 0],
+		[0x04, 0, 0],
+		[HumidityControlSetpointType.Humidifier, 2, 0],
+		[HumidityControlSetpointType.Humidifier, 3, 0],
+		[HumidityControlSetpointType.Humidifier, 0, 2],
+		[HumidityControlSetpointType.Humidifier, 0, 3],
+	]) {
+		const ccData = buildCCBuffer(
+			Bytes.concat([
+				[HumidityControlSetpointCommand.CapabilitiesReport, type],
+				encodeFloatWithScale(10, minScale),
+				encodeFloatWithScale(90, maxScale),
+			]),
+		);
+		const cc = await CommandClass.parse(ccData, {
+			sourceNodeId: nodeId,
+		} as any);
+		t.expect(cc).toBeInstanceOf(InvalidCC);
+	}
 });
 
 // describe.skip(`interview()`, () => {
