@@ -9,6 +9,7 @@ import {
 	CentralSceneCommand,
 	CentralSceneKeys,
 	CommandClass,
+	InvalidCC,
 } from "@zwave-js/cc";
 import {
 	CentralSceneCCValues,
@@ -158,6 +159,19 @@ test("the Notification command should be deserialized correctly (KeyHeldDown)", 
 	t.expect(cc.slowRefresh).toBe(true);
 	t.expect(cc.keyAttribute).toBe(CentralSceneKeys.KeyHeldDown);
 	t.expect(cc.sceneNumber).toBe(8);
+});
+
+test("the Notification command should reject reserved key attributes during parsing", async (t) => {
+	const ccData = buildCCBuffer(
+		Uint8Array.from([
+			CentralSceneCommand.Notification,
+			7, // sequence number
+			0x07, // reserved key attribute
+			8, // scene number
+		]),
+	);
+	const cc = await CommandClass.parse(ccData, { sourceNodeId: 1 } as any);
+	t.expect(cc).toBeInstanceOf(InvalidCC);
 });
 
 test("deserializing an unsupported command should return an unspecified version of CentralSceneCC", async (t) => {
