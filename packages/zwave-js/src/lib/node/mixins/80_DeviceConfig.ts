@@ -1,5 +1,7 @@
 import { refreshSceneMetadataFromConfigFile } from "@zwave-js/cc/CentralSceneCC";
 import { refreshConfigParamMetadataFromConfigFile } from "@zwave-js/cc/ConfigurationCC";
+import { removeDisallowedMeterValues } from "@zwave-js/cc/MeterCC";
+import { removeDisallowedSensorValues } from "@zwave-js/cc/MultilevelSensorCC";
 import {
 	DeviceConfig,
 	type DeviceConfigLookupCache,
@@ -281,6 +283,10 @@ export abstract class DeviceConfigMixin
 					ep.index,
 				);
 			}
+
+			// Clean up values that were created by corrupted reports
+			removeDisallowedSensorValues(this.driver, this.id);
+			removeDisallowedMeterValues(this.driver, this.id);
 		}
 
 		this.driver.controllerLog.logNode(

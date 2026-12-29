@@ -165,6 +165,34 @@ function getPreferredSensorScale(
 	}
 }
 
+/**
+ * Removes stored sensor values which are not allowed by the `allowedReports` compat flag.
+ * Values with an allowed sensor type but a wrong scale are kept, because the next report corrects the scale.
+ */
+export function removeDisallowedSensorValues(
+	ctx: GetValueDB & GetDeviceConfig,
+	nodeId: number,
+): void {
+	const allowedReports = ctx.getDeviceConfig(nodeId)?.compat?.allowedReports;
+	if (!allowedReports) return;
+
+	const ccId = CommandClasses["Multilevel Sensor"];
+	const valueDB = ctx.getValueDB(nodeId);
+	for (const valueId of valueDB.getAllMetadata(ccId)) {
+		if (!MultilevelSensorCCValues.value.is(valueId)) continue;
+		const type = valueId.metadata.ccSpecific?.sensorType;
+		if (typeof type !== "number") continue;
+
+		if (
+			allowedReports.isAllowed(ccId, valueId.endpoint ?? 0, { type })
+			=== false
+		) {
+			valueDB.setMetadata(valueId, undefined);
+			valueDB.removeValue(valueId);
+		}
+	}
+}
+
 // @noSetValueAPI This CC is read-only
 
 @API(CommandClasses["Multilevel Sensor"])
@@ -650,8 +678,24 @@ export class MultilevelSensorCCReport extends MultilevelSensorCC {
 		const ccVersion = getEffectiveCCVersion(ctx, this);
 
 		if (measurementValidation) {
-			// Filter out unsupported sensor types and scales if possible
-			if (ccVersion >= 5) {
+			const isAllowed = ctx
+				.getDeviceConfig?.(this.nodeId as number)
+				?.compat?.allowedReports?.isAllowed(
+					this.ccId,
+					this.endpointIndex,
+					{ type: this.type, scale: this.scale },
+				);
+			if (isAllowed != undefined) {
+				validatePayload.withReason(
+					`Sensor type ${getSensorName(this.type)} with scale ${
+						scale.label
+					} is not allowed by the device config, or corrupted data`,
+				)(isAllowed);
+			}
+
+			// Filter out unsupported sensor types and scales if possible.
+			// The device config takes precedence over what the device reports to support.
+			if (ccVersion >= 5 && isAllowed == undefined) {
 				const supportedSensorTypes = this.getValue<number[]>(
 					ctx,
 					MultilevelSensorCCValues.supportedSensorTypes,

@@ -783,6 +783,32 @@
 					"minItems": 1,
 					"additionalItems": false
 				},
+				"allowedReports": {
+					"type": "object",
+					"additionalProperties": {
+						"type": "array",
+						"minItems": 1,
+						"items": {
+							"type": "object",
+							"properties": {
+								"endpoint": { "type": "integer", "minimum": 0 },
+								"type": { "type": ["string", "integer"] },
+								"scales": {
+									"type": "array",
+									"minItems": 1,
+									"items": { "type": ["string", "integer"] }
+								},
+								"rateTypes": {
+									"type": "array",
+									"minItems": 1,
+									"items": { "type": ["string", "integer"] }
+								}
+							},
+							"required": ["type"],
+							"additionalProperties": false
+						}
+					}
+				},
 				"commandClasses": {
 					"type": "object",
 					"properties": {
