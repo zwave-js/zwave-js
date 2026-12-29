@@ -18,6 +18,7 @@ import {
 	logList,
 	logText,
 	parseBitMask,
+	parseEnumValue,
 	supervisedCommandSucceeded,
 	validatePayload,
 } from "@zwave-js/core";
@@ -786,7 +787,7 @@ export class DoorLockCCOperationReport extends DoorLockCC {
 		ctx: CCParsingContext,
 	): DoorLockCCOperationReport {
 		validatePayload(raw.payload.length >= 5);
-		const currentMode: DoorLockMode = raw.payload[0];
+		const currentMode = parseEnumValue(DoorLockMode, raw.payload[0]);
 		const outsideHandlesCanOpenDoor: DoorHandleStatus = [
 			!!(raw.payload[1] & 0b0001_0000),
 			!!(raw.payload[1] & 0b0010_0000),
@@ -1017,7 +1018,10 @@ export class DoorLockCCConfigurationReport extends DoorLockCC {
 		ctx: CCParsingContext,
 	): DoorLockCCConfigurationReport {
 		validatePayload(raw.payload.length >= 4);
-		const operationType: DoorLockOperationType = raw.payload[0];
+		const operationType = parseEnumValue(
+			DoorLockOperationType,
+			raw.payload[0],
+		);
 		const outsideHandlesCanOpenDoorConfiguration: DoorHandleStatus = [
 			!!(raw.payload[1] & 0b0001_0000),
 			!!(raw.payload[1] & 0b0010_0000),
