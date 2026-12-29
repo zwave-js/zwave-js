@@ -14,6 +14,7 @@ import {
 	logList,
 	logText,
 	parseBitMask,
+	parseEnumValue,
 	supervisedCommandSucceeded,
 	validatePayload,
 } from "@zwave-js/core";
@@ -399,7 +400,7 @@ export class ThermostatModeCCReport extends ThermostatModeCC {
 		ctx: CCParsingContext,
 	): ThermostatModeCCReport {
 		validatePayload(raw.payload.length >= 1);
-		const mode: ThermostatMode = raw.payload[0] & 0b11111;
+		const mode = parseEnumValue(ThermostatMode, raw.payload[0] & 0b11111);
 
 		if (mode !== ThermostatMode["Manufacturer specific"]) {
 			return new this({
@@ -436,11 +437,7 @@ export class ThermostatModeCCReport extends ThermostatModeCC {
 			supportedModesValue,
 		);
 
-		if (
-			supportedModes
-			&& this.mode in ThermostatMode
-			&& !supportedModes.includes(this.mode)
-		) {
+		if (supportedModes && !supportedModes.includes(this.mode)) {
 			supportedModes.push(this.mode);
 			supportedModes.sort((a, b) => a - b);
 
