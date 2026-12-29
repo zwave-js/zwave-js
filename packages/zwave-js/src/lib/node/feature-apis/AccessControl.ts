@@ -993,7 +993,6 @@ export class AccessControlAPI extends FeatureAPI {
 			if (
 				result.userIdStatus === UserIDStatus.Available
 				|| result.userIdStatus === UserIDStatus.StatusNotAvailable
-				|| !isEnumMember(UserIDStatus, result.userIdStatus)
 			) {
 				return undefined;
 			}
@@ -1998,7 +1997,6 @@ export class AccessControlAPI extends FeatureAPI {
 						entry.userIdStatus === UserIDStatus.Available
 						|| entry.userIdStatus
 							=== UserIDStatus.StatusNotAvailable
-						|| !isEnumMember(UserIDStatus, entry.userIdStatus)
 					) {
 						continue;
 					}
@@ -2212,6 +2210,7 @@ export class AccessControlAPI extends FeatureAPI {
 			status == undefined
 			|| status === UserIDStatus.Available
 			|| status === UserIDStatus.StatusNotAvailable
+			|| !isEnumMember(UserIDStatus, status)
 		) {
 			return undefined;
 		}

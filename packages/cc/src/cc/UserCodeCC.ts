@@ -460,10 +460,9 @@ export class UserCodeCCAPI extends PhysicalCCAPI {
 			} else if (multiple) {
 				return pick(response, ["userCodes", "nextUserId"]);
 			} else {
-				return pick(response.userCodes[0], [
-					"userIdStatus",
-					"userCode",
-				]);
+				const userCode = response.userCodes.at(0);
+				if (!userCode) return;
+				return pick(userCode, ["userIdStatus", "userCode"]);
 			}
 		} else {
 			this.assertSupportsCommand(UserCodeCommand, UserCodeCommand.Get);
@@ -2237,7 +2236,10 @@ export class UserCodeCCExtendedUserCodeReport extends UserCodeCC {
 			const { code, bytesRead } = parseExtendedUserCode(
 				raw.payload.subarray(offset),
 			);
-			userCodes.push(code);
+			// A reserved status only invalidates its own block
+			if (isEnumMember(UserIDStatus, code.userIdStatus)) {
+				userCodes.push(code);
+			}
 			offset += bytesRead;
 		}
 		validatePayload(raw.payload.length >= offset + 2);
@@ -2254,8 +2256,6 @@ export class UserCodeCCExtendedUserCodeReport extends UserCodeCC {
 		if (!super.persistValues(ctx)) return false;
 
 		for (const { userId, userIdStatus, userCode } of this.userCodes) {
-			// A reserved status only invalidates its own block
-			if (!isEnumMember(UserIDStatus, userIdStatus)) continue;
 			persistUserCode.call(this, ctx, userId, userIdStatus, userCode);
 		}
 		return true;
