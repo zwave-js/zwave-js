@@ -335,3 +335,34 @@ integrationTest(
 		},
 	},
 );
+
+test("the HealthReport command should only ignore the field with a reserved value", async (t) => {
+	for (const { payload, maximumCapacity, temperature } of [
+		// All values are defined
+		{ payload: [90, 0x01, 25], maximumCapacity: 90, temperature: 25 },
+		// Reserved temperature scale
+		{
+			payload: [90, 0x09, 25],
+			maximumCapacity: 90,
+			temperature: undefined,
+		},
+		// Maximum capacity out of range
+		{
+			payload: [101, 0x01, 25],
+			maximumCapacity: undefined,
+			temperature: 25,
+		},
+	]) {
+		const ccData = Uint8Array.from([
+			CommandClasses.Battery,
+			BatteryCommand.HealthReport,
+			...payload,
+		]);
+		const cc = (await CommandClass.parse(ccData, {
+			sourceNodeId: 2,
+		} as any)) as BatteryCCHealthReport;
+		t.expect(cc.constructor).toBe(BatteryCCHealthReport);
+		t.expect(cc.maximumCapacity).toBe(maximumCapacity);
+		t.expect(cc.temperature).toBe(temperature);
+	}
+});
