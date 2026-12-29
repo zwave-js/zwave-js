@@ -163,23 +163,23 @@
 			"#": "6",
 			"$purpose": "minimum_brightness",
 			"label": "Minimum Brightness",
-			"description": "Minimum internal dimming value",
+			"description": "Must be lower than parameter 7 (Maximum Brightness).",
 			"valueSize": 1,
 			"unit": "%",
 			"minValue": 1,
-			"maxValue": 99,
+			"maxValue": 98,
 			"defaultValue": 1
 		},
 		{
 			"#": "7",
 			"$purpose": "maximum_brightness",
 			"label": "Maximum Brightness",
-			"description": "Maximum internal dimming value",
+			"description": "Must be higher than parameter 6 (Minimum Brightness).",
 			"valueSize": 1,
 			"unit": "%",
-			"minValue": 0,
-			"maxValue": 100,
-			"defaultValue": 100
+			"minValue": 2,
+			"maxValue": 99,
+			"defaultValue": 99
 		},
 		{
 			"#": "9",
