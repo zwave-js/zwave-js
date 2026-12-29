@@ -25,7 +25,6 @@ import {
 	Bytes,
 	type BytesView,
 	getEnumMemberName,
-	isEnumMember,
 	isPrintableASCII,
 	isPrintableASCIIWithWhitespace,
 	isUint8Array,
@@ -82,7 +81,7 @@ function parseExtendedUserCode(payload: Bytes): {
 } {
 	validatePayload(payload.length >= 4);
 	const userId = payload.readUInt16BE(0);
-	const status: UserIDStatus = payload[2];
+	const status = parseEnumValue(UserIDStatus, payload[2]);
 	const codeLength = payload[3] & 0b1111;
 	validatePayload(payload.length >= 4 + codeLength);
 	const code = payload.subarray(4, 4 + codeLength).toString("ascii");
@@ -460,9 +459,10 @@ export class UserCodeCCAPI extends PhysicalCCAPI {
 			} else if (multiple) {
 				return pick(response, ["userCodes", "nextUserId"]);
 			} else {
-				const userCode = response.userCodes.at(0);
-				if (!userCode) return;
-				return pick(userCode, ["userIdStatus", "userCode"]);
+				return pick(response.userCodes[0], [
+					"userIdStatus",
+					"userCode",
+				]);
 			}
 		} else {
 			this.assertSupportsCommand(UserCodeCommand, UserCodeCommand.Get);
@@ -2236,10 +2236,7 @@ export class UserCodeCCExtendedUserCodeReport extends UserCodeCC {
 			const { code, bytesRead } = parseExtendedUserCode(
 				raw.payload.subarray(offset),
 			);
-			// A reserved status only invalidates its own block
-			if (isEnumMember(UserIDStatus, code.userIdStatus)) {
-				userCodes.push(code);
-			}
+			userCodes.push(code);
 			offset += bytesRead;
 		}
 		validatePayload(raw.payload.length >= offset + 2);
