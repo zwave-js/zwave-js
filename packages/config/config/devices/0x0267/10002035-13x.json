@@ -128,6 +128,11 @@
 			"description": "Restricts network management and reset actions on a long press"
 		}
 	],
+	"scenes": {
+		"1": {
+			"label": "Master Button"
+		}
+	},
 	"metadata": {
 		"manual": "https://doc.eedomus.com/files/10002035-13x%20Tecla%20Master%20pulsador%20IO.pdf"
 	}

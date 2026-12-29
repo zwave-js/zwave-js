@@ -181,6 +181,11 @@
 			"defaultValue": 255
 		}
 	],
+	"scenes": {
+		"1": {
+			"label": "Dimmer Rocker"
+		}
+	},
 	"metadata": {
 		"reset": "When the pushbutton is released after a press of (30sec<T) the device will perform a factory default values operation, excluding it from network and reset the configuration parameters.\n\nMain LED will perform 1 Blink with 5 sec.\n\nPlease use this procedure only when the network primary controller is missing or otherwise inoperable.",
 		"manual": "https://products.z-wavealliance.org/ProductManual/File?folder=&filename=MarketCertificationFiles/2673/S100%20iO%20MarterDimmer_991029_990916.pdf"

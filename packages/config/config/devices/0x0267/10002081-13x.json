@@ -203,6 +203,11 @@
 			]
 		}
 	],
+	"scenes": {
+		"1": {
+			"label": "Blind Rocker"
+		}
+	},
 	"metadata": {
 		"inclusion": "Set the Z-Wave Controller to inclusion mode.\n Press the button for between 2 and 30 seconds.",
 		"exclusion": "Set the Z-Wave Controller to exclusion mode.\n Press the button for between 2 and 30 seconds.",
