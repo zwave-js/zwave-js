@@ -26,13 +26,20 @@ function parseSerialPortURL(url: string): URL {
 	}
 }
 
+/** Returns the host of a URL in the format that Node.js sockets accept */
+function getSocketHost(url: URL): string {
+	// Strip the square brackets that URLs require around IPv6 addresses,
+	// because sockets try to resolve a bracketed address as a hostname
+	return url.hostname.replace(/^\[(.*)\]$/, "$1");
+}
+
 /** An implementation of the Serial bindings for Node.js */
 export const serial: Serial = {
 	async createFactoryByPath(path, options) {
 		if (path.startsWith("tcp://")) {
 			const url = parseSerialPortURL(path);
 			return createNodeSocketFactory({
-				host: url.hostname,
+				host: getSocketHost(url),
 				port: parseInt(url.port),
 			});
 		} else if (path.startsWith("esphome://")) {
@@ -46,7 +53,7 @@ export const serial: Serial = {
 				?.replaceAll(" ", "+");
 
 			return createESPHomeFactory({
-				host: url.hostname,
+				host: getSocketHost(url),
 				port: url.port ? parseInt(url.port) : undefined,
 				encryptionKey,
 			});

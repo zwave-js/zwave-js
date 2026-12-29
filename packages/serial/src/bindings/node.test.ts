@@ -1,7 +1,17 @@
 import { ZWaveErrorCodes, assertZWaveError } from "@zwave-js/core";
-import { type ExpectStatic, test } from "vitest";
+import { type ExpectStatic, expect, test, vi } from "vitest";
+
+import { createESPHomeFactory } from "../serialport/ESPHomeSocket.js";
+import { createNodeSocketFactory } from "../serialport/NodeSocket.js";
 
 import { serial } from "./node.js";
+
+vi.mock("../serialport/ESPHomeSocket.js", () => ({
+	createESPHomeFactory: vi.fn(),
+}));
+vi.mock("../serialport/NodeSocket.js", () => ({
+	createNodeSocketFactory: vi.fn(),
+}));
 
 const key = Buffer.from("zwave-js test key, not a secret!").toString("base64");
 
@@ -47,3 +57,25 @@ test("createFactoryByPath() rejects a tcp:// URL with an invalid port", async (t
 		{ errorCode: ZWaveErrorCodes.Driver_InvalidOptions },
 	);
 });
+
+test.each([
+	{ urlHost: "[2607:fb90::1]", host: "2607:fb90::1" },
+	{ urlHost: "192.168.1.2", host: "192.168.1.2" },
+	{ urlHost: "zwavestick.local", host: "zwavestick.local" },
+])(
+	"createFactoryByPath() connects to host $host for $urlHost in tcp:// and esphome:// URLs",
+	async ({ urlHost, host }) => {
+		await serial.createFactoryByPath!(`tcp://${urlHost}:5001`);
+		expect(createNodeSocketFactory).toHaveBeenLastCalledWith({
+			host,
+			port: 5001,
+		});
+
+		await serial.createFactoryByPath!(`esphome://${urlHost}:6053`);
+		expect(createESPHomeFactory).toHaveBeenLastCalledWith({
+			host,
+			port: 6053,
+			encryptionKey: undefined,
+		});
+	},
+);
