@@ -12,12 +12,14 @@ import {
 	ZWaveErrorCodes,
 	encodeBitMask,
 	parseBitMask,
+	parseEnumValue,
 	validatePayload,
 } from "@zwave-js/core";
 import {
 	Bytes,
 	stripControlCharacters,
 	getEnumMemberName,
+	num2hex,
 	pick,
 	stringToUint8ArrayUTF16BE,
 	uint8ArrayToStringUTF16BE,
@@ -2232,7 +2234,10 @@ export class UserCredentialCCUserReport extends UserCredentialCC {
 		ctx: CCParsingContext,
 	): UserCredentialCCUserReport {
 		validatePayload(raw.payload.length >= 13);
-		const reportType: UserCredentialUserReportType = raw.payload[0];
+		const reportType = parseEnumValue(
+			UserCredentialUserReportType,
+			raw.payload[0],
+		);
 		const nextUserId = raw.payload.readUInt16BE(1);
 		const modifierType: UserCredentialModifierType = raw.payload[3];
 		const modifierNodeId = raw.payload.readUInt16BE(4);
@@ -2801,7 +2806,10 @@ export class UserCredentialCCCredentialReport extends UserCredentialCC {
 		ctx: CCParsingContext,
 	): UserCredentialCCCredentialReport {
 		validatePayload(raw.payload.length >= 8);
-		const reportType: UserCredentialCredentialReportType = raw.payload[0];
+		const reportType = parseEnumValue(
+			UserCredentialCredentialReportType,
+			raw.payload[0],
+		);
 		const userId = raw.payload.readUInt16BE(1);
 		const credentialType: UserCredentialType = raw.payload[3];
 		const credentialSlot = raw.payload.readUInt16BE(4);
@@ -3308,7 +3316,10 @@ export class UserCredentialCCCredentialLearnReport extends UserCredentialCC {
 		ctx: CCParsingContext,
 	): UserCredentialCCCredentialLearnReport {
 		validatePayload(raw.payload.length >= 7);
-		const learnStatus = raw.payload[0];
+		const learnStatus = parseEnumValue(
+			UserCredentialLearnStatus,
+			raw.payload[0],
+		);
 		const userId = raw.payload.readUInt16BE(1);
 		const credentialType: UserCredentialType = raw.payload[3];
 		const credentialSlot = raw.payload.readUInt16BE(4);
@@ -3393,6 +3404,9 @@ export class UserCredentialCCAssociationReport extends UserCredentialCC {
 		const credentialSlot = raw.payload.readUInt16BE(1);
 		const destinationUserId = raw.payload.readUInt16BE(3);
 		const status = raw.payload[5];
+		validatePayload.withReason(
+			`Unknown association status ${num2hex(status)} or corrupted data`,
+		)(status <= 0x05);
 
 		return new this({
 			nodeId: ctx.sourceNodeId,
@@ -3883,8 +3897,10 @@ export class UserCredentialCCAdminPinCodeReport extends UserCredentialCC {
 		ctx: CCParsingContext,
 	): UserCredentialCCAdminPinCodeReport {
 		validatePayload(raw.payload.length >= 1);
-		const operationResult: UserCredentialAdminCodeOperationResult =
-			(raw.payload[0] >> 4) & 0b1111;
+		const operationResult = parseEnumValue(
+			UserCredentialAdminCodeOperationResult,
+			(raw.payload[0] >> 4) & 0b1111,
+		);
 		const pinLength = raw.payload[0] & 0b1111;
 		validatePayload(raw.payload.length >= 1 + pinLength);
 		const pinCode = raw.payload
