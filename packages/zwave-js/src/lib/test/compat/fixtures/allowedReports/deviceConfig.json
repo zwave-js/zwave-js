@@ -17,17 +17,27 @@
 		"preserveEndpoints": "*",
 		"preserveRootApplicationCCValueIDs": true,
 		"allowedReports": {
-			"Multilevel Sensor": [
-				{ "type": "Power", "scales": ["Watt"] },
-				{ "endpoint": 1, "type": "Air temperature" }
-			],
-			"Meter": [
-				{
-					"type": "Electric",
-					"scales": ["kWh", "W"],
-					"rateTypes": ["Consumed"]
-				}
-			]
+			"Multilevel Sensor": {
+				"Report": [
+					{
+						"type": "Power",
+						"scales": ["Watt"]
+					},
+					{
+						"endpoint": 1,
+						"type": "Air temperature"
+					}
+				]
+			},
+			"Meter": {
+				"Report": [
+					{
+						"type": "Electric",
+						"scales": ["kWh", "W"],
+						"rateTypes": ["Consumed"]
+					}
+				]
+			}
 		}
 	}
 }

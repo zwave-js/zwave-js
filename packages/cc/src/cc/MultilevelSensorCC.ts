@@ -1,4 +1,8 @@
-import type { GetDeviceConfig } from "@zwave-js/config";
+import type {
+	CompatAllowedMultilevelSensorReport,
+	CompatConfig,
+	GetDeviceConfig,
+} from "@zwave-js/config";
 import {
 	CommandClasses,
 	type ControlsCC,
@@ -166,31 +170,27 @@ function getPreferredSensorScale(
 }
 
 /**
- * Removes stored sensor values which are not allowed by the `allowedReports` compat flag.
- * Values with an allowed sensor type but a wrong scale are kept, because the next report corrects the scale.
+ * Tests if a report is allowed by the `allowedReports` compat flag.
+ * Returns `undefined` if the flag does not limit the reports of the given endpoint.
  */
-export function removeDisallowedSensorValues(
-	ctx: GetValueDB & GetDeviceConfig,
-	nodeId: number,
-): void {
-	const allowedReports = ctx.getDeviceConfig(nodeId)?.compat?.allowedReports;
-	if (!allowedReports) return;
+function isReportAllowed(
+	allowedReports: CompatConfig["allowedReports"],
+	endpointIndex: number,
+	sensorType: number,
+	scale: number,
+): boolean | undefined {
+	const candidates = allowedReports?.filter(
+		(r): r is CompatAllowedMultilevelSensorReport =>
+			r.ccId === CommandClasses["Multilevel Sensor"]
+			&& r.command === "Report"
+			&& r.endpoint === endpointIndex,
+	);
+	if (!candidates?.length) return undefined;
 
-	const ccId = CommandClasses["Multilevel Sensor"];
-	const valueDB = ctx.getValueDB(nodeId);
-	for (const valueId of valueDB.getAllMetadata(ccId)) {
-		if (!MultilevelSensorCCValues.value.is(valueId)) continue;
-		const type = valueId.metadata.ccSpecific?.sensorType;
-		if (typeof type !== "number") continue;
-
-		if (
-			allowedReports.isAllowed(ccId, valueId.endpoint ?? 0, { type })
-			=== false
-		) {
-			valueDB.setMetadata(valueId, undefined);
-			valueDB.removeValue(valueId);
-		}
-	}
+	return candidates.some(
+		(r) =>
+			r.sensorType === sensorType && (r.scales?.includes(scale) ?? true),
+	);
 }
 
 // @noSetValueAPI This CC is read-only
@@ -678,13 +678,13 @@ export class MultilevelSensorCCReport extends MultilevelSensorCC {
 		const ccVersion = getEffectiveCCVersion(ctx, this);
 
 		if (measurementValidation) {
-			const isAllowed = ctx
-				.getDeviceConfig?.(this.nodeId as number)
-				?.compat?.allowedReports?.isAllowed(
-					this.ccId,
-					this.endpointIndex,
-					{ type: this.type, scale: this.scale },
-				);
+			const isAllowed = isReportAllowed(
+				ctx.getDeviceConfig?.(this.nodeId as number)?.compat
+					?.allowedReports,
+				this.endpointIndex,
+				this.type,
+				this.scale,
+			);
 			if (isAllowed != undefined) {
 				validatePayload.withReason(
 					`Sensor type ${getSensorName(this.type)} with scale ${

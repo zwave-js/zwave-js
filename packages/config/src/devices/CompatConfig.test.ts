@@ -14,92 +14,104 @@ function parse(allowedReports: any, otherFlags: any = {}) {
 test("allowedReports supports names and numbers", (t) => {
 	for (const definition of [
 		{
-			"Multilevel Sensor": [{ type: "Power", scales: ["Watt"] }],
-			Meter: [
-				{
-					type: "Electric",
-					scales: ["kWh", "W"],
-					rateTypes: ["Consumed"],
-				},
-			],
+			"Multilevel Sensor": {
+				Report: [{ type: "Power", scales: ["Watt"] }],
+			},
+			Meter: {
+				Report: [
+					{
+						endpoint: 1,
+						type: "Electric",
+						scales: ["kWh", "W"],
+						rateTypes: ["Consumed"],
+					},
+				],
+			},
 		},
 		{
-			"0x31": [{ type: 4, scales: [0] }],
-			"50": [{ type: 1, scales: [0, 2], rateTypes: [1] }],
+			"0x31": { Report: [{ type: 4, scales: [0] }] },
+			"50": {
+				Report: [
+					{ endpoint: 1, type: 1, scales: [0, 2], rateTypes: [1] },
+				],
+			},
 		},
 	]) {
 		const allowed = parse(definition);
-
-		const sensor = CommandClasses["Multilevel Sensor"];
-		t.expect(allowed.isAllowed(sensor, 0, { type: 4, scale: 0 })).toBe(
-			true,
-		);
-		t.expect(allowed.isAllowed(sensor, 0, { type: 4, scale: 1 })).toBe(
-			false,
-		);
-		t.expect(allowed.isAllowed(sensor, 0, { type: 5, scale: 0 })).toBe(
-			false,
-		);
-
-		const isMeterAllowed = (scale: number, rateType: RateType) =>
-			allowed.isAllowed(CommandClasses.Meter, 0, {
-				type: 1,
-				scale,
-				rateType,
-			});
-		t.expect(isMeterAllowed(0, RateType.Consumed)).toBe(true);
-		t.expect(isMeterAllowed(2, RateType.Consumed)).toBe(true);
-		t.expect(isMeterAllowed(1, RateType.Consumed)).toBe(false);
-		t.expect(isMeterAllowed(0, RateType.Unspecified)).toBe(false);
+		t.expect(allowed).toHaveLength(2);
+		t.expect(allowed).toContainEqual({
+			ccId: CommandClasses["Multilevel Sensor"],
+			command: "Report",
+			endpoint: 0,
+			sensorType: 4,
+			scales: [0],
+		});
+		t.expect(allowed).toContainEqual({
+			ccId: CommandClasses.Meter,
+			command: "Report",
+			endpoint: 1,
+			meterType: 1,
+			scales: [0, 2],
+			rateTypes: [RateType.Consumed],
+		});
 	}
 });
 
-test("allowedReports does not restrict CCs and endpoints that are not listed", (t) => {
-	const allowed = parse({
-		"Multilevel Sensor": [{ endpoint: 1, type: "Power" }],
-	});
-	const sensor = CommandClasses["Multilevel Sensor"];
-	t.expect(allowed.isAllowed(sensor, 1, { type: 5 })).toBe(false);
-	t.expect(allowed.isAllowed(sensor, 0, { type: 5 })).toBeUndefined();
-	t.expect(
-		allowed.isAllowed(CommandClasses.Meter, 1, { type: 1 }),
-	).toBeUndefined();
-});
-
-test("allowedReports without scales allows all scales", (t) => {
-	const allowed = parse({ "Multilevel Sensor": [{ type: "Power" }] });
-	t.expect(
-		allowed.isAllowed(CommandClasses["Multilevel Sensor"], 0, {
-			type: 4,
-			scale: 1,
-		}),
-	).toBe(true);
-});
-
 test.each([
-	["an unknown CC", { Foo: [{ type: 1 }] }, /Invalid Command Class/],
-	["an unsupported CC", { Basic: [{ type: 1 }] }, /not supported/],
-	["no entries", { Meter: [] }, /non-empty array/],
-	["an unknown type", { Meter: [{ type: "Power" }] }, /Unknown type "Power"/],
-	["a missing type", { Meter: [{ scales: ["W"] }] }, /Unknown type/],
+	["an unknown CC", { Foo: {} }, /Invalid Command Class/],
+	[
+		"an unsupported CC",
+		{ Basic: { Report: [{ type: 1 }] } },
+		/not supported/,
+	],
+	[
+		"an unsupported command",
+		{ Meter: { Get: [{ type: 1 }] } },
+		/"Get": This command is not supported/,
+	],
+	["a missing command", { Meter: [{ type: 1 }] }, /must be an object/],
+	["no commands", { Meter: {} }, /at least 1 command/],
+	["no entries", { Meter: { Report: [] } }, /non-empty array/],
+	[
+		"an unknown type",
+		{ Meter: { Report: [{ type: "Power" }] } },
+		/Unknown meter type "Power"/,
+	],
+	[
+		"a missing type",
+		{ Meter: { Report: [{ scales: ["W"] }] } },
+		/Unknown meter type/,
+	],
 	[
 		"a scale of another type",
-		{ "Multilevel Sensor": [{ type: "Power", scales: ["Celsius"] }] },
+		{
+			"Multilevel Sensor": {
+				Report: [{ type: "Power", scales: ["Celsius"] }],
+			},
+		},
 		/Unknown value "Celsius" in "scales"/,
 	],
 	[
 		"the reserved rate type",
-		{ Meter: [{ type: "Electric", rateTypes: [3] }] },
+		{ Meter: { Report: [{ type: "Electric", rateTypes: [3] }] } },
 		/Unknown value 3 in "rateTypes"/,
 	],
 	[
 		"rate types for sensors",
-		{ "Multilevel Sensor": [{ type: "Power", rateTypes: ["Consumed"] }] },
-		/only supported for Meter/,
+		{
+			"Multilevel Sensor": {
+				Report: [{ type: "Power", rateTypes: ["Consumed"] }],
+			},
+		},
+		/Unknown property "rateTypes"/,
 	],
 	[
 		"a typo in a property name",
-		{ "Multilevel Sensor": [{ type: "Power", scale: ["Watt"] }] },
+		{
+			"Multilevel Sensor": {
+				Report: [{ type: "Power", scale: ["Watt"] }],
+			},
+		},
 		/Unknown property "scale"/,
 	],
 ])("allowedReports rejects %s", (_, definition, error) => {
@@ -107,7 +119,7 @@ test.each([
 });
 
 test("allowedReports cannot be combined with disableStrictMeasurementValidation", (t) => {
-	const allowedReports = { Meter: [{ type: "Electric" }] };
+	const allowedReports = { Meter: { Report: [{ type: "Electric" }] } };
 	t.expect(() =>
 		parse(allowedReports, { disableStrictMeasurementValidation: true }),
 	).toThrow(/cannot be used together with/);
@@ -128,6 +140,8 @@ test("allowedReports does not affect the device config hash", async (t) => {
 			.getHash();
 
 	t.expect(
-		await getHash({ allowedReports: { Meter: [{ type: "Electric" }] } }),
+		await getHash({
+			allowedReports: { Meter: { Report: [{ type: "Electric" }] } },
+		}),
 	).toStrictEqual(await getHash({}));
 });

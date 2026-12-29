@@ -1,4 +1,8 @@
-import type { GetDeviceConfig } from "@zwave-js/config";
+import type {
+	CompatAllowedMeterReport,
+	CompatConfig,
+	GetDeviceConfig,
+} from "@zwave-js/config";
 import {
 	CommandClasses,
 	type ControlsCC,
@@ -270,41 +274,33 @@ export function isAccumulatedValue(meterType: number, scale: number): boolean {
 	return false;
 }
 
-/** Removes stored meter values which are not allowed by the `allowedReports` compat flag */
-export function removeDisallowedMeterValues(
-	ctx: GetValueDB & GetDeviceConfig & GetSupportedCCVersion,
-	nodeId: number,
-): void {
-	const allowedReports = ctx.getDeviceConfig(nodeId)?.compat?.allowedReports;
-	if (!allowedReports) return;
+/**
+ * Tests if a report is allowed by the `allowedReports` compat flag.
+ * Returns `undefined` if the flag does not limit the reports of the given endpoint.
+ */
+function isReportAllowed(
+	allowedReports: CompatConfig["allowedReports"],
+	endpointIndex: number,
+	meterType: number,
+	scale: number,
+	/** V1 reports have no rate type */
+	rateType: RateType | undefined,
+): boolean | undefined {
+	const candidates = allowedReports?.filter(
+		(r): r is CompatAllowedMeterReport =>
+			r.ccId === CommandClasses.Meter
+			&& r.command === "Report"
+			&& r.endpoint === endpointIndex,
+	);
+	if (!candidates?.length) return undefined;
 
-	const ccId = CommandClasses.Meter;
-	const valueDB = ctx.getValueDB(nodeId);
-	for (const valueId of valueDB.getAllMetadata(ccId)) {
-		const { endpoint = 0, propertyKey } = valueId;
-		if (
-			!MeterCCValues.value.is(valueId)
-			|| typeof propertyKey !== "number"
-		) {
-			continue;
-		}
-
-		const { meterType, scale, rateType } = splitPropertyKey(propertyKey);
-		if (
-			allowedReports.isAllowed(ccId, endpoint, {
-				type: meterType,
-				scale,
-				// V1 reports have no rate type
-				rateType:
-					ctx.getSupportedCCVersion(ccId, nodeId, endpoint) >= 2
-						? rateType
-						: undefined,
-			}) === false
-		) {
-			valueDB.setMetadata(valueId, undefined);
-			valueDB.removeValue(valueId);
-		}
-	}
+	return candidates.some(
+		(r) =>
+			r.meterType === meterType
+			&& (r.scales?.includes(scale) ?? true)
+			&& (rateType == undefined
+				|| (r.rateTypes?.includes(rateType) ?? true)),
+	);
 }
 
 @API(CommandClasses.Meter)
@@ -976,17 +972,14 @@ export class MeterCCReport extends MeterCC {
 				`Unknown meter scale ${num2hex(scaleNumber)} or corrupted data`,
 			)(scale.label !== getUnknownMeterScale(scaleNumber).label);
 
-			const isAllowed = ctx
-				.getDeviceConfig?.(this.nodeId as number)
-				?.compat?.allowedReports?.isAllowed(
-					this.ccId,
-					this.endpointIndex,
-					{
-						type: this.type,
-						scale: scaleNumber,
-						rateType: ccVersion >= 2 ? rateType : undefined,
-					},
-				);
+			const isAllowed = isReportAllowed(
+				ctx.getDeviceConfig?.(this.nodeId as number)?.compat
+					?.allowedReports,
+				this.endpointIndex,
+				this.type,
+				scaleNumber,
+				ccVersion >= 2 ? rateType : undefined,
+			);
 			if (isAllowed != undefined) {
 				validatePayload.withReason(
 					`Meter type ${getMeterName(this.type)} with scale ${
