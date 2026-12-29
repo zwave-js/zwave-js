@@ -16,9 +16,16 @@ import {
 	logList,
 	logText,
 	parseBitMask,
+	parseEnumValue,
 	validatePayload,
 } from "@zwave-js/core";
-import { Bytes, getEnumMemberName, pick } from "@zwave-js/shared";
+import {
+	Bytes,
+	getEnumMemberName,
+	num2hex,
+	isEnumMember,
+	pick,
+} from "@zwave-js/shared";
 import { validateArgs } from "@zwave-js/transformers";
 
 import {
@@ -555,7 +562,10 @@ export class ProtectionCCReport extends ProtectionCC {
 
 	public static from(raw: CCRaw, ctx: CCParsingContext): ProtectionCCReport {
 		validatePayload(raw.payload.length >= 1);
-		const local: LocalProtectionState = raw.payload[0] & 0b1111;
+		const local = parseEnumValue(
+			LocalProtectionState,
+			raw.payload[0] & 0b1111,
+		);
 		let rf: RFProtectionState | undefined;
 		if (raw.payload.length >= 2) {
 			rf = raw.payload[1] & 0b1111;
@@ -566,6 +576,16 @@ export class ProtectionCCReport extends ProtectionCC {
 			local,
 			rf,
 		});
+	}
+
+	public persistValues(ctx: PersistValuesContext): boolean {
+		// The RF protection state only exists in V2+
+		if (this.rf != undefined && getEffectiveCCVersion(ctx, this) >= 2) {
+			validatePayload.withReason(
+				`Unknown RF protection state ${num2hex(this.rf)} or corrupted data`,
+			)(isEnumMember(RFProtectionState, this.rf));
+		}
+		return super.persistValues(ctx);
 	}
 
 	public readonly local: LocalProtectionState;
