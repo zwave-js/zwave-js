@@ -16,6 +16,18 @@
 	"paramInformation": [
 		{
 			"#": "6",
+			"$if": "firmwareVersion === 2.11",
+			"$purpose": "minimum_brightness",
+			"label": "Minimum Brightness",
+			"description": "Must be lower than parameter 7 (Maximum Brightness).",
+			"valueSize": 1,
+			"unit": "%",
+			"minValue": 1,
+			"maxValue": 98,
+			"defaultValue": 1
+		},
+		{
+			"#": "6",
 			"$purpose": "minimum_brightness",
 			"label": "Minimum Brightness",
 			"description": "Minimum internal dimming value",
@@ -24,6 +36,18 @@
 			"minValue": 1,
 			"maxValue": 99,
 			"defaultValue": 1
+		},
+		{
+			"#": "7",
+			"$if": "firmwareVersion === 2.11",
+			"$purpose": "maximum_brightness",
+			"label": "Maximum Brightness",
+			"description": "Must be higher than parameter 6 (Minimum Brightness).",
+			"valueSize": 1,
+			"unit": "%",
+			"minValue": 2,
+			"maxValue": 99,
+			"defaultValue": 99
 		}
 	]
 }
