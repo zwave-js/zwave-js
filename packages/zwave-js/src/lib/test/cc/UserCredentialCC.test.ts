@@ -1,12 +1,16 @@
 import {
 	CommandClass,
 	InvalidCC,
+	UserCredentialCCAdminPinCodeReport,
+	UserCredentialCCAssociationReport,
+	UserCredentialCCCredentialLearnReport,
 	UserCredentialCCCredentialReport,
 	UserCredentialCCCredentialSet,
 	UserCredentialCCUserReport,
 	UserCredentialCCUserSet,
 	UserCredentialCommand,
 	UserCredentialCredentialReportType,
+	UserCredentialLearnStatus,
 	UserCredentialModifierType,
 	UserCredentialNameEncoding,
 	UserCredentialOperationType,
@@ -162,4 +166,81 @@ test("a Credential Report without read back does not check the password's length
 	t.expect((cc as UserCredentialCCCredentialReport).credentialReadBack).toBe(
 		false,
 	);
+});
+
+function learnReport(status: number): number[] {
+	return [
+		UserCredentialCommand.CredentialLearnReport,
+		status,
+		0x00,
+		0x01, // user ID
+		UserCredentialType.Password,
+		0x00,
+		0x01, // credential slot
+		0x00, // steps remaining
+	];
+}
+
+function associationReport(status: number): number[] {
+	return [
+		UserCredentialCommand.UserCredentialAssociationReport,
+		UserCredentialType.Password,
+		0x00,
+		0x01, // credential slot
+		0x00,
+		0x02, // destination user ID
+		status,
+	];
+}
+
+test("a User Report with a reserved report type is invalid", async (t) => {
+	const payload = userReport(UTF16_AB);
+	payload[1] = 0x08;
+	t.expect(await parse(payload)).toBeInstanceOf(InvalidCC);
+});
+
+test("a Credential Report with a reserved report type is invalid", async (t) => {
+	const payload = credentialReport(UTF16_AB);
+	payload[1] = 0x0b;
+	t.expect(await parse(payload)).toBeInstanceOf(InvalidCC);
+});
+
+test("a Credential Learn Report with a defined status is accepted", async (t) => {
+	for (const status of [UserCredentialLearnStatus.StepRetry, 0xfe, 0xff]) {
+		const cc = await parse(learnReport(status));
+		t.expect(cc).toBeInstanceOf(UserCredentialCCCredentialLearnReport);
+		t.expect(
+			(cc as UserCredentialCCCredentialLearnReport).learnStatus,
+		).toBe(status);
+	}
+});
+
+test("a Credential Learn Report with a reserved status is invalid", async (t) => {
+	t.expect(await parse(learnReport(0x06))).toBeInstanceOf(InvalidCC);
+});
+
+test("a User Credential Association Report with a defined status is accepted", async (t) => {
+	const cc = await parse(associationReport(0x05));
+	t.expect(cc).toBeInstanceOf(UserCredentialCCAssociationReport);
+	t.expect((cc as UserCredentialCCAssociationReport).status).toBe(0x05);
+});
+
+test("a User Credential Association Report with a reserved status is invalid", async (t) => {
+	t.expect(await parse(associationReport(0x06))).toBeInstanceOf(InvalidCC);
+});
+
+test("an Admin PIN Code Report with a defined result is accepted", async (t) => {
+	const cc = await parse([
+		UserCredentialCommand.AdminPinCodeReport,
+		0x10, // operation result 1, empty PIN
+	]);
+	t.expect(cc).toBeInstanceOf(UserCredentialCCAdminPinCodeReport);
+});
+
+test("an Admin PIN Code Report with a reserved result is invalid", async (t) => {
+	const cc = await parse([
+		UserCredentialCommand.AdminPinCodeReport,
+		0x20, // operation result 2, empty PIN
+	]);
+	t.expect(cc).toBeInstanceOf(InvalidCC);
 });
