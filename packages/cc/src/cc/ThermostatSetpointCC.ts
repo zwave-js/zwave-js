@@ -60,7 +60,7 @@ import type { CCEncodingContext, CCParsingContext } from "../lib/traits.js";
 
 // This array is used to map the advertised supported types (interpretation A)
 // to the actual enum values
-const thermostatSetpointTypeMap = [
+const thermostatSetpointTypeMap: readonly ThermostatSetpointType[] = [
 	0x00, 0x01, 0x02, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f,
 ];
 
@@ -325,12 +325,11 @@ export class ThermostatSetpointCC extends CommandClass {
 
 			// Now scan all endpoints. Each type we received a value for gets marked as supported
 			const supportedSetpointTypes: ThermostatSetpointType[] = [];
-			for (
-				let type: ThermostatSetpointType =
-					ThermostatSetpointType.Heating;
-				type <= ThermostatSetpointType["Full Power"];
-				type++
-			) {
+			// Reserved setpoint types must not be requested
+			const setpointTypes = thermostatSetpointTypeMap.filter(
+				(type) => type !== ThermostatSetpointType["N/A"],
+			);
+			for (const [i, type] of setpointTypes.entries()) {
 				const setpointName = getEnumMemberName(
 					ThermostatSetpointType,
 					type,
@@ -362,12 +361,7 @@ export class ThermostatSetpointCC extends CommandClass {
 					direction: "inbound",
 				});
 
-				node.reportInterviewProgress(
-					type - ThermostatSetpointType.Heating + 1,
-					ThermostatSetpointType["Full Power"]
-						- ThermostatSetpointType.Heating
-						+ 1,
-				);
+				node.reportInterviewProgress(i + 1, setpointTypes.length);
 			}
 
 			// Remember which setpoint types are actually supported
@@ -635,6 +629,9 @@ export class ThermostatSetpointCCReport extends ThermostatSetpointCC {
 	public persistValues(ctx: PersistValuesContext): boolean {
 		if (!super.persistValues(ctx)) return false;
 
+		// N/A only indicates that the requested setpoint type is not supported
+		if (this.type === ThermostatSetpointType["N/A"]) return true;
+
 		const scale = getScale(this.scale);
 
 		const setpointValue = ThermostatSetpointCCValues.setpoint(this.type);
@@ -704,8 +701,11 @@ function testResponseForThermostatSetpointGet(
 	sent: ThermostatSetpointCCGet,
 	received: ThermostatSetpointCCReport,
 ) {
-	// We expect a Thermostat Setpoint Report that matches the requested setpoint type
-	return received.type === sent.setpointType;
+	// Nodes must respond with type N/A when the requested setpoint type is not supported
+	return (
+		received.type === sent.setpointType
+		|| received.type === ThermostatSetpointType["N/A"]
+	);
 }
 
 // @publicAPI
@@ -818,6 +818,9 @@ export class ThermostatSetpointCCCapabilitiesReport extends ThermostatSetpointCC
 
 	public persistValues(ctx: PersistValuesContext): boolean {
 		if (!super.persistValues(ctx)) return false;
+
+		// N/A only indicates that the requested setpoint type is not supported
+		if (this.type === ThermostatSetpointType["N/A"]) return true;
 
 		// Predefine the metadata
 		const setpointValue = ThermostatSetpointCCValues.setpoint(this.type);
