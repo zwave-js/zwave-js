@@ -13,15 +13,17 @@ import {
 	encodeBitMask,
 	encodeFloatWithScale,
 	getNamedScale,
+	getNamedScaleGroup,
 	getUnknownScale,
 	logList,
 	logText,
 	parseBitMask,
+	parseEnumValue,
 	parseFloatWithScale,
 	supervisedCommandSucceeded,
 	validatePayload,
 } from "@zwave-js/core";
-import { Bytes, getEnumMemberName, pick } from "@zwave-js/shared";
+import { Bytes, getEnumMemberName, num2hex, pick } from "@zwave-js/shared";
 import { validateArgs } from "@zwave-js/transformers";
 
 import {
@@ -609,7 +611,10 @@ export class ThermostatSetpointCCReport extends ThermostatSetpointCC {
 		ctx: CCParsingContext,
 	): ThermostatSetpointCCReport {
 		validatePayload(raw.payload.length >= 1);
-		const type: ThermostatSetpointType = raw.payload[0] & 0b1111;
+		const type = parseEnumValue(
+			ThermostatSetpointType,
+			raw.payload[0] & 0b1111,
+		);
 
 		if (type === 0) {
 			// Not supported
@@ -623,6 +628,9 @@ export class ThermostatSetpointCCReport extends ThermostatSetpointCC {
 
 		// parseFloatWithScale does its own validation
 		const { value, scale } = parseFloatWithScale(raw.payload.subarray(1));
+		validatePayload.withReason(
+			`Unknown setpoint scale ${num2hex(scale)} or corrupted data`,
+		)(scale in getNamedScaleGroup("temperature"));
 
 		return new this({
 			nodeId: ctx.sourceNodeId,
@@ -795,7 +803,10 @@ export class ThermostatSetpointCCCapabilitiesReport extends ThermostatSetpointCC
 		ctx: CCParsingContext,
 	): ThermostatSetpointCCCapabilitiesReport {
 		validatePayload(raw.payload.length >= 1);
-		const type: ThermostatSetpointType = raw.payload[0];
+		const type = parseEnumValue(
+			ThermostatSetpointType,
+			raw.payload[0] & 0b1111,
+		);
 		// parseFloatWithScale does its own validation
 		const {
 			value: minValue,
@@ -804,6 +815,11 @@ export class ThermostatSetpointCCCapabilitiesReport extends ThermostatSetpointCC
 		} = parseFloatWithScale(raw.payload.subarray(1));
 		const { value: maxValue, scale: maxValueScale } = parseFloatWithScale(
 			raw.payload.subarray(1 + bytesRead),
+		);
+		const knownScales = getNamedScaleGroup("temperature");
+		validatePayload.withReason("Unknown setpoint scale or corrupted data")(
+			minValueScale in knownScales,
+			maxValueScale in knownScales,
 		);
 
 		return new this({
