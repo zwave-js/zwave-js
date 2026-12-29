@@ -8,6 +8,7 @@ import {
 	BatteryCommand,
 	BatteryReplacementStatus,
 	CommandClass,
+	InvalidCC,
 } from "@zwave-js/cc";
 import { CommandClasses } from "@zwave-js/core";
 import { Bytes } from "@zwave-js/shared";
@@ -336,33 +337,34 @@ integrationTest(
 	},
 );
 
-test("the HealthReport command should only ignore the field with a reserved value", async (t) => {
-	for (const { payload, maximumCapacity, temperature } of [
-		// All values are defined
-		{ payload: [90, 0x01, 25], maximumCapacity: 90, temperature: 25 },
-		// Reserved temperature scale
-		{
-			payload: [90, 0x09, 25],
-			maximumCapacity: 90,
-			temperature: undefined,
-		},
-		// Maximum capacity out of range
-		{
-			payload: [101, 0x01, 25],
-			maximumCapacity: undefined,
-			temperature: 25,
-		},
+test("the HealthReport command should be rejected when one of its fields is invalid", async (t) => {
+	for (const payload of [
+		[90, 0x09, 25], // Reserved temperature scale
+		[101, 0x01, 25], // Maximum capacity out of range
 	]) {
 		const ccData = Uint8Array.from([
 			CommandClasses.Battery,
 			BatteryCommand.HealthReport,
 			...payload,
 		]);
-		const cc = (await CommandClass.parse(ccData, {
+		const cc = await CommandClass.parse(ccData, {
 			sourceNodeId: 2,
-		} as any)) as BatteryCCHealthReport;
-		t.expect(cc.constructor).toBe(BatteryCCHealthReport);
-		t.expect(cc.maximumCapacity).toBe(maximumCapacity);
-		t.expect(cc.temperature).toBe(temperature);
+		} as any);
+		t.expect(cc).toBeInstanceOf(InvalidCC);
 	}
+});
+
+test("the HealthReport command should accept unknown values", async (t) => {
+	const ccData = Uint8Array.from([
+		CommandClasses.Battery,
+		BatteryCommand.HealthReport,
+		0xff, // unknown maximum capacity
+		0x00, // no temperature
+	]);
+	const cc = (await CommandClass.parse(ccData, {
+		sourceNodeId: 2,
+	} as any)) as BatteryCCHealthReport;
+	t.expect(cc.constructor).toBe(BatteryCCHealthReport);
+	t.expect(cc.maximumCapacity).toBeUndefined();
+	t.expect(cc.temperature).toBeUndefined();
 });
