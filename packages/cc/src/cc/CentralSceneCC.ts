@@ -16,6 +16,7 @@ import {
 	logText,
 	maybeUnknownToString,
 	parseBitMask,
+	parseEnumValue,
 	validatePayload,
 } from "@zwave-js/core";
 import { Bytes, getEnumMemberName, pick } from "@zwave-js/shared";
@@ -326,7 +327,10 @@ export class CentralSceneCCNotification extends CentralSceneCC {
 	): CentralSceneCCNotification {
 		validatePayload(raw.payload.length >= 3);
 		const sequenceNumber = raw.payload[0];
-		const keyAttribute: CentralSceneKeys = raw.payload[1] & 0b111;
+		const keyAttribute = parseEnumValue(
+			CentralSceneKeys,
+			raw.payload[1] & 0b111,
+		);
 		const sceneNumber = raw.payload[2];
 		let slowRefresh: boolean | undefined;
 		if (keyAttribute === CentralSceneKeys.KeyHeldDown) {
