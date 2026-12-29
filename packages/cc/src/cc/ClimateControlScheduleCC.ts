@@ -5,6 +5,7 @@ import {
 	type MessageOrCCLogEntry,
 	type SupervisionResult,
 	type WithAddress,
+	parseEnumValue,
 	validatePayload,
 } from "@zwave-js/core";
 import { Bytes, getEnumMemberName } from "@zwave-js/shared";
@@ -268,16 +269,19 @@ export class ClimateControlScheduleCCReport extends ClimateControlScheduleCC {
 	): ClimateControlScheduleCCReport {
 		validatePayload(raw.payload.length >= 28);
 		const weekday: Weekday = raw.payload[0] & 0b111;
-		const allSwitchpoints: Switchpoint[] = [];
+		validatePayload(weekday !== Weekday.Unknown);
+		const schedule: Switchpoint[] = [];
 		for (let i = 0; i <= 8; i++) {
-			allSwitchpoints.push(
-				decodeSwitchpoint(raw.payload.subarray(1 + 3 * i)),
+			const sp = decodeSwitchpoint(raw.payload.subarray(1 + 3 * i));
+			// Everything after the first unused switchpoint must be ignored
+			if (sp.state === "Unused") break;
+			validatePayload(
+				sp.hour <= 23,
+				sp.minute <= 59,
+				sp.state != undefined,
 			);
+			schedule.push(sp);
 		}
-
-		const schedule: Switchpoint[] = allSwitchpoints.filter(
-			(sp) => sp.state !== "Unused",
-		);
 
 		return new this({
 			nodeId: ctx.sourceNodeId,
@@ -443,7 +447,10 @@ export class ClimateControlScheduleCCOverrideReport extends ClimateControlSchedu
 		ctx: CCParsingContext,
 	): ClimateControlScheduleCCOverrideReport {
 		validatePayload(raw.payload.length >= 2);
-		const overrideType: ScheduleOverrideType = raw.payload[0] & 0b11;
+		const overrideType = parseEnumValue(
+			ScheduleOverrideType,
+			raw.payload[0] & 0b11,
+		);
 		const overrideState: SetbackState =
 			decodeSetbackState(raw.payload, 1)
 			// If we receive an unknown setback state, return the raw value
