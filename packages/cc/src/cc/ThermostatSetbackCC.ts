@@ -6,6 +6,7 @@ import {
 	MessagePriority,
 	type SupervisionResult,
 	type WithAddress,
+	parseEnumValue,
 	validatePayload,
 } from "@zwave-js/core";
 import { Bytes, getEnumMemberName, pick } from "@zwave-js/shared";
@@ -248,7 +249,7 @@ export class ThermostatSetbackCCReport extends ThermostatSetbackCC {
 		ctx: CCParsingContext,
 	): ThermostatSetbackCCReport {
 		validatePayload(raw.payload.length >= 2);
-		const setbackType: SetbackType = raw.payload[0] & 0b11;
+		const setbackType = parseEnumValue(SetbackType, raw.payload[0] & 0b11);
 
 		const setbackState: SetbackState =
 			decodeSetbackState(raw.payload, 1)
