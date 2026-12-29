@@ -183,6 +183,34 @@
 		},
 		{
 			"#": "9",
+			"$if": "firmwareVersion === 4.24",
+			"label": "Calibrate",
+			"valueSize": 1,
+			"minValue": 0,
+			"maxValue": 255,
+			"defaultValue": 0,
+			"unsigned": true,
+			"options": [
+				{
+					"label": "Automatic calibration",
+					"value": 1
+				},
+				{
+					"label": "Trailing-Edge calibration",
+					"value": 2
+				},
+				{
+					"label": "Leading-Edge calibration",
+					"value": 3
+				},
+				{
+					"label": "Perform calibration",
+					"value": 255
+				}
+			]
+		},
+		{
+			"#": "9",
 			"label": "Calibrate",
 			"valueSize": 1,
 			"minValue": 0,
