@@ -603,6 +603,8 @@ export class MultilevelSwitchCCReport extends MultilevelSwitchCC {
 		const currentValue: MaybeUnknown<number> | undefined =
 			// 0xff is a legacy value for 100% (99)
 			raw.payload[0] === 0xff ? 99 : parseMaybeNumber(raw.payload[0]);
+		validatePayload(currentValue !== undefined);
+
 		let targetValue: MaybeUnknown<number> | undefined;
 		let duration: Duration | undefined;
 
