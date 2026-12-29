@@ -1628,10 +1628,12 @@ export class ScheduleEntryLockCCYearDayScheduleReport extends ScheduleEntryLockC
 		}
 
 		validatePayload(
+			startYear == undefined || startYear <= 99,
 			startMonth == undefined || (startMonth >= 1 && startMonth <= 12),
 			startDay == undefined || (startDay >= 1 && startDay <= 31),
 			startHour == undefined || startHour <= 23,
 			startMinute == undefined || startMinute <= 59,
+			stopYear == undefined || stopYear <= 99,
 			stopMonth == undefined || (stopMonth >= 1 && stopMonth <= 12),
 			stopDay == undefined || (stopDay >= 1 && stopDay <= 31),
 			stopHour == undefined || stopHour <= 23,
