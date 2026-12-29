@@ -570,20 +570,19 @@ export class BatteryCCHealthReport extends BatteryCC {
 		ctx: CCParsingContext,
 	): BatteryCCHealthReport {
 		validatePayload(raw.payload.length >= 2);
-		// Parse maximum capacity. 0xff means unknown
-		let maximumCapacity: number | undefined = raw.payload[0];
-		if (maximumCapacity === 0xff) maximumCapacity = undefined;
-		validatePayload.withReason(
-			`Invalid maximum capacity ${maximumCapacity}`,
-		)(maximumCapacity == undefined || maximumCapacity <= 100);
-		const { value: temperature, scale: temperatureScale } =
+		// 0xff means unknown. Other values above 100 are not defined.
+		const maximumCapacity =
+			raw.payload[0] <= 100 ? raw.payload[0] : undefined;
+		let { value: temperature, scale: temperatureScale } =
 			parseFloatWithScale(
 				raw.payload.subarray(1),
 				true, // The temperature field may be omitted
 			);
-		validatePayload.withReason(
-			`Unknown temperature scale ${temperatureScale}`,
-		)(temperatureScale == undefined || temperatureScale === 0);
+		// Only Celsius is defined, so the temperature is meaningless with any other scale
+		if (temperatureScale !== 0) {
+			temperature = undefined;
+			temperatureScale = undefined;
+		}
 
 		return new this({
 			nodeId: ctx.sourceNodeId,
