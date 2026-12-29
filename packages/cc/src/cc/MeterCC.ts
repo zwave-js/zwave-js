@@ -43,6 +43,7 @@ import {
 	Bytes,
 	type BytesView,
 	getEnumMemberName,
+	isEnumMember,
 	num2hex,
 	pick,
 } from "@zwave-js/shared";
@@ -938,6 +939,9 @@ export class MeterCCReport extends MeterCC {
 			validatePayload.withReason(
 				`Unknown meter scale ${num2hex(scaleNumber)} or corrupted data`,
 			)(scale.label !== getUnknownMeterScale(scaleNumber).label);
+			validatePayload.withReason(
+				`Unknown rate type ${num2hex(rateType)} or corrupted data`,
+			)(isEnumMember(RateType, rateType));
 
 			// Filter out unsupported meter types, scales and rate types if possible
 			if (ccVersion >= 2) {
