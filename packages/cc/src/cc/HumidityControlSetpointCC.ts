@@ -24,7 +24,13 @@ import {
 	supervisedCommandSucceeded,
 	validatePayload,
 } from "@zwave-js/core";
-import { Bytes, getEnumMemberName, num2hex, pick } from "@zwave-js/shared";
+import {
+	Bytes,
+	getEnumMemberName,
+	isEnumMember,
+	num2hex,
+	pick,
+} from "@zwave-js/shared";
 import { validateArgs } from "@zwave-js/transformers";
 
 import {
@@ -717,7 +723,9 @@ export class HumidityControlSetpointCCSupportedReport extends HumidityControlSet
 	): HumidityControlSetpointCCSupportedReport {
 		validatePayload(raw.payload.length >= 1);
 		const supportedSetpointTypes: HumidityControlSetpointType[] =
-			parseBitMask(raw.payload, 0);
+			parseBitMask(raw.payload, 0)
+				// Reserved bits must be ignored
+				.filter((t) => isEnumMember(HumidityControlSetpointType, t));
 
 		return new this({
 			nodeId: ctx.sourceNodeId,

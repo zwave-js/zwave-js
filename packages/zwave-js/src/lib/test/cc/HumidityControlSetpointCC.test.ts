@@ -177,6 +177,23 @@ test("the SupportedReport command should be deserialized correctly", async (t) =
 	]);
 });
 
+test("the SupportedReport command should ignore reserved bits", async (t) => {
+	const ccData = buildCCBuffer(
+		Uint8Array.from([
+			HumidityControlSetpointCommand.SupportedReport, // CC Command
+			0b1111_0011,
+			0xff,
+		]),
+	);
+	const cc = (await CommandClass.parse(ccData, {
+		sourceNodeId: nodeId,
+	} as any)) as HumidityControlSetpointCCSupportedReport;
+
+	t.expect(cc.supportedSetpointTypes).toStrictEqual([
+		HumidityControlSetpointType.Humidifier,
+	]);
+});
+
 test("the SupportedReport command should set the correct value", async (t) => {
 	const ccData = buildCCBuffer(
 		Uint8Array.from([
