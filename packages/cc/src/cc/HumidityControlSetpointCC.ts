@@ -561,8 +561,6 @@ export class HumidityControlSetpointCCReport extends HumidityControlSetpointCC {
 			HumidityControlSetpointType,
 			raw.payload[0] & 0b1111,
 		);
-		// Setpoint type 0 is not defined in the spec, prevent devices from using it.
-		validatePayload(type !== HumidityControlSetpointType["N/A"]);
 
 		// parseFloatWithScale does its own validation
 		const { value, scale } = parseFloatWithScale(raw.payload.subarray(1));
@@ -719,7 +717,7 @@ export class HumidityControlSetpointCCSupportedReport extends HumidityControlSet
 	): HumidityControlSetpointCCSupportedReport {
 		validatePayload(raw.payload.length >= 1);
 		const supportedSetpointTypes: HumidityControlSetpointType[] =
-			parseBitMask(raw.payload, HumidityControlSetpointType["N/A"]);
+			parseBitMask(raw.payload, 0);
 
 		return new this({
 			nodeId: ctx.sourceNodeId,
@@ -730,11 +728,7 @@ export class HumidityControlSetpointCCSupportedReport extends HumidityControlSet
 	public readonly supportedSetpointTypes: readonly HumidityControlSetpointType[];
 
 	public serialize(ctx: CCEncodingContext): Promise<Bytes> {
-		this.payload = encodeBitMask(
-			this.supportedSetpointTypes,
-			undefined,
-			HumidityControlSetpointType["N/A"],
-		);
+		this.payload = encodeBitMask(this.supportedSetpointTypes, undefined, 0);
 		return super.serialize(ctx);
 	}
 
@@ -890,7 +884,6 @@ export class HumidityControlSetpointCCCapabilitiesReport extends HumidityControl
 			HumidityControlSetpointType,
 			raw.payload[0] & 0b1111,
 		);
-		validatePayload(type !== HumidityControlSetpointType["N/A"]);
 
 		// parseFloatWithScale does its own validation
 		const {
