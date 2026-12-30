@@ -142,3 +142,17 @@ test("deserializing an unsupported command should return an unspecified version 
 // 		max: 99,
 // 	});
 // });
+
+test("the SupportedReport command should ignore reserved bits", async (t) => {
+	const cc = (await CommandClass.parse(
+		Uint8Array.from([
+			CommandClasses["Binary Sensor"],
+			BinarySensorCommand.SupportedReport,
+			0b0000_0101, // reserved type 0, Smoke
+			0b1100_0000, // reserved types 14 and 15
+		]),
+		{ sourceNodeId: 2 } as any,
+	)) as BinarySensorCCSupportedReport;
+	t.expect(cc.constructor).toBe(BinarySensorCCSupportedReport);
+	t.expect(cc.supportedSensorTypes).toStrictEqual([BinarySensorType.Smoke]);
+});

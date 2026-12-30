@@ -506,7 +506,9 @@ export class BinarySensorCCSupportedReport extends BinarySensorCC {
 		const supportedSensorTypes: BinarySensorType[] = parseBitMask(
 			raw.payload,
 			0,
-		).filter((t) => t !== 0);
+		)
+			// Reserved bits must be ignored
+			.filter((v) => isEnumMember(BinarySensorType, v));
 
 		return new this({
 			nodeId: ctx.sourceNodeId,
