@@ -299,7 +299,7 @@ export class PowerlevelCCReport extends PowerlevelCC {
 
 	public static from(raw: CCRaw, ctx: CCParsingContext): PowerlevelCCReport {
 		validatePayload(raw.payload.length >= 1);
-		const powerlevel: Powerlevel = raw.payload[0];
+		const powerlevel = parseEnumValue(Powerlevel, raw.payload[0]);
 
 		if (powerlevel === Powerlevel["Normal Power"]) {
 			return new this({

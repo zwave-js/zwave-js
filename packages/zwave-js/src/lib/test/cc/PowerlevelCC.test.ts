@@ -114,6 +114,30 @@ test("the Report command should be deserialized correctly (custom power)", async
 	t.expect(cc.timeout).toBe(50); // timeout does not apply to NormalPower
 });
 
+test("the Report command should accept the lowest defined power level", async (t) => {
+	const ccData = buildCCBuffer(
+		Uint8Array.from([PowerlevelCommand.Report, Powerlevel["-9 dBm"], 50]),
+	);
+	const cc = (await CommandClass.parse(ccData, {
+		sourceNodeId: 5,
+	} as any)) as PowerlevelCCReport;
+	t.expect(cc.constructor).toBe(PowerlevelCCReport);
+
+	t.expect(cc.powerlevel).toBe(Powerlevel["-9 dBm"]);
+});
+
+test("the Report command should reject reserved power levels during parsing", async (t) => {
+	for (const value of [0x0a, 0xff]) {
+		const ccData = buildCCBuffer(
+			Uint8Array.from([PowerlevelCommand.Report, value, 50]),
+		);
+		const cc = await CommandClass.parse(ccData, {
+			sourceNodeId: 5,
+		} as any);
+		t.expect(cc).toBeInstanceOf(InvalidCC);
+	}
+});
+
 test("the TestNodeReport command should be deserialized correctly", async (t) => {
 	const ccData = buildCCBuffer(
 		Uint8Array.from([
