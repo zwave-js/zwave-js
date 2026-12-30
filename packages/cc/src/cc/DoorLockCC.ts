@@ -1046,11 +1046,10 @@ export class DoorLockCCConfigurationReport extends DoorLockCC {
 			!!(raw.payload[1] & 0b0100),
 			!!(raw.payload[1] & 0b1000),
 		];
-		const lockTimeout = parseLockTimeout(raw.payload[2], raw.payload[3]);
 		// The timeout only applies to timed operation
 		const lockTimeoutConfiguration =
 			operationType === DoorLockOperationType.Timed
-				? lockTimeout
+				? parseLockTimeout(raw.payload[2], raw.payload[3])
 				: undefined;
 
 		let autoRelockTime: number | undefined;
@@ -1285,11 +1284,10 @@ export class DoorLockCCConfigurationSet extends DoorLockCC {
 			!!(raw.payload[1] & 0b1000),
 		];
 
-		const lockTimeout = parseLockTimeout(raw.payload[2], raw.payload[3]);
 		// The timeout only applies to timed operation
 		const lockTimeoutConfiguration =
 			operationType === DoorLockOperationType.Timed
-				? lockTimeout
+				? parseLockTimeout(raw.payload[2], raw.payload[3])
 				: undefined;
 
 		let autoRelockTime: number | undefined;

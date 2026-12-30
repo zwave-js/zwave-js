@@ -262,29 +262,63 @@ test("the ConfigurationReport command must ignore invalid timeouts (constant)", 
 	t.expect(cc.lockTimeoutConfiguration).toBeUndefined();
 });
 
-test.for([DoorLockOperationType.Constant, DoorLockOperationType.Timed])(
-	"the ConfigurationReport command should reject reserved timeouts (operation type %i)",
-	async (operationType, t) => {
-		for (const [minutes, seconds] of [
-			[0xff, 20], // reserved minutes
-			[20, 60], // lowest reserved seconds
-			[20, 0xfd], // highest reserved seconds below 0xfe
-			[20, 0xff], // reserved seconds
-		]) {
-			const cc = await CommandClass.parse(
-				buildCCBuffer(
-					Uint8Array.from([
-						DoorLockCommand.ConfigurationReport, // CC Command
-						operationType,
-						0b1000_0010, // handles mode
-						minutes,
-						seconds,
-					]),
-				),
-				{ sourceNodeId: 1 } as any,
-			);
-			t.expect(cc).toBeInstanceOf(InvalidCC);
-		}
+test("the ConfigurationReport command must ignore invalid timeouts (invalid minutes)", async (t) => {
+	const ccData = buildCCBuffer(
+		Uint8Array.from([
+			DoorLockCommand.ConfigurationReport, // CC Command
+			DoorLockOperationType.Constant, // operation type
+			0b1000_0010, // handles mode
+			0xff, // timeout minutes
+			20, // timeout seconds
+		]),
+	);
+	const cc = (await CommandClass.parse(ccData, {
+		sourceNodeId: 1,
+	} as any)) as DoorLockCCConfigurationReport;
+	t.expect(cc.constructor).toBe(DoorLockCCConfigurationReport);
+
+	t.expect(cc.lockTimeoutConfiguration).toBeUndefined();
+});
+
+test("the ConfigurationReport command must ignore invalid timeouts (invalid seconds)", async (t) => {
+	const ccData = buildCCBuffer(
+		Uint8Array.from([
+			DoorLockCommand.ConfigurationReport, // CC Command
+			DoorLockOperationType.Constant, // operation type
+			0b1000_0010, // handles mode
+			20, // timeout minutes
+			0xff, // timeout seconds
+		]),
+	);
+	const cc = (await CommandClass.parse(ccData, {
+		sourceNodeId: 1,
+	} as any)) as DoorLockCCConfigurationReport;
+	t.expect(cc.constructor).toBe(DoorLockCCConfigurationReport);
+
+	t.expect(cc.lockTimeoutConfiguration).toBeUndefined();
+});
+
+test.for([
+	[0xff, 20], // reserved minutes
+	[20, 60], // lowest reserved seconds
+	[20, 0xfd], // highest reserved seconds below 0xfe
+	[20, 0xff], // reserved seconds
+])(
+	"the ConfigurationReport command should reject reserved timeouts for timed operation (%i:%i)",
+	async ([minutes, seconds], t) => {
+		const cc = await CommandClass.parse(
+			buildCCBuffer(
+				Uint8Array.from([
+					DoorLockCommand.ConfigurationReport, // CC Command
+					DoorLockOperationType.Timed, // operation type
+					0b1000_0010, // handles mode
+					minutes,
+					seconds,
+				]),
+			),
+			{ sourceNodeId: 1 } as any,
+		);
+		t.expect(cc).toBeInstanceOf(InvalidCC);
 	},
 );
 
