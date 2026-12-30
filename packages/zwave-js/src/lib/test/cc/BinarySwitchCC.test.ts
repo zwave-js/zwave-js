@@ -148,7 +148,12 @@ test("the Report command (v1) should reject reserved current values during parsi
 test("the Report command (v2) should reject reserved current values during parsing", async (t) => {
 	for (const value of [0x01, 0x63, 0xfd]) {
 		const ccData = buildCCBuffer(
-			Uint8Array.from([BinarySwitchCommand.Report, value, 0x00, 1]),
+			Uint8Array.from([
+				BinarySwitchCommand.Report, // CC Command
+				value, // current value
+				0x00, // target value
+				1, // duration
+			]),
 		);
 		const cc = await CommandClass.parse(ccData, {
 			sourceNodeId: 2,
