@@ -5,6 +5,7 @@ import {
 	SceneActuatorConfigurationCCReport,
 	SceneActuatorConfigurationCCSet,
 	SceneActuatorConfigurationCommand,
+	InvalidCC,
 } from "@zwave-js/cc";
 import { CommandClasses, Duration } from "@zwave-js/core";
 import { Bytes } from "@zwave-js/shared";
@@ -88,6 +89,35 @@ test("the Report command (v1) should be deserialized correctly", async (t) => {
 	t.expect(cc.sceneId).toBe(55);
 	t.expect(cc.level).toBe(0x50);
 	t.expect(cc.dimmingDuration).toStrictEqual(Duration.parseReport(0x05)!);
+});
+
+test("the Report command should be discarded when the dimming duration is reserved", async (t) => {
+	const ccData = buildCCBuffer(
+		Uint8Array.from([
+			SceneActuatorConfigurationCommand.Report, // CC Command
+			55, // scene ID
+			0x50, // level
+			0xff, // reserved dimming duration
+		]),
+	);
+	const cc = await CommandClass.parse(ccData, { sourceNodeId: 2 } as any);
+	t.expect(cc).toBeInstanceOf(InvalidCC);
+});
+
+test("the Report command should ignore the dimming duration when no scene is active", async (t) => {
+	const ccData = buildCCBuffer(
+		Uint8Array.from([
+			SceneActuatorConfigurationCommand.Report, // CC Command
+			0, // no active scene
+			0, // level
+			0xff, // dimming duration, not used without an active scene
+		]),
+	);
+	const cc = (await CommandClass.parse(ccData, {
+		sourceNodeId: 2,
+	} as any)) as SceneActuatorConfigurationCCReport;
+	t.expect(cc.constructor).toBe(SceneActuatorConfigurationCCReport);
+	t.expect(cc.dimmingDuration).toBeUndefined();
 });
 
 test("deserializing an unsupported command should return an unspecified version of SceneActuatorConfigurationCC", async (t) => {

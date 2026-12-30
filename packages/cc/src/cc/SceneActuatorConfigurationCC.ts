@@ -413,8 +413,9 @@ export class SceneActuatorConfigurationCCReport extends SceneActuatorConfigurati
 		let dimmingDuration: Duration | undefined;
 		if (sceneId !== 0) {
 			level = raw.payload[1];
-			dimmingDuration =
-				Duration.parseReport(raw.payload[2]) ?? Duration.unknown();
+			dimmingDuration = Duration.parseReport(raw.payload[2]);
+			// 0xff is reserved
+			validatePayload(dimmingDuration !== undefined);
 		}
 
 		return new this({
