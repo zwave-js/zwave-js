@@ -100,15 +100,10 @@ integrationTest(
 			],
 		},
 
-		additionalDriverOptions: {
-			timeouts: {
-				// Use the shortest allowed timeout, because the scan
-				// can time out for each unsupported type
-				report: 500,
-			},
-		},
-
 		customSetup: async (driver, mockController, mockNode) => {
+			// Don't wait too long for timed-out responses to unsupported types
+			driver.options.timeouts.report = 200;
+
 			// Advertise the wrong types in the V2 bitmask
 			mockNode.defineBehavior({
 				handleCC(controller, self, receivedCC) {
