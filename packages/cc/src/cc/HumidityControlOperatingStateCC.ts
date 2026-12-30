@@ -5,6 +5,7 @@ import {
 	type MessageOrCCLogEntry,
 	MessagePriority,
 	type WithAddress,
+	parseEnumValue,
 	validatePayload,
 } from "@zwave-js/core";
 import { Bytes, getEnumMemberName } from "@zwave-js/shared";
@@ -168,7 +169,10 @@ export class HumidityControlOperatingStateCCReport extends HumidityControlOperat
 		ctx: CCParsingContext,
 	): HumidityControlOperatingStateCCReport {
 		validatePayload(raw.payload.length >= 1);
-		const state: HumidityControlOperatingState = raw.payload[0] & 0b1111;
+		const state = parseEnumValue(
+			HumidityControlOperatingState,
+			raw.payload[0] & 0b1111,
+		);
 
 		return new this({
 			nodeId: ctx.sourceNodeId,
