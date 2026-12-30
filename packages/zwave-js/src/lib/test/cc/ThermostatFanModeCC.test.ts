@@ -96,8 +96,8 @@ test("the SupportedReport command should ignore reserved bits", async (t) => {
 		Uint8Array.from([
 			CommandClasses["Thermostat Fan Mode"],
 			ThermostatFanModeCommand.SupportedReport,
-			0b0000_0010,
-			0b1111_0001,
+			0b0000_0010, // Low
+			0b1111_0001, // Left and right, reserved modes 12 to 15
 		]),
 		{ sourceNodeId: 2 } as any,
 	)) as ThermostatFanModeCCSupportedReport;
