@@ -18,7 +18,7 @@ import {
 	supervisedCommandSucceeded,
 	validatePayload,
 } from "@zwave-js/core";
-import { Bytes, getEnumMemberName, pick } from "@zwave-js/shared";
+import { Bytes, getEnumMemberName, isEnumMember, pick } from "@zwave-js/shared";
 import { validateArgs } from "@zwave-js/transformers";
 
 import {
@@ -440,7 +440,9 @@ export class ThermostatFanModeCCSupportedReport extends ThermostatFanModeCC {
 		const supportedModes: ThermostatFanMode[] = parseBitMask(
 			raw.payload,
 			ThermostatFanMode["Auto low"],
-		);
+		)
+			// Reserved bits must be ignored
+			.filter((v) => isEnumMember(ThermostatFanMode, v));
 
 		return new this({
 			nodeId: ctx.sourceNodeId,

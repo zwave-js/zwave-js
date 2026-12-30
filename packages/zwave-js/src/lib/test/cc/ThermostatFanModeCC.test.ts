@@ -5,6 +5,7 @@ import {
 	ThermostatFanModeCCGet,
 	ThermostatFanModeCCReport,
 	ThermostatFanModeCCSet,
+	ThermostatFanModeCCSupportedReport,
 	ThermostatFanModeCommand,
 } from "@zwave-js/cc";
 import { CommandClasses } from "@zwave-js/core";
@@ -89,3 +90,20 @@ test("the Report command should reject reserved modes during parsing", async (t)
 });
 
 // TODO: add tests for getting supported features, interview, etc
+
+test("the SupportedReport command should ignore reserved bits", async (t) => {
+	const cc = (await CommandClass.parse(
+		Uint8Array.from([
+			CommandClasses["Thermostat Fan Mode"],
+			ThermostatFanModeCommand.SupportedReport,
+			0b0000_0010,
+			0b1111_0001,
+		]),
+		{ sourceNodeId: 2 } as any,
+	)) as ThermostatFanModeCCSupportedReport;
+	t.expect(cc.constructor).toBe(ThermostatFanModeCCSupportedReport);
+	t.expect(cc.supportedModes).toStrictEqual([
+		ThermostatFanMode.Low,
+		ThermostatFanMode["Left and right"],
+	]);
+});
