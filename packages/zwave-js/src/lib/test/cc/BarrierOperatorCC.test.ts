@@ -12,7 +12,7 @@ test("the SignalingCapabilitiesReport command should ignore reserved bits", asyn
 		Uint8Array.from([
 			CommandClasses["Barrier Operator"],
 			BarrierOperatorCommand.SignalingCapabilitiesReport,
-			0b1111_1110,
+			0b1111_1110, // Visual, reserved types 3 to 8
 		]),
 		{ sourceNodeId: 2 } as any,
 	)) as BarrierOperatorCCSignalingCapabilitiesReport;
