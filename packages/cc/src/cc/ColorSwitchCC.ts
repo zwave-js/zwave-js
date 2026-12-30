@@ -704,6 +704,8 @@ export class ColorSwitchCCReport extends ColorSwitchCC {
 		if (raw.payload.length >= 4) {
 			targetValue = raw.payload[2];
 			duration = Duration.parseReport(raw.payload[3]);
+			// 0xff is reserved
+			validatePayload(duration !== undefined);
 		}
 
 		return new this({

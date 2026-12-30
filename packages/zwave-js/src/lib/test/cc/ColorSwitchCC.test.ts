@@ -10,6 +10,7 @@ import {
 	ColorSwitchCCSupportedReport,
 	ColorSwitchCommand,
 	CommandClass,
+	InvalidCC,
 } from "@zwave-js/cc";
 import {
 	CommandClasses,
@@ -123,6 +124,20 @@ test("the Report command should deserialize correctly (version 3)", async (t) =>
 	t.expect(cc.targetValue).toBe(255);
 	t.expect(cc.duration!.value).toBe(1);
 	t.expect(cc.duration!.unit).toBe("seconds");
+});
+
+test("the Report command (version 3) should be discarded when the duration is reserved", async (t) => {
+	const ccData = buildCCBuffer(
+		Uint8Array.from([
+			ColorSwitchCommand.Report, // CC Command
+			ColorComponent.Red,
+			0x80, // current value
+			0xff, // target value
+			0xff, // reserved duration
+		]),
+	);
+	const cc = await CommandClass.parse(ccData, { sourceNodeId: 1 } as any);
+	t.expect(cc).toBeInstanceOf(InvalidCC);
 });
 
 test("the Set command should serialize correctly (without duration)", async (t) => {
