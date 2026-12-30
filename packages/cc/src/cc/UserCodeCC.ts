@@ -24,6 +24,7 @@ import {
 	Bytes,
 	type BytesView,
 	getEnumMemberName,
+	isEnumMember,
 	isPrintableASCII,
 	isPrintableASCIIWithWhitespace,
 	isUint8Array,
@@ -1703,7 +1704,9 @@ export class UserCodeCCCapabilitiesReport extends UserCodeCC {
 		const supportedUserIDStatuses: UserIDStatus[] = parseBitMask(
 			raw.payload.subarray(offset, offset + statusBitMaskLength),
 			UserIDStatus.Available,
-		);
+		)
+			// Reserved bits must be ignored
+			.filter((v) => isEnumMember(UserIDStatus, v));
 
 		offset += statusBitMaskLength;
 		const supportsUserCodeChecksum = !!(raw.payload[offset] & 0b100_00000);
@@ -1722,7 +1725,9 @@ export class UserCodeCCCapabilitiesReport extends UserCodeCC {
 		const supportedKeypadModes: KeypadMode[] = parseBitMask(
 			raw.payload.subarray(offset, offset + keypadModesBitMaskLength),
 			KeypadMode.Normal,
-		);
+		)
+			// Reserved bits must be ignored
+			.filter((v) => isEnumMember(KeypadMode, v));
 
 		offset += keypadModesBitMaskLength;
 
