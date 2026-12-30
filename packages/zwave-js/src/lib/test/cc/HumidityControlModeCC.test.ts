@@ -253,8 +253,8 @@ test("the SupportedReport command should ignore reserved bits", async (t) => {
 		Uint8Array.from([
 			CommandClasses["Humidity Control Mode"],
 			HumidityControlModeCommand.SupportedReport,
-			0b1111_0010,
-			0xff,
+			0b1111_0010, // Humidify, reserved modes 4 to 7
+			0xff, // reserved modes 8 to 15
 		]),
 		{ sourceNodeId: 2 } as any,
 	)) as HumidityControlModeCCSupportedReport;
