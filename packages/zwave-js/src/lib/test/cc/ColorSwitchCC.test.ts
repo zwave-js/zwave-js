@@ -254,8 +254,8 @@ test("the SupportedReport command should ignore reserved bits", async (t) => {
 		Uint8Array.from([
 			CommandClasses["Color Switch"],
 			ColorSwitchCommand.SupportedReport,
-			0b0000_0100,
-			0b1111_1110,
+			0b0000_0100, // Red
+			0b1111_1110, // reserved components 9 to 15
 		]),
 		{ sourceNodeId: 2 } as any,
 	)) as ColorSwitchCCSupportedReport;
