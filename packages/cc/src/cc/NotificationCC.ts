@@ -1641,7 +1641,9 @@ export class NotificationCCSupportedReport extends NotificationCC {
 			notificationBitMask,
 			// bit 0 is ignored, but counting still starts at 1, so the first bit must have the value 0
 			0,
-		);
+		)
+			// Bit 0 is not allocated to any notification type and must be ignored
+			.filter((type) => type !== 0);
 
 		return new this({
 			nodeId: ctx.sourceNodeId,
@@ -1726,7 +1728,9 @@ export class NotificationCCEventSupportedReport extends NotificationCC {
 			eventBitMask,
 			// In this mask, bit 0 is ignored, but counting still starts at 1, so the first bit must have the value 0
 			0,
-		);
+		)
+			// Bit 0 is not allocated to any event and must be ignored
+			.filter((event) => event !== 0);
 
 		return new this({
 			nodeId: ctx.sourceNodeId,
