@@ -19,7 +19,7 @@ import {
 	parseEnumValue,
 	validatePayload,
 } from "@zwave-js/core";
-import { Bytes, getEnumMemberName, pick } from "@zwave-js/shared";
+import { Bytes, getEnumMemberName, isEnumMember, pick } from "@zwave-js/shared";
 import { validateArgs } from "@zwave-js/transformers";
 
 import {
@@ -642,11 +642,15 @@ export class ProtectionCCSupportedReport extends ProtectionCC {
 		const supportedLocalStates: LocalProtectionState[] = parseBitMask(
 			raw.payload.subarray(1, 3),
 			LocalProtectionState.Unprotected,
-		);
+		)
+			// Reserved bits must be ignored
+			.filter((v) => isEnumMember(LocalProtectionState, v));
 		const supportedRFStates: RFProtectionState[] = parseBitMask(
 			raw.payload.subarray(3, 5),
 			RFProtectionState.Unprotected,
-		);
+		)
+			// Reserved bits must be ignored
+			.filter((v) => isEnumMember(RFProtectionState, v));
 
 		return new this({
 			nodeId: ctx.sourceNodeId,

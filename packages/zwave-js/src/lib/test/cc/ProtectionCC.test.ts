@@ -3,6 +3,7 @@ import {
 	InvalidCC,
 	LocalProtectionState,
 	ProtectionCCReport,
+	ProtectionCCSupportedReport,
 	ProtectionCommand,
 	RFProtectionState,
 } from "@zwave-js/cc";
@@ -50,4 +51,28 @@ test("the Report command should be rejected when the RF state is reserved", asyn
 		0x03,
 	);
 	t.expect(cc).toBeInstanceOf(InvalidCC);
+});
+
+test("the SupportedReport command should ignore reserved bits", async (t) => {
+	const cc = (await CommandClass.parse(
+		Uint8Array.from([
+			CommandClasses.Protection,
+			ProtectionCommand.SupportedReport,
+			0, // flags
+			0b1111_1101, // local states
+			0xff,
+			0b1111_1011, // RF states
+			0xff,
+		]),
+		{ sourceNodeId: 2 } as any,
+	)) as ProtectionCCSupportedReport;
+	t.expect(cc.constructor).toBe(ProtectionCCSupportedReport);
+	t.expect(cc.supportedLocalStates).toStrictEqual([
+		LocalProtectionState.Unprotected,
+		LocalProtectionState.NoOperationPossible,
+	]);
+	t.expect(cc.supportedRFStates).toStrictEqual([
+		RFProtectionState.Unprotected,
+		RFProtectionState.NoControl,
+	]);
 });
