@@ -196,6 +196,21 @@ test("the Report command (v2) should reject reserved target values during parsin
 	}
 });
 
+test("the Report command (v2) should reject a reserved duration during parsing", async (t) => {
+	const ccData = buildCCBuffer(
+		Uint8Array.from([
+			BinarySwitchCommand.Report, // CC Command
+			0xff, // current value
+			0x00, // target value
+			0xff, // reserved duration
+		]),
+	);
+	const cc = await CommandClass.parse(ccData, {
+		sourceNodeId: 2,
+	} as any);
+	t.expect(cc).toBeInstanceOf(InvalidCC);
+});
+
 test("deserializing an unsupported command should return an unspecified version of BinarySwitchCC", async (t) => {
 	const serializedCC = buildCCBuffer(
 		Uint8Array.from([255]), // not a valid command
