@@ -15,7 +15,7 @@ import {
 	parseEnumValue,
 	validatePayload,
 } from "@zwave-js/core";
-import { Bytes, getEnumMemberName, pick } from "@zwave-js/shared";
+import { Bytes, getEnumMemberName, isEnumMember, pick } from "@zwave-js/shared";
 import { validateArgs } from "@zwave-js/transformers";
 
 import {
@@ -547,7 +547,9 @@ export class WindowCoveringCCSupportedReport extends WindowCoveringCC {
 		const supportedParameters: WindowCoveringParameter[] = parseBitMask(
 			bitmask,
 			WindowCoveringParameter["Outbound Left (no position)"],
-		);
+		)
+			// Reserved bits must be ignored
+			.filter((v) => isEnumMember(WindowCoveringParameter, v));
 
 		return new this({
 			nodeId: ctx.sourceNodeId,
