@@ -13,10 +13,10 @@ test("the SupportedReport command should ignore reserved bits", async (t) => {
 			CommandClasses["Window Covering"],
 			WindowCoveringCommand.SupportedReport,
 			4, // bit mask length
-			0b0000_0010,
-			0,
-			0,
-			0xff,
+			0b0000_0010, // Outbound Left
+			0, // parameters 8 to 15
+			0, // parameters 16 to 23
+			0xff, // reserved parameters 24 to 31
 		]),
 		{ sourceNodeId: 2 } as any,
 	)) as WindowCoveringCCSupportedReport;
