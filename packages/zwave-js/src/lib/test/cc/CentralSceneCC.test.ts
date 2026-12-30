@@ -102,7 +102,7 @@ test("the SupportedReport command should be deserialized correctly", async (t) =
 			2, // # of scenes
 			0b1_0000_10_0, // slow refresh, 2 bytes per scene, not identical
 			0b1, // scene 1, key 1
-			0b11, // scene 1, keys 9, 10
+			0b11, // scene 1, reserved bits
 			0b10101, // scene 2, keys 1,3,5
 			0,
 		]),
@@ -116,7 +116,7 @@ test("the SupportedReport command should be deserialized correctly", async (t) =
 	t.expect(cc.supportsSlowRefresh).toBe(true);
 	t.expect(cc.supportedKeyAttributes.size).toBe(2);
 	// Key attributes start counting at 0
-	t.expect(cc.supportedKeyAttributes.get(1)).toStrictEqual([0, 8, 9]);
+	t.expect(cc.supportedKeyAttributes.get(1)).toStrictEqual([0]);
 	t.expect(cc.supportedKeyAttributes.get(2)).toStrictEqual([0, 2, 4]);
 });
 
@@ -415,4 +415,21 @@ test("refreshSceneMetadataFromConfigFile should update stored scene labels from 
 	});
 	// Other endpoints are refreshed separately
 	t.expect(valueDB.getMetadata(scene3.endpoint(1))?.label).toBe("Scene 003");
+});
+
+test("the SupportedReport command should ignore reserved bits", async (t) => {
+	const cc = (await CommandClass.parse(
+		Uint8Array.from([
+			CommandClasses["Central Scene"],
+			CentralSceneCommand.SupportedReport,
+			1, // scene count
+			0b0000_0011, // 1 bit mask byte, identical key attributes
+			0b1000_0001, // KeyPressed, reserved bit 7
+		]),
+		{ sourceNodeId: 2 } as any,
+	)) as CentralSceneCCSupportedReport;
+	t.expect(cc.constructor).toBe(CentralSceneCCSupportedReport);
+	t.expect(cc.supportedKeyAttributes.get(1)).toStrictEqual([
+		CentralSceneKeys.KeyPressed,
+	]);
 });
