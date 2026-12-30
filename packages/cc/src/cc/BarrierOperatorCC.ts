@@ -668,7 +668,9 @@ export class BarrierOperatorCCSignalingCapabilitiesReport extends BarrierOperato
 		const supportedSubsystemTypes: SubsystemType[] = parseBitMask(
 			raw.payload,
 			SubsystemType.Audible,
-		);
+		)
+			// Reserved bits must be ignored
+			.filter((v) => isEnumMember(SubsystemType, v));
 
 		return new this({
 			nodeId: ctx.sourceNodeId,
