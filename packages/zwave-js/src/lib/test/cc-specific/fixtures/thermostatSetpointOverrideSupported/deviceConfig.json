@@ -1,0 +1,29 @@
+{
+	"manufacturer": "Test Manufacturer",
+	"manufacturerId": "0x1234",
+	"label": "Test Device",
+	"description": "Thermostat that does not advertise all supported setpoint types",
+	"devices": [
+		{
+			"productType": "0x5678",
+			"productId": "0x9abc"
+		}
+	],
+	"firmwareVersion": {
+		"min": "0.0",
+		"max": "255.255"
+	},
+	"compat": {
+		"overrideQueries": {
+			"Thermostat Setpoint": [
+				{
+					"method": "getSupportedSetpointTypes",
+					"result": [
+						1, // Heating
+						7 // Furnace
+					]
+				}
+			]
+		}
+	}
+}

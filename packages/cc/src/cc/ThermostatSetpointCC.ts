@@ -43,11 +43,11 @@ import {
 	type PersistValuesContext,
 	type RefreshValuesContext,
 	type RefreshValuesOptions,
+	getEffectiveCCVersion,
 } from "../lib/CommandClass.js";
 import {
 	API,
 	CCCommand,
-	ccValueProperty,
 	ccValues,
 	commandClass,
 	expectedCCResponse,
@@ -325,6 +325,13 @@ export class ThermostatSetpointCC extends CommandClass {
 			// The specs require us to query the list of supported setpoint types anyways, even if the response is ignored
 			await api.getSupportedSetpointTypes();
 
+			// Forget the result of an earlier interview, so the values
+			// of newly supported types are stored during the scan
+			this.removeValue(
+				ctx,
+				ThermostatSetpointCCValues.supportedSetpointTypes,
+			);
+
 			// Now scan all endpoints. Each type we received a value for gets marked as supported
 			const supportedSetpointTypes: ThermostatSetpointType[] = [];
 			for (
@@ -416,6 +423,13 @@ export class ThermostatSetpointCC extends CommandClass {
 				return;
 			}
 
+			// Responses overridden by a config file are not stored automatically
+			this.setValue(
+				ctx,
+				ThermostatSetpointCCValues.supportedSetpointTypes,
+				setpointTypes,
+			);
+
 			for (const [i, type] of setpointTypes.entries()) {
 				const setpointName = getEnumMemberName(
 					ThermostatSetpointType,
@@ -458,6 +472,34 @@ maximum value: ${setpointCaps.maxValue} ${maxValueUnit}`;
 
 		// Remember that the interview is complete
 		this.setInterviewComplete(ctx, true);
+	}
+
+	/**
+	 * Returns whether values for the given setpoint type should be stored.
+	 * This is the case if the type is supported, or if the supported types are unknown.
+	 */
+	protected shouldStoreSetpoint(
+		ctx: PersistValuesContext,
+		type: ThermostatSetpointType,
+	): boolean {
+		const supportedTypes = this.getValue<readonly ThermostatSetpointType[]>(
+			ctx,
+			ThermostatSetpointCCValues.supportedSetpointTypes,
+		);
+		if (!supportedTypes?.length || supportedTypes.includes(type)) {
+			return true;
+		}
+
+		ctx.logNode(this.nodeId as number, {
+			endpoint: this.endpointIndex,
+			message: `Setpoint type ${getEnumMemberName(
+				ThermostatSetpointType,
+				type,
+			)} is not known to be supported, ignoring report...`,
+			direction: "inbound",
+			level: "verbose",
+		});
+		return false;
 	}
 
 	public async refreshValues(
@@ -642,6 +684,10 @@ export class ThermostatSetpointCCReport extends ThermostatSetpointCC {
 
 	public persistValues(ctx: PersistValuesContext): boolean {
 		if (!super.persistValues(ctx)) return false;
+
+		// Corrupted reports can contain setpoint types the node does not support.
+		// The report must not be rejected, because it can be the response to a Get command.
+		if (!this.shouldStoreSetpoint(ctx, this.type)) return true;
 
 		const scale = getScale(this.scale);
 
@@ -835,6 +881,8 @@ export class ThermostatSetpointCCCapabilitiesReport extends ThermostatSetpointCC
 	public persistValues(ctx: PersistValuesContext): boolean {
 		if (!super.persistValues(ctx)) return false;
 
+		if (!this.shouldStoreSetpoint(ctx, this.type)) return true;
+
 		// Predefine the metadata
 		const setpointValue = ThermostatSetpointCCValues.setpoint(this.type);
 		this.setMetadata(ctx, setpointValue, {
@@ -933,10 +981,6 @@ export interface ThermostatSetpointCCSupportedReportOptions {
 }
 
 @CCCommand(ThermostatSetpointCommand.SupportedReport)
-@ccValueProperty(
-	"supportedSetpointTypes",
-	ThermostatSetpointCCValues.supportedSetpointTypes,
-)
 export class ThermostatSetpointCCSupportedReport extends ThermostatSetpointCC {
 	public constructor(
 		options: WithAddress<ThermostatSetpointCCSupportedReportOptions>,
@@ -971,6 +1015,21 @@ export class ThermostatSetpointCCSupportedReport extends ThermostatSetpointCC {
 			nodeId: ctx.sourceNodeId,
 			supportedSetpointTypes,
 		});
+	}
+
+	public persistValues(ctx: PersistValuesContext): boolean {
+		if (!super.persistValues(ctx)) return false;
+
+		// The bitmask is ambiguous in V1 and V2, where the interview
+		// determines the supported types by requesting each one
+		if (getEffectiveCCVersion(ctx, this) >= 3) {
+			this.setValue(
+				ctx,
+				ThermostatSetpointCCValues.supportedSetpointTypes,
+				this.supportedSetpointTypes,
+			);
+		}
+		return true;
 	}
 
 	public readonly supportedSetpointTypes: readonly ThermostatSetpointType[];
