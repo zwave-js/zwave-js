@@ -248,3 +248,17 @@ test("the setValue API verifies that targetColor isn't set with non-numeric keys
 		},
 	);
 });
+
+test("the SupportedReport command should ignore reserved bits", async (t) => {
+	const cc = (await CommandClass.parse(
+		Uint8Array.from([
+			CommandClasses["Color Switch"],
+			ColorSwitchCommand.SupportedReport,
+			0b0000_0100,
+			0b1111_1110,
+		]),
+		{ sourceNodeId: 2 } as any,
+	)) as ColorSwitchCCSupportedReport;
+	t.expect(cc.constructor).toBe(ColorSwitchCCSupportedReport);
+	t.expect(cc.supportedColorComponents).toStrictEqual([ColorComponent.Red]);
+});
