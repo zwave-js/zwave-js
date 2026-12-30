@@ -378,13 +378,14 @@ export class BinarySwitchCCReport extends BinarySwitchCC {
 		ctx: CCParsingContext,
 	): BinarySwitchCCReport {
 		validatePayload(raw.payload.length >= 1);
-		const currentValue: MaybeUnknown<boolean> | undefined =
-			parseMaybeBoolean(raw.payload[0]);
+		const currentValue = parseMaybeBoolean(raw.payload[0]);
+		validatePayload(currentValue !== undefined);
 		let targetValue: MaybeUnknown<boolean> | undefined;
 		let duration: Duration | undefined;
 
 		if (raw.payload.length >= 3) {
 			targetValue = parseMaybeBoolean(raw.payload[1]);
+			validatePayload(targetValue !== undefined);
 			duration = Duration.parseReport(raw.payload[2]);
 		}
 

@@ -5,11 +5,13 @@ import {
 	BinarySwitchCCSet,
 	BinarySwitchCommand,
 	CommandClass,
+	InvalidCC,
 } from "@zwave-js/cc";
 import {
 	CommandClasses,
 	Duration,
 	type GetSupportedCCVersion,
+	UNKNOWN_STATE,
 } from "@zwave-js/core";
 import { Bytes } from "@zwave-js/shared";
 import { test } from "vitest";
@@ -112,6 +114,86 @@ test("the Report command (v2) should be deserialized correctly", async (t) => {
 	t.expect(cc.targetValue).toBe(false);
 	t.expect(cc.duration!.unit).toBe("seconds");
 	t.expect(cc.duration!.value).toBe(1);
+});
+
+test("the Report command should accept all defined current values", async (t) => {
+	for (const [value, expected] of [
+		[0x00, false],
+		[0xfe, UNKNOWN_STATE],
+		[0xff, true],
+	] as const) {
+		const ccData = buildCCBuffer(
+			Uint8Array.from([BinarySwitchCommand.Report, value]),
+		);
+		const cc = (await CommandClass.parse(ccData, {
+			sourceNodeId: 2,
+		} as any)) as BinarySwitchCCReport;
+		t.expect(cc.constructor).toBe(BinarySwitchCCReport);
+		t.expect(cc.currentValue).toBe(expected);
+	}
+});
+
+test("the Report command (v1) should reject reserved current values during parsing", async (t) => {
+	for (const value of [0x01, 0x63, 0xfd]) {
+		const ccData = buildCCBuffer(
+			Uint8Array.from([BinarySwitchCommand.Report, value]),
+		);
+		const cc = await CommandClass.parse(ccData, {
+			sourceNodeId: 2,
+		} as any);
+		t.expect(cc).toBeInstanceOf(InvalidCC);
+	}
+});
+
+test("the Report command (v2) should reject reserved current values during parsing", async (t) => {
+	for (const value of [0x01, 0x63, 0xfd]) {
+		const ccData = buildCCBuffer(
+			Uint8Array.from([
+				BinarySwitchCommand.Report, // CC Command
+				value, // current value
+				0x00, // target value
+				1, // duration
+			]),
+		);
+		const cc = await CommandClass.parse(ccData, {
+			sourceNodeId: 2,
+		} as any);
+		t.expect(cc).toBeInstanceOf(InvalidCC);
+	}
+});
+
+test("the Report command (v2) should accept an unknown target value", async (t) => {
+	const ccData = buildCCBuffer(
+		Uint8Array.from([
+			BinarySwitchCommand.Report, // CC Command
+			0xff, // current value
+			0xfe, // target value
+			1, // duration
+		]),
+	);
+	const cc = (await CommandClass.parse(ccData, {
+		sourceNodeId: 2,
+	} as any)) as BinarySwitchCCReport;
+	t.expect(cc.constructor).toBe(BinarySwitchCCReport);
+	t.expect(cc.currentValue).toBe(true);
+	t.expect(cc.targetValue).toBe(UNKNOWN_STATE);
+});
+
+test("the Report command (v2) should reject reserved target values during parsing", async (t) => {
+	for (const value of [0x01, 0x63, 0xfd]) {
+		const ccData = buildCCBuffer(
+			Uint8Array.from([
+				BinarySwitchCommand.Report, // CC Command
+				0xff, // current value
+				value, // target value
+				1, // duration
+			]),
+		);
+		const cc = await CommandClass.parse(ccData, {
+			sourceNodeId: 2,
+		} as any);
+		t.expect(cc).toBeInstanceOf(InvalidCC);
+	}
 });
 
 test("deserializing an unsupported command should return an unspecified version of BinarySwitchCC", async (t) => {
