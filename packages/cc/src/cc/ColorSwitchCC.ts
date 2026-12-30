@@ -627,7 +627,9 @@ export class ColorSwitchCCSupportedReport extends ColorSwitchCC {
 		const supportedColorComponents: ColorComponent[] = parseBitMask(
 			raw.payload.subarray(0, 2),
 			ColorComponent["Warm White"],
-		);
+		)
+			// Reserved bits must be ignored
+			.filter((v) => isEnumMember(ColorComponent, v));
 
 		return new this({
 			nodeId: ctx.sourceNodeId,
