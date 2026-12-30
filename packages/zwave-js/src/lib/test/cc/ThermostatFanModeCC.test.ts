@@ -1,5 +1,6 @@
 import {
 	CommandClass,
+	InvalidCC,
 	ThermostatFanMode,
 	ThermostatFanModeCCGet,
 	ThermostatFanModeCCReport,
@@ -73,6 +74,18 @@ test("the Report command should be deserialized correctly", async (t) => {
 
 	t.expect(cc.mode).toBe(ThermostatFanMode["Auto high"]);
 	t.expect(cc.off).toBe(true);
+});
+
+test("the Report command should reject reserved modes during parsing", async (t) => {
+	for (const value of [0x0c, 0x0d, 0x0e, 0x0f]) {
+		const ccData = buildCCBuffer(
+			Uint8Array.from([ThermostatFanModeCommand.Report, value]),
+		);
+		const cc = await CommandClass.parse(ccData, {
+			sourceNodeId: 5,
+		} as any);
+		t.expect(cc).toBeInstanceOf(InvalidCC);
+	}
 });
 
 // TODO: add tests for getting supported features, interview, etc

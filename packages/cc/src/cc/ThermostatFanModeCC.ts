@@ -14,6 +14,7 @@ import {
 	logList,
 	logText,
 	parseBitMask,
+	parseEnumValue,
 	supervisedCommandSucceeded,
 	validatePayload,
 } from "@zwave-js/core";
@@ -375,7 +376,7 @@ export class ThermostatFanModeCCReport extends ThermostatFanModeCC {
 		ctx: CCParsingContext,
 	): ThermostatFanModeCCReport {
 		validatePayload(raw.payload.length >= 1);
-		const mode: ThermostatFanMode = raw.payload[0] & 0b1111;
+		const mode = parseEnumValue(ThermostatFanMode, raw.payload[0] & 0b1111);
 		// V3+
 		const off = !!(raw.payload[0] & 0b1000_0000);
 
