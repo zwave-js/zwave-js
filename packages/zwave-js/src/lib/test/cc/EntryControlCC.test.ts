@@ -177,3 +177,32 @@ test("the KeySupportedReport command should be deserialize correctly", async (t)
 
 	t.expect(cc.supportedKeys).toStrictEqual([1, 3, 4, 6]);
 });
+
+test("the EventSupportedReport command should ignore reserved bits", async (t) => {
+	const cc = (await CommandClass.parse(
+		Uint8Array.from([
+			CommandClasses["Entry Control"],
+			EntryControlCommand.EventSupportedReport,
+			1, // data types bit mask length
+			0b1111_0101, // None, ASCII, reserved data types 4 to 7
+			4, // event types bit mask length
+			0b0000_0100, // Enter
+			0, // event types 8 to 15
+			0, // event types 16 to 23
+			0b1111_1100, // reserved event types 26 to 31
+			1, // min. key cache size
+			32, // max. key cache size
+			1, // min. key cache timeout
+			10, // max. key cache timeout
+		]),
+		{ sourceNodeId: 2 } as any,
+	)) as EntryControlCCEventSupportedReport;
+	t.expect(cc.constructor).toBe(EntryControlCCEventSupportedReport);
+	t.expect(cc.supportedDataTypes).toStrictEqual([
+		EntryControlDataTypes.None,
+		EntryControlDataTypes.ASCII,
+	]);
+	t.expect(cc.supportedEventTypes).toStrictEqual([
+		EntryControlEventTypes.Enter,
+	]);
+});

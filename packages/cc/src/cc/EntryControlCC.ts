@@ -20,6 +20,7 @@ import {
 	Bytes,
 	type BytesView,
 	buffer2hex,
+	isEnumMember,
 	stripControlCharacters,
 	pick,
 } from "@zwave-js/shared";
@@ -619,7 +620,9 @@ export class EntryControlCCEventSupportedReport extends EntryControlCC {
 		const supportedDataTypes: EntryControlDataTypes[] = parseBitMask(
 			raw.payload.subarray(offset, offset + dataTypeLength),
 			EntryControlDataTypes.None,
-		);
+		)
+			// Reserved bits must be ignored
+			.filter((v) => isEnumMember(EntryControlDataTypes, v));
 		offset += dataTypeLength;
 		validatePayload(raw.payload.length >= offset + 1);
 		const eventTypeLength = raw.payload[offset] & 0b11111;
@@ -628,7 +631,9 @@ export class EntryControlCCEventSupportedReport extends EntryControlCC {
 		const supportedEventTypes: EntryControlEventTypes[] = parseBitMask(
 			raw.payload.subarray(offset, offset + eventTypeLength),
 			EntryControlEventTypes.Caching,
-		);
+		)
+			// Reserved bits must be ignored
+			.filter((v) => isEnumMember(EntryControlEventTypes, v));
 		offset += eventTypeLength;
 		validatePayload(raw.payload.length >= offset + 4);
 		const minKeyCacheSize = raw.payload[offset];
