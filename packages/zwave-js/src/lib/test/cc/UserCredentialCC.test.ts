@@ -1,6 +1,7 @@
 import {
 	CommandClass,
 	InvalidCC,
+	UserCredentialAssociationStatus,
 	UserCredentialCCAdminPinCodeReport,
 	UserCredentialCCAssociationReport,
 	UserCredentialCCCredentialLearnReport,
@@ -220,9 +221,15 @@ test("a Credential Learn Report with a reserved status is invalid", async (t) =>
 });
 
 test("a User Credential Association Report with a defined status is accepted", async (t) => {
-	const cc = await parse(associationReport(0x05));
+	const cc = await parse(
+		associationReport(
+			UserCredentialAssociationStatus.DestinationUserIdNonexistent,
+		),
+	);
 	t.expect(cc).toBeInstanceOf(UserCredentialCCAssociationReport);
-	t.expect((cc as UserCredentialCCAssociationReport).status).toBe(0x05);
+	t.expect((cc as UserCredentialCCAssociationReport).status).toBe(
+		UserCredentialAssociationStatus.DestinationUserIdNonexistent,
+	);
 });
 
 test("a User Credential Association Report with a reserved status is invalid", async (t) => {

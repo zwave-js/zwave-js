@@ -19,7 +19,6 @@ import {
 	Bytes,
 	stripControlCharacters,
 	getEnumMemberName,
-	num2hex,
 	pick,
 	stringToUint8ArrayUTF16BE,
 	uint8ArrayToStringUTF16BE,
@@ -48,6 +47,7 @@ import {
 } from "../lib/CommandClassDecorators.js";
 import {
 	UserCredentialAdminCodeOperationResult,
+	UserCredentialAssociationStatus,
 	type UserCredentialCapability,
 	UserCredentialCommand,
 	UserCredentialCredentialReportType,
@@ -3380,7 +3380,7 @@ export interface UserCredentialCCAssociationReportOptions {
 	credentialType: UserCredentialType;
 	credentialSlot: number;
 	destinationUserId: number;
-	status: number;
+	status: UserCredentialAssociationStatus;
 }
 
 @CCCommand(UserCredentialCommand.UserCredentialAssociationReport)
@@ -3403,10 +3403,10 @@ export class UserCredentialCCAssociationReport extends UserCredentialCC {
 		const credentialType: UserCredentialType = raw.payload[0];
 		const credentialSlot = raw.payload.readUInt16BE(1);
 		const destinationUserId = raw.payload.readUInt16BE(3);
-		const status = raw.payload[5];
-		validatePayload.withReason(
-			`Unknown association status ${num2hex(status)} or corrupted data`,
-		)(status <= 0x05);
+		const status = parseEnumValue(
+			UserCredentialAssociationStatus,
+			raw.payload[5],
+		);
 
 		return new this({
 			nodeId: ctx.sourceNodeId,
@@ -3420,7 +3420,7 @@ export class UserCredentialCCAssociationReport extends UserCredentialCC {
 	public readonly credentialType: UserCredentialType;
 	public readonly credentialSlot: number;
 	public readonly destinationUserId: number;
-	public readonly status: number;
+	public readonly status: UserCredentialAssociationStatus;
 
 	public serialize(ctx: CCEncodingContext): Promise<Bytes> {
 		this.payload = Bytes.alloc(6);
@@ -3435,7 +3435,7 @@ export class UserCredentialCCAssociationReport extends UserCredentialCC {
 		if (!super.persistValues(ctx)) return false;
 
 		if (
-			this.status !== 0
+			this.status !== UserCredentialAssociationStatus.Success
 			|| this.credentialType === UserCredentialType.None
 			|| this.credentialSlot === 0
 		) {
@@ -3464,7 +3464,10 @@ export class UserCredentialCCAssociationReport extends UserCredentialCC {
 				),
 				"credential slot": this.credentialSlot,
 				"destination user ID": this.destinationUserId,
-				status: this.status,
+				status: getEnumMemberName(
+					UserCredentialAssociationStatus,
+					this.status,
+				),
 			},
 		};
 	}
