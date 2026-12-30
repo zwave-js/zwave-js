@@ -13,8 +13,8 @@ test("the SupportedReport command should ignore reserved bits", async (t) => {
 			CommandClasses["Alarm Sensor"],
 			AlarmSensorCommand.SupportedReport,
 			2, // bit mask length
-			0b1100_0010,
-			0xff,
+			0b1100_0010, // Smoke, reserved types 6 and 7
+			0xff, // reserved types 8 to 15
 		]),
 		{ sourceNodeId: 2 } as any,
 	)) as AlarmSensorCCSupportedReport;
