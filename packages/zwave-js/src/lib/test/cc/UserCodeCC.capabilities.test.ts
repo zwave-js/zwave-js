@@ -14,9 +14,9 @@ test("the CapabilitiesReport command should ignore reserved bits", async (t) => 
 			CommandClasses["User Code"],
 			UserCodeCommand.CapabilitiesReport,
 			1, // user ID status bit mask length
-			0b1110_0111,
+			0b1110_0111, // Available, Enabled, Disabled, reserved statuses 5 to 7
 			1, // keypad modes bit mask length
-			0b1111_0011,
+			0b1111_0011, // Normal, Vacation, reserved modes 4 to 7
 			0, // supported keys bit mask length
 		]),
 		{ sourceNodeId: 2 } as any,
