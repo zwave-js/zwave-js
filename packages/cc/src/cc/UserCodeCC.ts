@@ -17,6 +17,7 @@ import {
 	enumValuesToMetadataStates,
 	logList,
 	parseBitMask,
+	parseEnumValue,
 	supervisedCommandSucceeded,
 	validatePayload,
 } from "@zwave-js/core";
@@ -81,7 +82,7 @@ function parseExtendedUserCode(payload: Bytes): {
 } {
 	validatePayload(payload.length >= 4);
 	const userId = payload.readUInt16BE(0);
-	const status: UserIDStatus = payload[2];
+	const status = parseEnumValue(UserIDStatus, payload[2]);
 	const codeLength = payload[3] & 0b1111;
 	validatePayload(payload.length >= 4 + codeLength);
 	const code = payload.subarray(4, 4 + codeLength).toString("ascii");
@@ -1445,7 +1446,7 @@ export class UserCodeCCReport
 	public static from(raw: CCRaw, ctx: CCParsingContext): UserCodeCCReport {
 		validatePayload(raw.payload.length >= 2);
 		const userId = raw.payload[0];
-		const userIdStatus: UserIDStatus = raw.payload[1];
+		const userIdStatus = parseEnumValue(UserIDStatus, raw.payload[1]);
 		let userCode: string | Bytes;
 
 		if (
@@ -1903,7 +1904,7 @@ export class UserCodeCCKeypadModeReport extends UserCodeCC {
 		ctx: CCParsingContext,
 	): UserCodeCCKeypadModeReport {
 		validatePayload(raw.payload.length >= 1);
-		const keypadMode: KeypadMode = raw.payload[0];
+		const keypadMode = parseEnumValue(KeypadMode, raw.payload[0]);
 
 		return new this({
 			nodeId: ctx.sourceNodeId,
