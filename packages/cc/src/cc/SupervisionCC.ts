@@ -294,9 +294,9 @@ export class SupervisionCCReport extends SupervisionCC {
 		const status = parseEnumValue(SupervisionStatus, raw.payload[1]);
 
 		if (status === SupervisionStatus.Working) {
-			const duration =
-				Duration.parseReport(raw.payload[2])
-				?? new Duration(0, "seconds");
+			// 0xff is reserved
+			validatePayload(raw.payload[2] !== 0xff);
+			const duration = Duration.parseReport(raw.payload[2])!;
 			return new this({
 				nodeId: ctx.sourceNodeId,
 				moreUpdatesFollow,
