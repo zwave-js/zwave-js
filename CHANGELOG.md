@@ -4,6 +4,11 @@
 <!--
 	Add placeholder for next release with `wip` snippet
 -->
+## __WORK IN PROGRESS__
+### Bugfixes
+* Support IPv6 addresses in `tcp://` and `esphome://` paths (#9690)
+* Discard reports with reserved values and ignore reserved bits in 34 CCs (#9663 to #9688, #9692, #9694, #9697 to #9716, #9718)
+
 ## 15.34.2 (2026-12-28)
 This release focuses on performance improvements, particularly for speeding up the startup in networks with many devices.
 Users with upwards of 100 devices should see significantly faster startup times.
