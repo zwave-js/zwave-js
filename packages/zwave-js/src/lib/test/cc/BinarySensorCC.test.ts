@@ -148,8 +148,8 @@ test("the SupportedReport command should ignore reserved bits", async (t) => {
 		Uint8Array.from([
 			CommandClasses["Binary Sensor"],
 			BinarySensorCommand.SupportedReport,
-			0b0000_0101,
-			0b1100_0000,
+			0b0000_0101, // reserved type 0, Smoke
+			0b1100_0000, // reserved types 14 and 15
 		]),
 		{ sourceNodeId: 2 } as any,
 	)) as BinarySensorCCSupportedReport;
