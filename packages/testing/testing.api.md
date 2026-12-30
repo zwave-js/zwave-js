@@ -350,6 +350,7 @@ export class MockController {
     homeId: number;
     // (undocumented)
     readonly mockPort: MockPort;
+    networkToJoin: MockNetworkToJoin | undefined;
     nodePendingInclusion: NodePendingInclusion | undefined;
     // (undocumented)
     get nodes(): ReadonlyMap<number, MockNode>;
@@ -490,6 +491,20 @@ export interface MockEndpointOptions {
     index: number;
     // (undocumented)
     node: MockNode;
+}
+
+// Warning: (ae-missing-release-tag) "MockNetworkToJoin" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public (undocumented)
+export interface MockNetworkToJoin {
+    assignedNodeId: number;
+    grantedKeys?: SecurityClass[];
+    // (undocumented)
+    homeId: number;
+    includingNode: PendingMockNodeOptions;
+    includingNodeIsSIS?: boolean;
+    requestPIN?: () => string | Promise<string>;
+    securityKeys?: MockControllerOptions["securityKeys"];
 }
 
 // Warning: (ae-missing-release-tag) "MockNode" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
@@ -687,9 +702,7 @@ export interface NodeNamingAndLocationCCCapabilities {
 // Warning: (ae-missing-release-tag) "NodePendingInclusion" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
-export type NodePendingInclusion = Omit<MockNodeOptions, "controller"> & {
-    setup?: (node: MockNode) => void;
-};
+export type NodePendingInclusion = PendingMockNodeOptions;
 
 // Warning: (ae-missing-release-tag) "NotificationCCCapabilities" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
@@ -707,6 +720,13 @@ export interface NotificationCCCapabilities {
 export type PartialCCCapabilities<T extends CommandClasses = CommandClasses> = T | ({
     ccId: T;
 } & Partial<CommandClassInfo> & Partial<CCIdToCapabilities<T>>);
+
+// Warning: (ae-missing-release-tag) "PendingMockNodeOptions" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public
+export type PendingMockNodeOptions = Omit<MockNodeOptions, "controller"> & {
+    setup?: (node: MockNode) => void;
+};
 
 // Warning: (ae-missing-release-tag) "ScheduleEntryLockCCCapabilities" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //

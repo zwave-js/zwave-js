@@ -9279,9 +9279,7 @@ export type HumidityControlSetpointMetadata = ValueMetadata & {
 // @public (undocumented)
 export enum HumidityControlSetpointType {
     // (undocumented)
-    "De-humidifier" = 2,
-    // (undocumented)
-    "N/A" = 0,// CC v1
+    "De-humidifier" = 2,// CC v1
     // (undocumented)
     Auto = 3,// CC v1
     // (undocumented)
@@ -19710,6 +19708,7 @@ export class ThermostatSetpointCC extends CommandClass {
     interview(ctx: InterviewContext): Promise<void>;
     // (undocumented)
     refreshValues(ctx: RefreshValuesContext, options?: RefreshValuesOptions): Promise<void>;
+    protected shouldStoreSetpoint(ctx: PersistValuesContext, type: ThermostatSetpointType): boolean;
     // (undocumented)
     translatePropertyKey(ctx: GetValueDB, property: string | number, propertyKey: string | number): string | undefined;
 }
@@ -19884,6 +19883,8 @@ export class ThermostatSetpointCCSupportedReport extends ThermostatSetpointCC {
     constructor(options: WithAddress<ThermostatSetpointCCSupportedReportOptions>);
     // (undocumented)
     static from(raw: CCRaw, ctx: CCParsingContext): ThermostatSetpointCCSupportedReport;
+    // (undocumented)
+    persistValues(ctx: PersistValuesContext): boolean;
     // (undocumented)
     serialize(ctx: CCEncodingContext): Promise<Bytes>;
     // (undocumented)
@@ -21512,6 +21513,24 @@ export enum UserCredentialAdminCodeOperationResult {
     UnspecifiedNodeError = 15
 }
 
+// Warning: (ae-missing-release-tag) "UserCredentialAssociationStatus" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public (undocumented)
+export enum UserCredentialAssociationStatus {
+    // (undocumented)
+    CredentialSlotEmpty = 3,
+    // (undocumented)
+    CredentialSlotInvalid = 2,
+    // (undocumented)
+    CredentialTypeInvalid = 1,
+    // (undocumented)
+    DestinationUserIdInvalid = 4,
+    // (undocumented)
+    DestinationUserIdNonexistent = 5,
+    // (undocumented)
+    Success = 0
+}
+
 // Warning: (ae-missing-release-tag) "UserCredentialCapability" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
@@ -21655,7 +21674,7 @@ export class UserCredentialCCAssociationReport extends UserCredentialCC {
     // (undocumented)
     serialize(ctx: CCEncodingContext): Promise<Bytes>;
     // (undocumented)
-    readonly status: number;
+    readonly status: UserCredentialAssociationStatus;
     // (undocumented)
     toLogEntry(ctx?: GetValueDB): MessageOrCCLogEntry;
 }
@@ -21671,7 +21690,7 @@ export interface UserCredentialCCAssociationReportOptions {
     // (undocumented)
     destinationUserId: number;
     // (undocumented)
-    status: number;
+    status: UserCredentialAssociationStatus;
 }
 
 // Warning: (ae-missing-release-tag) "UserCredentialCCAssociationSet" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
@@ -25970,8 +25989,8 @@ export enum ZWaveProtocolCommand {
 
 // Warnings were encountered during analysis:
 //
-// src_gen/cc/TransportServiceCC.ts:21:5 - (ae-unresolved-link) The @link reference could not be resolved: The package "@zwave-js/cc" does not have an export "RELAXED_TIMING_THRESHOLD"
-// src_gen/cc/TransportServiceCC.ts:23:5 - (ae-unresolved-link) The @link reference could not be resolved: The package "@zwave-js/cc" does not have an export "RELAXED_TIMING_THRESHOLD"
+// src_gen/cc/TransportServiceCC.ts:37:2 - (ae-unresolved-link) The @link reference could not be resolved: The package "@zwave-js/cc" does not have an export "RELAXED_TIMING_THRESHOLD"
+// src_gen/cc/TransportServiceCC.ts:39:2 - (ae-unresolved-link) The @link reference could not be resolved: The package "@zwave-js/cc" does not have an export "RELAXED_TIMING_THRESHOLD"
 // src_gen/cc/_CCValues.generated.ts:2681:17 - (ae-forgotten-export) The symbol "shouldAutoCreateAutoRelockConfigValue" needs to be exported by the entry point index.d.ts
 // src_gen/cc/_CCValues.generated.ts:2744:17 - (ae-forgotten-export) The symbol "shouldAutoCreateHoldAndReleaseConfigValue" needs to be exported by the entry point index.d.ts
 // src_gen/cc/_CCValues.generated.ts:2807:17 - (ae-forgotten-export) The symbol "shouldAutoCreateTwistAssistConfigValue" needs to be exported by the entry point index.d.ts

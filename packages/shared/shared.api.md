@@ -634,6 +634,11 @@ export function stripControlCharacters(str: string, options?: {
     keepNewlines?: boolean;
 }): string;
 
+// Warning: (ae-missing-release-tag) "stripURLSecrets" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public
+export function stripURLSecrets(str: string): string;
+
 // Warning: (ae-missing-release-tag) "sum" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
