@@ -1637,11 +1637,9 @@ export class NotificationCCSupportedReport extends NotificationCC {
 			1,
 			1 + numBitMaskBytes,
 		);
-		const supportedNotificationTypes = parseBitMask(
-			notificationBitMask,
-			// bit 0 is ignored, but counting still starts at 1, so the first bit must have the value 0
-			0,
-		);
+		const supportedNotificationTypes = parseBitMask(notificationBitMask, 0)
+			// Bit 0 is not allocated to any notification type and must be ignored
+			.filter((type) => type !== 0);
 
 		return new this({
 			nodeId: ctx.sourceNodeId,
@@ -1722,11 +1720,9 @@ export class NotificationCCEventSupportedReport extends NotificationCC {
 
 		validatePayload(raw.payload.length >= 2 + numBitMaskBytes);
 		const eventBitMask = raw.payload.subarray(2, 2 + numBitMaskBytes);
-		const supportedEvents = parseBitMask(
-			eventBitMask,
-			// In this mask, bit 0 is ignored, but counting still starts at 1, so the first bit must have the value 0
-			0,
-		);
+		const supportedEvents = parseBitMask(eventBitMask, 0)
+			// Bit 0 is not allocated to any event and must be ignored
+			.filter((event) => event !== 0);
 
 		return new this({
 			nodeId: ctx.sourceNodeId,
