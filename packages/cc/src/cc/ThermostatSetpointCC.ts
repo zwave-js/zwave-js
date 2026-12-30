@@ -186,41 +186,12 @@ export class ThermostatSetpointCCAPI extends CCAPI {
 		if (!response) return;
 		if (response.type !== ThermostatSetpointType["N/A"]) {
 			// This is a supported setpoint
-			this.rememberSupportedSetpoint(response);
-
 			const scale = getScale(response.scale);
 			return {
 				value: response.value,
 				scale,
 			};
 		}
-	}
-
-	/**
-	 * Marks the setpoint type in the response to a Get command as supported and
-	 * stores its value, if the type was considered unsupported before.
-	 */
-	private rememberSupportedSetpoint(
-		response: ThermostatSetpointCCReport,
-	): void {
-		const valueDB = this.tryGetValueDB();
-		if (!valueDB) return;
-
-		const supportedTypesId =
-			ThermostatSetpointCCValues.supportedSetpointTypes.endpoint(
-				this.endpoint.index,
-			);
-		const supportedTypes =
-			valueDB.getValue<readonly ThermostatSetpointType[]>(
-				supportedTypesId,
-			);
-		// All reports are accepted while the supported types are unknown
-		if (!supportedTypes?.length) return;
-		if (supportedTypes.includes(response.type)) return;
-
-		valueDB.setValue(supportedTypesId, [...supportedTypes, response.type]);
-		// The value was ignored when the report was received
-		response.storeSetpoint(this.host);
 	}
 
 	@validateArgs()
@@ -351,6 +322,13 @@ export class ThermostatSetpointCC extends CommandClass {
 
 			// The specs require us to query the list of supported setpoint types anyways, even if the response is ignored
 			await api.getSupportedSetpointTypes();
+
+			// Forget the result of an earlier interview, so the values
+			// of newly supported types are stored during the scan
+			this.removeValue(
+				ctx,
+				ThermostatSetpointCCValues.supportedSetpointTypes,
+			);
 
 			// Now scan all endpoints. Each type we received a value for gets marked as supported
 			const supportedSetpointTypes: ThermostatSetpointType[] = [];
@@ -701,14 +679,8 @@ export class ThermostatSetpointCCReport extends ThermostatSetpointCC {
 
 		// Corrupted reports can contain setpoint types the node does not support.
 		// The report must not be rejected, because it can be the response to a Get command.
-		if (this.shouldStoreSetpoint(ctx, this.type)) {
-			this.storeSetpoint(ctx);
-		}
-		return true;
-	}
+		if (!this.shouldStoreSetpoint(ctx, this.type)) return true;
 
-	/** Stores the reported setpoint, even if its type is not known to be supported */
-	public storeSetpoint(ctx: GetValueDB): void {
 		const scale = getScale(this.scale);
 
 		const setpointValue = ThermostatSetpointCCValues.setpoint(this.type);
@@ -732,6 +704,7 @@ export class ThermostatSetpointCCReport extends ThermostatSetpointCC {
 			ThermostatSetpointCCValues.setpointScale(this.type),
 			scale.key,
 		);
+		return true;
 	}
 
 	public type: ThermostatSetpointType;

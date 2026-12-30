@@ -176,7 +176,7 @@ integrationTest(
 );
 
 integrationTest(
-	"Thermostat Setpoint CC V3: reports for unsupported types are ignored until the node answers a request for them",
+	"Thermostat Setpoint CC V3: reports for unsupported types are ignored, but can be requested manually",
 	{
 		// debug: true,
 
@@ -215,13 +215,10 @@ integrationTest(
 				"Thermostat Setpoint"
 			].get(ThermostatSetpointType.Furnace);
 			t.expect(response?.value).toBe(25);
-			t.expect(node.getValue(furnace)).toBe(25);
-
-			await sendReport(
-				mockNode,
-				createReport(node, ThermostatSetpointType.Furnace, 26),
-			);
-			t.expect(node.getValue(furnace)).toBe(26);
+			t.expect(node.getValue(furnace)).toBeUndefined();
+			t.expect(node.getValue(supportedTypesId)).toStrictEqual([
+				ThermostatSetpointType.Heating,
+			]);
 		},
 	},
 );
