@@ -387,6 +387,8 @@ export class BinarySwitchCCReport extends BinarySwitchCC {
 			targetValue = parseMaybeBoolean(raw.payload[1]);
 			validatePayload(targetValue !== undefined);
 			duration = Duration.parseReport(raw.payload[2]);
+			// 0xff is reserved
+			validatePayload(duration !== undefined);
 		}
 
 		return new this({
