@@ -16,6 +16,7 @@ import {
 	logList,
 	logText,
 	parseBitMask,
+	parseEnumValue,
 	validatePayload,
 } from "@zwave-js/core";
 import { Bytes, getEnumMemberName, pick } from "@zwave-js/shared";
@@ -555,10 +556,13 @@ export class ProtectionCCReport extends ProtectionCC {
 
 	public static from(raw: CCRaw, ctx: CCParsingContext): ProtectionCCReport {
 		validatePayload(raw.payload.length >= 1);
-		const local: LocalProtectionState = raw.payload[0] & 0b1111;
+		const local = parseEnumValue(
+			LocalProtectionState,
+			raw.payload[0] & 0b1111,
+		);
 		let rf: RFProtectionState | undefined;
 		if (raw.payload.length >= 2) {
-			rf = raw.payload[1] & 0b1111;
+			rf = parseEnumValue(RFProtectionState, raw.payload[1] & 0b1111);
 		}
 
 		return new this({
