@@ -21,7 +21,7 @@ import {
 	supervisedCommandSucceeded,
 	validatePayload,
 } from "@zwave-js/core";
-import { Bytes, getEnumMemberName, pick } from "@zwave-js/shared";
+import { Bytes, getEnumMemberName, isEnumMember, pick } from "@zwave-js/shared";
 import { validateArgs } from "@zwave-js/transformers";
 import { isArray } from "alcalzone-shared/typeguards";
 
@@ -1476,7 +1476,9 @@ export class DoorLockCCCapabilitiesReport extends DoorLockCC {
 			raw.payload.subarray(offset, offset + bitMaskLength),
 			// bit 0 is reserved, bitmask starts at 1
 			0,
-		);
+		)
+			// Reserved bits must be ignored
+			.filter((v) => isEnumMember(DoorLockOperationType, v));
 		offset += bitMaskLength;
 		// parse variable length door lock mode list
 		const listLength = raw.payload[offset];
