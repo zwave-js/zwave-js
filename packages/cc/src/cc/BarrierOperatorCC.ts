@@ -566,6 +566,9 @@ export class BarrierOperatorCCReport extends BarrierOperatorCC {
 		validatePayload(raw.payload.length >= 1);
 		// The payload byte encodes information about the state and position in a single value
 		const payloadValue = raw.payload[0];
+		validatePayload.withReason(`Invalid barrier state ${payloadValue}`)(
+			payloadValue <= 99 || payloadValue >= BarrierState.Closing,
+		);
 		let position: MaybeUnknown<number>;
 		if (payloadValue <= 99) {
 			// known position
@@ -578,19 +581,16 @@ export class BarrierOperatorCCReport extends BarrierOperatorCC {
 			position = UNKNOWN_STATE;
 		}
 
-		let currentState: MaybeUnknown<BarrierState>;
+		let currentState: BarrierState;
 		if (
 			payloadValue === BarrierState.Closed
 			|| payloadValue >= BarrierState.Closing
 		) {
 			// predefined states
 			currentState = payloadValue;
-		} else if (payloadValue > 0 && payloadValue <= 99) {
+		} else {
 			// stopped at exact position
 			currentState = BarrierState.Stopped;
-		} else {
-			// invalid value, assume unknown
-			currentState = UNKNOWN_STATE;
 		}
 
 		return new this({
