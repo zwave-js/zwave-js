@@ -7,6 +7,7 @@ import {
 	HumidityControlModeCCSupportedGet,
 	HumidityControlModeCCSupportedReport,
 	HumidityControlModeCommand,
+	InvalidCC,
 } from "@zwave-js/cc";
 import { HumidityControlModeCCValues } from "@zwave-js/cc/HumidityControlModeCC";
 import { CommandClasses, enumValuesToMetadataStates } from "@zwave-js/core";
@@ -106,6 +107,18 @@ test("the Report command should set the correct metadata", async (t) => {
 		states: enumValuesToMetadataStates(HumidityControlMode),
 		label: "Humidity control mode",
 	});
+});
+
+test("the Report command should reject reserved modes during parsing", async (t) => {
+	for (const value of [0x04, 0x0f]) {
+		const ccData = buildCCBuffer(
+			Uint8Array.from([HumidityControlModeCommand.Report, value]),
+		);
+		const cc = await CommandClass.parse(ccData, {
+			sourceNodeId: nodeId,
+		} as any);
+		t.expect(cc).toBeInstanceOf(InvalidCC);
+	}
 });
 
 test("the SupportedGet command should serialize correctly", async (t) => {

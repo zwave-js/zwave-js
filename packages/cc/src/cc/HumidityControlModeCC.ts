@@ -11,6 +11,7 @@ import {
 	logList,
 	logText,
 	parseBitMask,
+	parseEnumValue,
 	supervisedCommandSucceeded,
 	validatePayload,
 } from "@zwave-js/core";
@@ -325,7 +326,10 @@ export class HumidityControlModeCCReport extends HumidityControlModeCC {
 		ctx: CCParsingContext,
 	): HumidityControlModeCCReport {
 		validatePayload(raw.payload.length >= 1);
-		const mode: HumidityControlMode = raw.payload[0] & 0b1111;
+		const mode = parseEnumValue(
+			HumidityControlMode,
+			raw.payload[0] & 0b1111,
+		);
 
 		return new this({
 			nodeId: ctx.sourceNodeId,
