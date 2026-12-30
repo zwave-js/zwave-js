@@ -181,8 +181,8 @@ test("the SupportedReport command should ignore reserved bits", async (t) => {
 	const ccData = buildCCBuffer(
 		Uint8Array.from([
 			HumidityControlSetpointCommand.SupportedReport, // CC Command
-			0b1111_0011,
-			0xff,
+			0b1111_0011, // reserved type 0, Humidifier, reserved types 4 to 7
+			0xff, // reserved types 8 to 15
 		]),
 	);
 	const cc = (await CommandClass.parse(ccData, {
@@ -327,10 +327,10 @@ test("the CapabilitiesReport command should set the correct metadata", async (t)
 
 test("the Report command should reject reserved types and scales during parsing", async (t) => {
 	for (const [type, scale] of [
-		[0x00, 0],
-		[0x04, 0],
-		[HumidityControlSetpointType.Humidifier, 2],
-		[HumidityControlSetpointType.Humidifier, 3],
+		[0x00, 0], // reserved type
+		[0x04, 0], // reserved type
+		[HumidityControlSetpointType.Humidifier, 2], // reserved scale
+		[HumidityControlSetpointType.Humidifier, 3], // reserved scale
 	]) {
 		const ccData = buildCCBuffer(
 			Bytes.concat([
@@ -347,12 +347,12 @@ test("the Report command should reject reserved types and scales during parsing"
 
 test("the CapabilitiesReport command should reject reserved types and scales during parsing", async (t) => {
 	for (const [type, minScale, maxScale] of [
-		[0x00, 0, 0],
-		[0x04, 0, 0],
-		[HumidityControlSetpointType.Humidifier, 2, 0],
-		[HumidityControlSetpointType.Humidifier, 3, 0],
-		[HumidityControlSetpointType.Humidifier, 0, 2],
-		[HumidityControlSetpointType.Humidifier, 0, 3],
+		[0x00, 0, 0], // reserved type
+		[0x04, 0, 0], // reserved type
+		[HumidityControlSetpointType.Humidifier, 2, 0], // reserved min. scale
+		[HumidityControlSetpointType.Humidifier, 3, 0], // reserved min. scale
+		[HumidityControlSetpointType.Humidifier, 0, 2], // reserved max. scale
+		[HumidityControlSetpointType.Humidifier, 0, 3], // reserved max. scale
 	]) {
 		const ccData = buildCCBuffer(
 			Bytes.concat([
