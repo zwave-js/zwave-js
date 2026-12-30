@@ -507,3 +507,24 @@ test("the CapabilitiesReport command should be deserialized correctly", async (t
 // 		max: 99,
 // 	});
 // });
+
+test("the CapabilitiesReport command should ignore reserved bits", async (t) => {
+	const cc = (await CommandClass.parse(
+		Uint8Array.from([
+			CommandClasses["Door Lock"],
+			DoorLockCommand.CapabilitiesReport,
+			1, // bit mask length
+			0b1111_1011, // Constant, reserved operation types 0 and 3 to 7
+			1, // door lock mode list length
+			DoorLockMode.Unsecured,
+			0, // door handles
+			0, // door components
+			0, // flags
+		]),
+		{ sourceNodeId: 2 } as any,
+	)) as DoorLockCCCapabilitiesReport;
+	t.expect(cc.constructor).toBe(DoorLockCCCapabilitiesReport);
+	t.expect(cc.supportedOperationTypes).toStrictEqual([
+		DoorLockOperationType.Constant,
+	]);
+});
