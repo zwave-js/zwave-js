@@ -4,7 +4,7 @@
 <!--
 	Add placeholder for next release with `wip` snippet
 -->
-## __WORK IN PROGRESS__
+## 15.34.3 (2026-12-30)
 ### Bugfixes
 * Support IPv6 addresses in `tcp://` and `esphome://` paths (#9690)
 * Discard reports with reserved values and ignore reserved bits in 34 CCs (#9663 to #9688, #9692, #9694, #9697 to #9716, #9718)
