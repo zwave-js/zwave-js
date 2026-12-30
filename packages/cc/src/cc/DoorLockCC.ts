@@ -18,6 +18,7 @@ import {
 	logList,
 	logText,
 	parseBitMask,
+	parseEnumValue,
 	supervisedCommandSucceeded,
 	validatePayload,
 } from "@zwave-js/core";
@@ -739,6 +740,22 @@ export class DoorLockCCOperationSet extends DoorLockCC {
 	}
 }
 
+/**
+ * Parses a lock timeout into seconds.
+ * Returns `undefined` if it is not defined and rejects reserved values.
+ */
+function parseLockTimeout(
+	minutes: number,
+	seconds: number,
+): number | undefined {
+	validatePayload(
+		minutes <= 253 || minutes === 0xfe,
+		seconds <= 59 || seconds === 0xfe,
+	);
+	if (minutes === 0xfe || seconds === 0xfe) return undefined;
+	return minutes * 60 + seconds;
+}
+
 // @publicAPI
 export interface DoorLockCCOperationReportOptions {
 	currentMode: DoorLockMode;
@@ -786,7 +803,7 @@ export class DoorLockCCOperationReport extends DoorLockCC {
 		ctx: CCParsingContext,
 	): DoorLockCCOperationReport {
 		validatePayload(raw.payload.length >= 5);
-		const currentMode: DoorLockMode = raw.payload[0];
+		const currentMode = parseEnumValue(DoorLockMode, raw.payload[0]);
 		const outsideHandlesCanOpenDoor: DoorHandleStatus = [
 			!!(raw.payload[1] & 0b0001_0000),
 			!!(raw.payload[1] & 0b0010_0000),
@@ -814,19 +831,15 @@ export class DoorLockCCOperationReport extends DoorLockCC {
 		)
 			? "closed"
 			: "open";
-		// Ignore invalid timeout values
-		const lockTimeoutMinutes = raw.payload[3];
-		const lockTimeoutSeconds = raw.payload[4];
-		let lockTimeout: number | undefined;
-		if (lockTimeoutMinutes <= 253 && lockTimeoutSeconds <= 59) {
-			lockTimeout = lockTimeoutSeconds + lockTimeoutMinutes * 60;
-		}
+		const lockTimeout = parseLockTimeout(raw.payload[3], raw.payload[4]);
 
 		let targetMode: DoorLockMode | undefined;
 		let duration: Duration | undefined;
 		if (raw.payload.length >= 7) {
-			targetMode = raw.payload[5];
+			targetMode = parseEnumValue(DoorLockMode, raw.payload[5]);
 			duration = Duration.parseReport(raw.payload[6]);
+			// 0xff is reserved
+			validatePayload(duration !== undefined);
 		}
 
 		return new this({
@@ -1017,7 +1030,10 @@ export class DoorLockCCConfigurationReport extends DoorLockCC {
 		ctx: CCParsingContext,
 	): DoorLockCCConfigurationReport {
 		validatePayload(raw.payload.length >= 4);
-		const operationType: DoorLockOperationType = raw.payload[0];
+		const operationType = parseEnumValue(
+			DoorLockOperationType,
+			raw.payload[0],
+		);
 		const outsideHandlesCanOpenDoorConfiguration: DoorHandleStatus = [
 			!!(raw.payload[1] & 0b0001_0000),
 			!!(raw.payload[1] & 0b0010_0000),
@@ -1030,15 +1046,11 @@ export class DoorLockCCConfigurationReport extends DoorLockCC {
 			!!(raw.payload[1] & 0b0100),
 			!!(raw.payload[1] & 0b1000),
 		];
-		let lockTimeoutConfiguration: number | undefined;
-		if (operationType === DoorLockOperationType.Timed) {
-			const lockTimeoutMinutes = raw.payload[2];
-			const lockTimeoutSeconds = raw.payload[3];
-			if (lockTimeoutMinutes <= 0xfd && lockTimeoutSeconds <= 59) {
-				lockTimeoutConfiguration =
-					lockTimeoutSeconds + lockTimeoutMinutes * 60;
-			}
-		}
+		// The timeout only applies to timed operation
+		const lockTimeoutConfiguration =
+			operationType === DoorLockOperationType.Timed
+				? parseLockTimeout(raw.payload[2], raw.payload[3])
+				: undefined;
 
 		let autoRelockTime: number | undefined;
 		let holdAndReleaseTime: number | undefined;
@@ -1272,15 +1284,11 @@ export class DoorLockCCConfigurationSet extends DoorLockCC {
 			!!(raw.payload[1] & 0b1000),
 		];
 
-		let lockTimeoutConfiguration: number | undefined;
-		if (operationType === DoorLockOperationType.Timed) {
-			const lockTimeoutMinutes = raw.payload[2];
-			const lockTimeoutSeconds = raw.payload[3];
-			if (lockTimeoutMinutes <= 0xfd && lockTimeoutSeconds <= 59) {
-				lockTimeoutConfiguration =
-					lockTimeoutSeconds + lockTimeoutMinutes * 60;
-			}
-		}
+		// The timeout only applies to timed operation
+		const lockTimeoutConfiguration =
+			operationType === DoorLockOperationType.Timed
+				? parseLockTimeout(raw.payload[2], raw.payload[3])
+				: undefined;
 
 		let autoRelockTime: number | undefined;
 		let holdAndReleaseTime: number | undefined;
@@ -1482,9 +1490,11 @@ export class DoorLockCCCapabilitiesReport extends DoorLockCC {
 		const listLength = raw.payload[offset];
 		offset += 1;
 		validatePayload(raw.payload.length >= offset + listLength + 3);
-		const supportedDoorLockModes: DoorLockMode[] = [
+		const supportedDoorLockModes = [
 			...raw.payload.subarray(offset, offset + listLength),
-		];
+		].map((mode) => parseEnumValue(DoorLockMode, mode));
+		// "Unknown" is only defined for reports of the current mode
+		validatePayload(!supportedDoorLockModes.includes(DoorLockMode.Unknown));
 		offset += listLength;
 		const supportedOutsideHandles: DoorHandleStatus = [
 			!!(raw.payload[offset] & 0b0001_0000),
