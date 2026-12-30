@@ -20,6 +20,7 @@ import {
 	ZWaveError,
 	ZWaveErrorCodes,
 	isTransmissionError,
+	parseEnumValue,
 	validatePayload,
 } from "@zwave-js/core";
 import { Bytes, getEnumMemberName } from "@zwave-js/shared";
@@ -290,19 +291,19 @@ export class SupervisionCCReport extends SupervisionCC {
 		const moreUpdatesFollow = !!(raw.payload[0] & 0b1_0_000000);
 		const requestWakeUpOnDemand = !!(raw.payload[0] & 0b0_1_000000);
 		const sessionId = raw.payload[0] & 0b111111;
-		const status: SupervisionStatus = raw.payload[1];
+		const status = parseEnumValue(SupervisionStatus, raw.payload[1]);
 
 		if (status === SupervisionStatus.Working) {
-			const duration =
-				Duration.parseReport(raw.payload[2])
-				?? new Duration(0, "seconds");
+			const duration = Duration.parseReport(raw.payload[2]);
+			// 0xff is reserved
+			validatePayload(duration !== undefined);
 			return new this({
 				nodeId: ctx.sourceNodeId,
 				moreUpdatesFollow,
 				requestWakeUpOnDemand,
 				sessionId,
 				status,
-				duration,
+				duration: duration!,
 			});
 		} else {
 			return new this({
