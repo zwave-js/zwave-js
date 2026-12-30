@@ -13,7 +13,7 @@ test("the SupportedReport command should ignore reserved bits", async (t) => {
 			CommandClasses.Notification,
 			NotificationCommand.SupportedReport,
 			1, // bit mask length
-			0b0000_0011,
+			0b0000_0011, // bit 0 (not allocated), Smoke Alarm
 		]),
 		{ sourceNodeId: 2 } as any,
 	)) as NotificationCCSupportedReport;
@@ -28,7 +28,7 @@ test("the EventSupportedReport command should ignore reserved bits", async (t) =
 			NotificationCommand.EventSupportedReport,
 			0x01, // Smoke Alarm
 			1, // bit mask length
-			0b0000_0101,
+			0b0000_0101, // bit 0 (not allocated), event 2
 		]),
 		{ sourceNodeId: 2 } as any,
 	)) as NotificationCCEventSupportedReport;
