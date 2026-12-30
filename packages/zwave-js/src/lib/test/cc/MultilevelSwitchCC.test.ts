@@ -155,6 +155,45 @@ test.for([
 	},
 );
 
+test.for([
+	[0x64, 1], // lowest reserved target value
+	[0xfd, 1], // highest reserved target value
+	[66, 0xff], // reserved duration
+])(
+	"the Report command should be discarded when a later field is reserved (target value %i, duration %i)",
+	async ([targetValue, duration], t) => {
+		const ccData = buildCCBuffer(
+			Uint8Array.from([
+				MultilevelSwitchCommand.Report, // CC Command
+				55, // current value
+				targetValue,
+				duration,
+			]),
+		);
+		const cc = await CommandClass.parse(ccData, {
+			sourceNodeId: 2,
+		} as any);
+		t.expect(cc).toBeInstanceOf(InvalidCC);
+	},
+);
+
+test("the Report command should accept an unknown target value and duration", async (t) => {
+	const ccData = buildCCBuffer(
+		Uint8Array.from([
+			MultilevelSwitchCommand.Report, // CC Command
+			55, // current value
+			0xfe, // target value (unknown)
+			0xfe, // duration (unknown)
+		]),
+	);
+	const cc = (await CommandClass.parse(ccData, {
+		sourceNodeId: 2,
+	} as any)) as MultilevelSwitchCCReport;
+	t.expect(cc.constructor).toBe(MultilevelSwitchCCReport);
+	t.expect(cc.targetValue).toBe(UNKNOWN_STATE);
+	t.expect(cc.duration?.unit).toBe("unknown");
+});
+
 test("the StopLevelChange command should serialize correctly", async (t) => {
 	const cc = new MultilevelSwitchCCStopLevelChange({
 		nodeId: 1,
