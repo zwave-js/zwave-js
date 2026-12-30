@@ -424,7 +424,7 @@ test("the SupportedReport command should ignore reserved bits", async (t) => {
 			CentralSceneCommand.SupportedReport,
 			1, // scene count
 			0b0000_0011, // 1 bit mask byte, identical key attributes
-			0b1000_0001,
+			0b1000_0001, // KeyPressed, reserved bit 7
 		]),
 		{ sourceNodeId: 2 } as any,
 	)) as CentralSceneCCSupportedReport;
