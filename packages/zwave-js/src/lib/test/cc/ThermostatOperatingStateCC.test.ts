@@ -242,3 +242,21 @@ test("deserializing an unsupported command should return an unspecified version 
 	} as any)) as ThermostatOperatingStateCC;
 	t.expect(cc.constructor).toBe(ThermostatOperatingStateCC);
 });
+
+test("the LoggingSupportedReport command should ignore reserved bits", async (t) => {
+	const cc = (await CommandClass.parse(
+		Uint8Array.from([
+			CommandClasses["Thermostat Operating State"],
+			ThermostatOperatingStateCommand.LoggingSupportedReport,
+			0b0000_0011,
+			0b1111_0000,
+		]),
+		{ sourceNodeId: 2 } as any,
+	)) as ThermostatOperatingStateCCLoggingSupportedReport;
+	t.expect(cc.constructor).toBe(
+		ThermostatOperatingStateCCLoggingSupportedReport,
+	);
+	t.expect(cc.supportedLoggingTypes).toStrictEqual([
+		ThermostatOperatingState.Heating,
+	]);
+});

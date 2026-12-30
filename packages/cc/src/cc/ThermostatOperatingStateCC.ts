@@ -11,7 +11,7 @@ import {
 	parseBitMask,
 	validatePayload,
 } from "@zwave-js/core";
-import { Bytes, getEnumMemberName } from "@zwave-js/shared";
+import { Bytes, getEnumMemberName, isEnumMember } from "@zwave-js/shared";
 import { validateArgs } from "@zwave-js/transformers";
 
 import {
@@ -277,8 +277,12 @@ export class ThermostatOperatingStateCCLoggingSupportedReport extends Thermostat
 			raw.payload,
 			ThermostatOperatingState["Idle"],
 		)
-			// Bit 0 MUST be set to zero, so we ignore it when set
-			.filter((state) => state !== ThermostatOperatingState.Idle);
+			// Bit 0 and reserved bits must be ignored
+			.filter(
+				(state) =>
+					state !== ThermostatOperatingState.Idle
+					&& isEnumMember(ThermostatOperatingState, state),
+			);
 
 		return new this({
 			nodeId: ctx.sourceNodeId,
