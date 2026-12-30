@@ -248,8 +248,8 @@ test("the LoggingSupportedReport command should ignore reserved bits", async (t)
 		Uint8Array.from([
 			CommandClasses["Thermostat Operating State"],
 			ThermostatOperatingStateCommand.LoggingSupportedReport,
-			0b0000_0011,
-			0b1111_0000,
+			0b0000_0011, // bit 0 (not allocated), Heating
+			0b1111_0000, // reserved states 12 to 15
 		]),
 		{ sourceNodeId: 2 } as any,
 	)) as ThermostatOperatingStateCCLoggingSupportedReport;
