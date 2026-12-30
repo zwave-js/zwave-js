@@ -634,8 +634,9 @@ export class WindowCoveringCCReport extends WindowCoveringCC {
 		validatePayload(raw.payload[1] <= 99, raw.payload[2] <= 99);
 		const currentValue = raw.payload[1];
 		const targetValue = raw.payload[2];
-		const duration =
-			Duration.parseReport(raw.payload[3]) ?? Duration.unknown();
+		// 0xff is reserved
+		validatePayload(raw.payload[3] !== 0xff);
+		const duration = Duration.parseReport(raw.payload[3])!;
 
 		return new this({
 			nodeId: ctx.sourceNodeId,
