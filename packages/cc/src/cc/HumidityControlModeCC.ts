@@ -15,7 +15,7 @@ import {
 	supervisedCommandSucceeded,
 	validatePayload,
 } from "@zwave-js/core";
-import { Bytes, getEnumMemberName } from "@zwave-js/shared";
+import { Bytes, getEnumMemberName, isEnumMember } from "@zwave-js/shared";
 import { validateArgs } from "@zwave-js/transformers";
 
 import {
@@ -383,7 +383,9 @@ export class HumidityControlModeCCSupportedReport extends HumidityControlModeCC 
 		const supportedModes: HumidityControlMode[] = parseBitMask(
 			raw.payload,
 			HumidityControlMode.Off,
-		);
+		)
+			// Reserved bits must be ignored
+			.filter((v) => isEnumMember(HumidityControlMode, v));
 		if (!supportedModes.includes(HumidityControlMode.Off)) {
 			supportedModes.unshift(HumidityControlMode.Off);
 		}
