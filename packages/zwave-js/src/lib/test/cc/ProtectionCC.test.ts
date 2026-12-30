@@ -59,10 +59,10 @@ test("the SupportedReport command should ignore reserved bits", async (t) => {
 			CommandClasses.Protection,
 			ProtectionCommand.SupportedReport,
 			0, // flags
-			0b1111_1101, // local states
-			0xff,
-			0b1111_1011, // RF states
-			0xff,
+			0b1111_1101, // local states 0 and 2, reserved states 3 to 7
+			0xff, // reserved local states 8 to 15
+			0b1111_1011, // RF states 0 and 1, reserved states 3 to 7
+			0xff, // reserved RF states 8 to 15
 		]),
 		{ sourceNodeId: 2 } as any,
 	)) as ProtectionCCSupportedReport;
