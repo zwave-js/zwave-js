@@ -1,4 +1,5 @@
 import {
+	UserCredentialAssociationStatus,
 	type UserCredentialCapability,
 	UserCredentialCommand,
 	UserCredentialCredentialReportType,
@@ -13,7 +14,6 @@ import {
 import { type UserCodeCCAPI, UserCodeCCValues } from "@zwave-js/cc/UserCodeCC";
 import {
 	type UserCredentialCCAPI,
-	type UserCredentialCCAssociationReport,
 	type UserCredentialCCCredentialReport,
 	type UserCredentialCCUserReport,
 	UserCredentialCCValues,
@@ -186,18 +186,18 @@ function u3cCredentialReportTypeToSetCredentialResult(
 }
 
 function u3cAssociationStatusToAssignCredentialResult(
-	status: UserCredentialCCAssociationReport["status"] | undefined,
+	status: UserCredentialAssociationStatus | undefined,
 ): AssignCredentialResult {
 	if (status == undefined) return AssignCredentialResult.Error_Unknown;
 	switch (status) {
-		case 0x00:
+		case UserCredentialAssociationStatus.Success:
 			return AssignCredentialResult.OK;
-		case 0x01:
-		case 0x02:
-		case 0x03:
+		case UserCredentialAssociationStatus.CredentialTypeInvalid:
+		case UserCredentialAssociationStatus.CredentialSlotInvalid:
+		case UserCredentialAssociationStatus.CredentialSlotEmpty:
 			return AssignCredentialResult.Error_InvalidCredential;
-		case 0x04:
-		case 0x05:
+		case UserCredentialAssociationStatus.DestinationUserIdInvalid:
+		case UserCredentialAssociationStatus.DestinationUserIdNonexistent:
 			return AssignCredentialResult.Error_InvalidUser;
 		default:
 			return AssignCredentialResult.Error_Unknown;

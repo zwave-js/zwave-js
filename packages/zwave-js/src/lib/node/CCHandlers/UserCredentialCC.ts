@@ -1,4 +1,5 @@
 import {
+	UserCredentialAssociationStatus,
 	UserCredentialCredentialReportType,
 	UserCredentialLearnStatus,
 	UserCredentialUserReportType,
@@ -115,7 +116,7 @@ export function handleUserCredentialAssociationReport(
 	// owner. Applications can observe it via the existing "credential modified"
 	// event. Failure statuses are delivered to the initiating node via the
 	// command response and do not fan out to listeners.
-	if (report.status !== 0) return;
+	if (report.status !== UserCredentialAssociationStatus.Success) return;
 	const endpoint = node.getEndpoint(report.endpointIndex) ?? node;
 	node.emit("credential modified", endpoint, {
 		userId: report.destinationUserId,

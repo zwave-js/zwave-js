@@ -12,6 +12,7 @@ import {
 	ZWaveErrorCodes,
 	encodeBitMask,
 	parseBitMask,
+	parseEnumValue,
 	validatePayload,
 } from "@zwave-js/core";
 import {
@@ -46,6 +47,7 @@ import {
 } from "../lib/CommandClassDecorators.js";
 import {
 	UserCredentialAdminCodeOperationResult,
+	UserCredentialAssociationStatus,
 	type UserCredentialCapability,
 	UserCredentialCommand,
 	UserCredentialCredentialReportType,
@@ -2232,7 +2234,10 @@ export class UserCredentialCCUserReport extends UserCredentialCC {
 		ctx: CCParsingContext,
 	): UserCredentialCCUserReport {
 		validatePayload(raw.payload.length >= 13);
-		const reportType: UserCredentialUserReportType = raw.payload[0];
+		const reportType = parseEnumValue(
+			UserCredentialUserReportType,
+			raw.payload[0],
+		);
 		const nextUserId = raw.payload.readUInt16BE(1);
 		const modifierType: UserCredentialModifierType = raw.payload[3];
 		const modifierNodeId = raw.payload.readUInt16BE(4);
@@ -2801,7 +2806,10 @@ export class UserCredentialCCCredentialReport extends UserCredentialCC {
 		ctx: CCParsingContext,
 	): UserCredentialCCCredentialReport {
 		validatePayload(raw.payload.length >= 8);
-		const reportType: UserCredentialCredentialReportType = raw.payload[0];
+		const reportType = parseEnumValue(
+			UserCredentialCredentialReportType,
+			raw.payload[0],
+		);
 		const userId = raw.payload.readUInt16BE(1);
 		const credentialType: UserCredentialType = raw.payload[3];
 		const credentialSlot = raw.payload.readUInt16BE(4);
@@ -3308,7 +3316,10 @@ export class UserCredentialCCCredentialLearnReport extends UserCredentialCC {
 		ctx: CCParsingContext,
 	): UserCredentialCCCredentialLearnReport {
 		validatePayload(raw.payload.length >= 7);
-		const learnStatus = raw.payload[0];
+		const learnStatus = parseEnumValue(
+			UserCredentialLearnStatus,
+			raw.payload[0],
+		);
 		const userId = raw.payload.readUInt16BE(1);
 		const credentialType: UserCredentialType = raw.payload[3];
 		const credentialSlot = raw.payload.readUInt16BE(4);
@@ -3369,7 +3380,7 @@ export interface UserCredentialCCAssociationReportOptions {
 	credentialType: UserCredentialType;
 	credentialSlot: number;
 	destinationUserId: number;
-	status: number;
+	status: UserCredentialAssociationStatus;
 }
 
 @CCCommand(UserCredentialCommand.UserCredentialAssociationReport)
@@ -3392,7 +3403,10 @@ export class UserCredentialCCAssociationReport extends UserCredentialCC {
 		const credentialType: UserCredentialType = raw.payload[0];
 		const credentialSlot = raw.payload.readUInt16BE(1);
 		const destinationUserId = raw.payload.readUInt16BE(3);
-		const status = raw.payload[5];
+		const status = parseEnumValue(
+			UserCredentialAssociationStatus,
+			raw.payload[5],
+		);
 
 		return new this({
 			nodeId: ctx.sourceNodeId,
@@ -3406,7 +3420,7 @@ export class UserCredentialCCAssociationReport extends UserCredentialCC {
 	public readonly credentialType: UserCredentialType;
 	public readonly credentialSlot: number;
 	public readonly destinationUserId: number;
-	public readonly status: number;
+	public readonly status: UserCredentialAssociationStatus;
 
 	public serialize(ctx: CCEncodingContext): Promise<Bytes> {
 		this.payload = Bytes.alloc(6);
@@ -3421,7 +3435,7 @@ export class UserCredentialCCAssociationReport extends UserCredentialCC {
 		if (!super.persistValues(ctx)) return false;
 
 		if (
-			this.status !== 0
+			this.status !== UserCredentialAssociationStatus.Success
 			|| this.credentialType === UserCredentialType.None
 			|| this.credentialSlot === 0
 		) {
@@ -3450,7 +3464,10 @@ export class UserCredentialCCAssociationReport extends UserCredentialCC {
 				),
 				"credential slot": this.credentialSlot,
 				"destination user ID": this.destinationUserId,
-				status: this.status,
+				status: getEnumMemberName(
+					UserCredentialAssociationStatus,
+					this.status,
+				),
 			},
 		};
 	}
@@ -3883,8 +3900,10 @@ export class UserCredentialCCAdminPinCodeReport extends UserCredentialCC {
 		ctx: CCParsingContext,
 	): UserCredentialCCAdminPinCodeReport {
 		validatePayload(raw.payload.length >= 1);
-		const operationResult: UserCredentialAdminCodeOperationResult =
-			(raw.payload[0] >> 4) & 0b1111;
+		const operationResult = parseEnumValue(
+			UserCredentialAdminCodeOperationResult,
+			(raw.payload[0] >> 4) & 0b1111,
+		);
 		const pinLength = raw.payload[0] & 0b1111;
 		validatePayload(raw.payload.length >= 1 + pinLength);
 		const pinCode = raw.payload

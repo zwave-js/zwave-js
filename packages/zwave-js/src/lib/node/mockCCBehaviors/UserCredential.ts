@@ -1,5 +1,6 @@
 import {
 	UserCredentialAdminCodeOperationResult,
+	UserCredentialAssociationStatus,
 	UserCredentialCredentialReportType,
 	UserCredentialKeyLockerEntryType,
 	UserCredentialModifierType,
@@ -2090,7 +2091,7 @@ const respondToUserCredentialAssociationSet: MockNodeBehavior = {
 				credentialType,
 				credentialSlot,
 				destinationUserId,
-				status: 0x01,
+				status: UserCredentialAssociationStatus.CredentialTypeInvalid,
 			});
 			await self.sendToController(
 				createMockZWaveRequestFrame(report, {
@@ -2113,7 +2114,7 @@ const respondToUserCredentialAssociationSet: MockNodeBehavior = {
 				credentialType,
 				credentialSlot,
 				destinationUserId,
-				status: 0x02,
+				status: UserCredentialAssociationStatus.CredentialSlotInvalid,
 			});
 			await self.sendToController(
 				createMockZWaveRequestFrame(report, {
@@ -2138,7 +2139,7 @@ const respondToUserCredentialAssociationSet: MockNodeBehavior = {
 				credentialType,
 				credentialSlot,
 				destinationUserId,
-				status: 0x03,
+				status: UserCredentialAssociationStatus.CredentialSlotEmpty,
 			});
 			await self.sendToController(
 				createMockZWaveRequestFrame(report, {
@@ -2159,7 +2160,7 @@ const respondToUserCredentialAssociationSet: MockNodeBehavior = {
 				credentialType,
 				credentialSlot,
 				destinationUserId,
-				status: 0x04,
+				status: UserCredentialAssociationStatus.DestinationUserIdInvalid,
 			});
 			await self.sendToController(
 				createMockZWaveRequestFrame(report, {
@@ -2179,7 +2180,7 @@ const respondToUserCredentialAssociationSet: MockNodeBehavior = {
 				credentialType,
 				credentialSlot,
 				destinationUserId,
-				status: 0x05,
+				status: UserCredentialAssociationStatus.DestinationUserIdNonexistent,
 			});
 			await self.sendToController(
 				createMockZWaveRequestFrame(report, {
@@ -2208,7 +2209,7 @@ const respondToUserCredentialAssociationSet: MockNodeBehavior = {
 			credentialType,
 			credentialSlot,
 			destinationUserId,
-			status: 0x00,
+			status: UserCredentialAssociationStatus.Success,
 		});
 		await self.sendToController(
 			createMockZWaveRequestFrame(report, {

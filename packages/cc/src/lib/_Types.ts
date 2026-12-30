@@ -1730,6 +1730,15 @@ export enum UserCredentialLearnStatus {
 	InvalidModifyOperationType = 0xff,
 }
 
+export enum UserCredentialAssociationStatus {
+	Success = 0x00,
+	CredentialTypeInvalid = 0x01,
+	CredentialSlotInvalid = 0x02,
+	CredentialSlotEmpty = 0x03,
+	DestinationUserIdInvalid = 0x04,
+	DestinationUserIdNonexistent = 0x05,
+}
+
 export enum UserCredentialModifierType {
 	DoesNotExist = 0x00,
 	Unknown = 0x01,
