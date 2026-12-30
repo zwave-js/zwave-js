@@ -56,7 +56,11 @@ function isASCII(str: string): boolean {
 
 function decodeNodeTextPayload(raw: CCRaw): string {
 	validatePayload(raw.payload.length >= 1);
-	const encoding = raw.payload[0] === 2 ? "utf16le" : "ascii";
+	const charPresentation = raw.payload[0] & 0b111;
+	validatePayload.withReason(
+		`Unknown character presentation ${charPresentation}`,
+	)(charPresentation <= 2);
+	const encoding = charPresentation === 2 ? "utf16le" : "ascii";
 	const textBuffer = raw.payload.subarray(1);
 	validatePayload(textBuffer.length <= 16);
 
