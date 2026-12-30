@@ -409,7 +409,10 @@ export class BasicCCReport extends BasicCC {
 
 		if (raw.payload.length >= 3) {
 			targetValue = parseMaybeNumber(raw.payload[1]);
+			validatePayload(targetValue !== undefined);
 			duration = Duration.parseReport(raw.payload[2]);
+			// 0xff is reserved
+			validatePayload(duration !== undefined);
 		}
 
 		return new this({
