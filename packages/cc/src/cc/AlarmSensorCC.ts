@@ -443,7 +443,9 @@ export class AlarmSensorCCSupportedReport extends AlarmSensorCC {
 		const supportedSensorTypes: AlarmSensorType[] = parseBitMask(
 			raw.payload.subarray(1, 1 + bitMaskLength),
 			AlarmSensorType["General Purpose"],
-		);
+		)
+			// Reserved bits must be ignored
+			.filter((v) => isEnumMember(AlarmSensorType, v));
 
 		return new this({
 			nodeId: ctx.sourceNodeId,
