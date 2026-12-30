@@ -247,3 +247,20 @@ test("the SupportedReport command should set the correct metadata", async (t) =>
 // 	// 	});
 // 	// });
 // });
+
+test("the SupportedReport command should ignore reserved bits", async (t) => {
+	const cc = (await CommandClass.parse(
+		Uint8Array.from([
+			CommandClasses["Humidity Control Mode"],
+			HumidityControlModeCommand.SupportedReport,
+			0b1111_0010,
+			0xff,
+		]),
+		{ sourceNodeId: 2 } as any,
+	)) as HumidityControlModeCCSupportedReport;
+	t.expect(cc.constructor).toBe(HumidityControlModeCCSupportedReport);
+	t.expect(cc.supportedModes).toStrictEqual([
+		HumidityControlMode.Off,
+		HumidityControlMode.Humidify,
+	]);
+});
