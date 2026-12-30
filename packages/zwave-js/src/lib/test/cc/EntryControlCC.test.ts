@@ -184,12 +184,12 @@ test("the EventSupportedReport command should ignore reserved bits", async (t) =
 			CommandClasses["Entry Control"],
 			EntryControlCommand.EventSupportedReport,
 			1, // data types bit mask length
-			0b1111_0101,
+			0b1111_0101, // None, ASCII, reserved data types 4 to 7
 			4, // event types bit mask length
-			0b0000_0100,
-			0,
-			0,
-			0b1111_1100,
+			0b0000_0100, // Enter
+			0, // event types 8 to 15
+			0, // event types 16 to 23
+			0b1111_1100, // reserved event types 26 to 31
 			1, // min. key cache size
 			32, // max. key cache size
 			1, // min. key cache timeout
