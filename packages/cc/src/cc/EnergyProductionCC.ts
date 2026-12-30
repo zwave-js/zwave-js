@@ -7,9 +7,10 @@ import {
 	type WithAddress,
 	encodeFloatWithScale,
 	parseFloatWithScale,
+	parseEnumValue,
 	validatePayload,
 } from "@zwave-js/core";
-import { Bytes, getEnumMemberName, pick } from "@zwave-js/shared";
+import { Bytes, getEnumMemberName, num2hex, pick } from "@zwave-js/shared";
 import { validateArgs } from "@zwave-js/transformers";
 
 import {
@@ -179,7 +180,10 @@ export class EnergyProductionCCReport extends EnergyProductionCC {
 		ctx: CCParsingContext,
 	): EnergyProductionCCReport {
 		validatePayload(raw.payload.length >= 2);
-		const parameter: EnergyProductionParameter = raw.payload[0];
+		const parameter = parseEnumValue(
+			EnergyProductionParameter,
+			raw.payload[0],
+		);
 		const { value, scale: rawScale } = parseFloatWithScale(
 			raw.payload.subarray(1),
 		);
@@ -187,6 +191,9 @@ export class EnergyProductionCCReport extends EnergyProductionCC {
 			parameter,
 			rawScale,
 		);
+		validatePayload.withReason(
+			`Unknown energy production scale ${num2hex(rawScale)} or corrupted data`,
+		)(scale.unit !== "unknown");
 
 		return new this({
 			nodeId: ctx.sourceNodeId,
