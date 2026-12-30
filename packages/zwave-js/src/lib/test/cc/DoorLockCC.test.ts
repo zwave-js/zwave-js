@@ -413,7 +413,7 @@ test("the CapabilitiesReport command should ignore reserved bits", async (t) => 
 			CommandClasses["Door Lock"],
 			DoorLockCommand.CapabilitiesReport,
 			1, // bit mask length
-			0b1111_1011, // operation types
+			0b1111_1011, // Constant, reserved operation types 0 and 3 to 7
 			1, // door lock mode list length
 			DoorLockMode.Unsecured,
 			0, // door handles
