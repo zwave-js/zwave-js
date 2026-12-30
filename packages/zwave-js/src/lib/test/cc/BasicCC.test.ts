@@ -7,8 +7,9 @@ import {
 	BasicCommand,
 	CommandClass,
 	getCCValues,
+	InvalidCC,
 } from "@zwave-js/cc";
-import { CommandClasses } from "@zwave-js/core";
+import { CommandClasses, UNKNOWN_STATE } from "@zwave-js/core";
 import { createTestingHost } from "@zwave-js/host";
 import { Bytes, type BytesView } from "@zwave-js/shared";
 import { test } from "vitest";
@@ -103,6 +104,45 @@ test("the Report command (v2) should be deserialized correctly", async (t) => {
 	t.expect(basicCC.targetValue).toBe(66);
 	t.expect(basicCC.duration!.unit).toBe("seconds");
 	t.expect(basicCC.duration!.value).toBe(1);
+});
+
+test.for([
+	[0x64, 1], // lowest reserved target value
+	[0xfd, 1], // highest reserved target value
+	[66, 0xff], // reserved duration
+])(
+	"the Report command should be discarded when a later field is reserved (target value %i, duration %i)",
+	async ([targetValue, duration], t) => {
+		const ccData = buildCCBuffer(
+			Uint8Array.from([
+				BasicCommand.Report, // CC Command
+				55, // current value
+				targetValue,
+				duration,
+			]),
+		);
+		const cc = await CommandClass.parse(ccData, {
+			sourceNodeId: 2,
+		} as any);
+		t.expect(cc).toBeInstanceOf(InvalidCC);
+	},
+);
+
+test("the Report command should accept an unknown target value and duration", async (t) => {
+	const ccData = buildCCBuffer(
+		Uint8Array.from([
+			BasicCommand.Report, // CC Command
+			55, // current value
+			0xfe, // target value (unknown)
+			0xfe, // duration (unknown)
+		]),
+	);
+	const cc = (await CommandClass.parse(ccData, {
+		sourceNodeId: 2,
+	} as any)) as BasicCCReport;
+	t.expect(cc.constructor).toBe(BasicCCReport);
+	t.expect(cc.targetValue).toBe(UNKNOWN_STATE);
+	t.expect(cc.duration?.unit).toBe("unknown");
 });
 
 test("deserializing an unsupported command should return an unspecified version of BasicCC", async (t) => {
