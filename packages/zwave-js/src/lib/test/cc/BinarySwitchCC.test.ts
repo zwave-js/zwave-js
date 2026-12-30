@@ -162,6 +162,40 @@ test("the Report command (v2) should reject reserved current values during parsi
 	}
 });
 
+test("the Report command (v2) should accept an unknown target value", async (t) => {
+	const ccData = buildCCBuffer(
+		Uint8Array.from([
+			BinarySwitchCommand.Report, // CC Command
+			0xff, // current value
+			0xfe, // target value
+			1, // duration
+		]),
+	);
+	const cc = (await CommandClass.parse(ccData, {
+		sourceNodeId: 2,
+	} as any)) as BinarySwitchCCReport;
+	t.expect(cc.constructor).toBe(BinarySwitchCCReport);
+	t.expect(cc.currentValue).toBe(true);
+	t.expect(cc.targetValue).toBe(UNKNOWN_STATE);
+});
+
+test("the Report command (v2) should reject reserved target values during parsing", async (t) => {
+	for (const value of [0x01, 0x63, 0xfd]) {
+		const ccData = buildCCBuffer(
+			Uint8Array.from([
+				BinarySwitchCommand.Report, // CC Command
+				0xff, // current value
+				value, // target value
+				1, // duration
+			]),
+		);
+		const cc = await CommandClass.parse(ccData, {
+			sourceNodeId: 2,
+		} as any);
+		t.expect(cc).toBeInstanceOf(InvalidCC);
+	}
+});
+
 test("deserializing an unsupported command should return an unspecified version of BinarySwitchCC", async (t) => {
 	const serializedCC = buildCCBuffer(
 		Uint8Array.from([255]), // not a valid command

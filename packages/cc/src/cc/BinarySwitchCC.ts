@@ -385,6 +385,7 @@ export class BinarySwitchCCReport extends BinarySwitchCC {
 
 		if (raw.payload.length >= 3) {
 			targetValue = parseMaybeBoolean(raw.payload[1]);
+			validatePayload(targetValue !== undefined);
 			duration = Duration.parseReport(raw.payload[2]);
 		}
 
