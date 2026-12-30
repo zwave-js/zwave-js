@@ -23,6 +23,7 @@ import {
 	type BytesView,
 	buffer2hex,
 	getEnumMemberName,
+	isEnumMember,
 	pick,
 } from "@zwave-js/shared";
 import { validateArgs } from "@zwave-js/transformers";
@@ -514,7 +515,9 @@ export class ThermostatModeCCSupportedReport extends ThermostatModeCC {
 		const supportedModes: ThermostatMode[] = parseBitMask(
 			raw.payload,
 			ThermostatMode.Off,
-		);
+		)
+			// Reserved bits must be ignored
+			.filter((v) => isEnumMember(ThermostatMode, v));
 
 		return new this({
 			nodeId: ctx.sourceNodeId,
