@@ -19,7 +19,7 @@ import {
 	parseEnumValue,
 	validatePayload,
 } from "@zwave-js/core";
-import { Bytes, getEnumMemberName, pick } from "@zwave-js/shared";
+import { Bytes, getEnumMemberName, isEnumMember, pick } from "@zwave-js/shared";
 import { validateArgs } from "@zwave-js/transformers";
 
 import {
@@ -471,7 +471,9 @@ export class CentralSceneCCSupportedReport extends CentralSceneCC {
 			supportedKeyAttributes[i + 1] = parseBitMask(
 				mask,
 				CentralSceneKeys.KeyPressed,
-			);
+			)
+				// Reserved bits must be ignored
+				.filter((v) => isEnumMember(CentralSceneKeys, v));
 		}
 
 		if (identicalKeyAttributes) {
