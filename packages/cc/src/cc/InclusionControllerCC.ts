@@ -4,7 +4,6 @@ import {
 	type MaybeNotKnown,
 	type MessageOrCCLogEntry,
 	type WithAddress,
-	parseEnumValue,
 	validatePayload,
 } from "@zwave-js/core";
 import { Bytes, getEnumMemberName } from "@zwave-js/shared";
@@ -106,15 +105,10 @@ export class InclusionControllerCCComplete extends InclusionControllerCC {
 		ctx: CCParsingContext,
 	): InclusionControllerCCComplete {
 		validatePayload(raw.payload.length >= 2);
+		// Reserved values must not be rejected here, because the driver
+		// aborts S0 bootstrapping when it receives them
 		const step: InclusionControllerStep = raw.payload[0];
-
-		validatePayload.withReason("Invalid inclusion controller step")(
-			step in InclusionControllerStep,
-		);
-		const status = parseEnumValue(
-			InclusionControllerStatus,
-			raw.payload[1],
-		);
+		const status: InclusionControllerStatus = raw.payload[1];
 
 		return new this({
 			nodeId: ctx.sourceNodeId,

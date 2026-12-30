@@ -295,6 +295,7 @@ import {
 	createThrowingMap,
 	getEnumMemberName,
 	getErrorMessage,
+	isEnumMember,
 	noop,
 	num2hex,
 	pick,
@@ -4181,17 +4182,22 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 					(cc) =>
 						cc.nodeId === inclCtrlr.id
 						&& cc instanceof InclusionControllerCCComplete
-						&& cc.step === InclusionControllerStep.S0Inclusion,
+						// Commands with a reserved step end the bootstrapping too
+						&& (cc.step === InclusionControllerStep.S0Inclusion
+							|| !isEnumMember(InclusionControllerStep, cc.step)),
 					60000,
 				)
 				.catch(() => undefined);
+			const s0succeeded =
+				s0result?.step === InclusionControllerStep.S0Inclusion
+				&& s0result.status === InclusionControllerStatus.OK;
 
 			this.driver.controllerLog.logNode(
 				newNode.id,
 				`S0 bootstrapping ${
 					s0result == undefined
 						? "timed out"
-						: s0result.status === InclusionControllerStatus.OK
+						: s0succeeded
 							? "succeeded"
 							: "failed"
 				}`,
@@ -4199,7 +4205,7 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 			bootstrapFailure =
 				s0result == undefined
 					? SecurityBootstrapFailure.Timeout
-					: s0result.status === InclusionControllerStatus.OK
+					: s0succeeded
 						? undefined
 						: SecurityBootstrapFailure.Unknown;
 
@@ -4211,10 +4217,7 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 			}
 			// Whether the S0 key is granted depends on the result
 			// received from the inclusion controller
-			newNode.securityClasses.set(
-				SecurityClass.S0_Legacy,
-				s0result?.status === InclusionControllerStatus.OK,
-			);
+			newNode.securityClasses.set(SecurityClass.S0_Legacy, s0succeeded);
 		} else {
 			// Remember that no security classes were granted
 			for (const secClass of securityClassOrder) {
