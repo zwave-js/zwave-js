@@ -1,5 +1,6 @@
 import {
 	CommandClass,
+	InvalidCC,
 	ThermostatFanState,
 	ThermostatFanStateCC,
 	ThermostatFanStateCCGet,
@@ -42,6 +43,18 @@ test("the Report command (v1 - v2) should be deserialized correctly", async (t) 
 	t.expect(cc.constructor).toBe(ThermostatFanStateCCReport);
 
 	t.expect(cc.state).toBe(ThermostatFanState["Idle / off"]);
+});
+
+test("the Report command should reject reserved states during parsing", async (t) => {
+	for (const value of [0x09, 0x0f]) {
+		const ccData = buildCCBuffer(
+			Uint8Array.from([ThermostatFanStateCommand.Report, value]),
+		);
+		const cc = await CommandClass.parse(ccData, {
+			sourceNodeId: 1,
+		} as any);
+		t.expect(cc).toBeInstanceOf(InvalidCC);
+	}
 });
 
 test("deserializing an unsupported command should return an unspecified version of ThermostatFanStateCC", async (t) => {

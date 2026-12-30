@@ -6,6 +6,7 @@ import {
 	MessagePriority,
 	type MessageRecord,
 	type WithAddress,
+	parseEnumValue,
 	validatePayload,
 } from "@zwave-js/core";
 import { Bytes, getEnumMemberName } from "@zwave-js/shared";
@@ -164,7 +165,10 @@ export class ThermostatFanStateCCReport extends ThermostatFanStateCC {
 		ctx: CCParsingContext,
 	): ThermostatFanStateCCReport {
 		validatePayload(raw.payload.length == 1);
-		const state: ThermostatFanState = raw.payload[0] & 0b1111;
+		const state = parseEnumValue(
+			ThermostatFanState,
+			raw.payload[0] & 0b1111,
+		);
 
 		return new this({
 			nodeId: ctx.sourceNodeId,
