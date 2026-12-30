@@ -1,5 +1,6 @@
 import {
 	CommandClass,
+	InvalidCC,
 	DoorLockCCCapabilitiesGet,
 	DoorLockCCCapabilitiesReport,
 	DoorLockCCConfigurationGet,
@@ -110,7 +111,7 @@ test("the OperationReport command (v4) should be deserialized correctly", async 
 			0b0100_1111, // handles mode
 			0b101, // condition
 			0x00, // timeout minutes
-			0xfe, // invalid timeout seconds
+			0xfe, // timeout seconds (undefined)
 			DoorLockMode.Secured,
 			0x01, // 1 second left
 		]),
@@ -147,6 +148,56 @@ test("the OperationReport command (v4) should be deserialized correctly", async 
 	t.expect(cc.targetMode).toBe(DoorLockMode.Secured);
 	t.expect(cc.duration).toStrictEqual(new Duration(1, "seconds"));
 });
+
+test.for([
+	[0xff, 20], // reserved minutes
+	[20, 60], // lowest reserved seconds
+	[20, 0xfd], // highest reserved seconds below 0xfe
+	[20, 0xff], // reserved seconds
+])(
+	"the OperationReport command should reject reserved timeouts (%i:%i)",
+	async ([minutes, seconds], t) => {
+		const cc = await CommandClass.parse(
+			buildCCBuffer(
+				Uint8Array.from([
+					DoorLockCommand.OperationReport, // CC Command
+					DoorLockMode.Secured, // lock mode
+					0, // handles mode
+					0, // condition
+					minutes,
+					seconds,
+				]),
+			),
+			{ sourceNodeId: 2 } as any,
+		);
+		t.expect(cc).toBeInstanceOf(InvalidCC);
+	},
+);
+
+test.for([
+	[0x02, 0x01], // reserved target mode
+	[DoorLockMode.Secured, 0xff], // reserved duration
+])(
+	"the OperationReport command (v3+) should reject reserved values (target mode %i, duration %i)",
+	async ([targetMode, duration], t) => {
+		const cc = await CommandClass.parse(
+			buildCCBuffer(
+				Uint8Array.from([
+					DoorLockCommand.OperationReport, // CC Command
+					DoorLockMode.Secured, // lock mode
+					0, // handles mode
+					0, // condition
+					0xfe, // timeout minutes (undefined)
+					0xfe, // timeout seconds (undefined)
+					targetMode,
+					duration,
+				]),
+			),
+			{ sourceNodeId: 2 } as any,
+		);
+		t.expect(cc).toBeInstanceOf(InvalidCC);
+	},
+);
 
 test("the ConfigurationGet command should serialize correctly", async (t) => {
 	const cc = new DoorLockCCConfigurationGet({ nodeId: 1 });
@@ -211,41 +262,31 @@ test("the ConfigurationReport command must ignore invalid timeouts (constant)", 
 	t.expect(cc.lockTimeoutConfiguration).toBeUndefined();
 });
 
-test("the ConfigurationReport command must ignore invalid timeouts (invalid minutes)", async (t) => {
-	const ccData = buildCCBuffer(
-		Uint8Array.from([
-			DoorLockCommand.ConfigurationReport, // CC Command
-			DoorLockOperationType.Constant, // operation type
-			0b1000_0010, // handles mode
-			0xff, // timeout minutes
-			20, // timeout seconds
-		]),
-	);
-	const cc = (await CommandClass.parse(ccData, {
-		sourceNodeId: 1,
-	} as any)) as DoorLockCCConfigurationReport;
-	t.expect(cc.constructor).toBe(DoorLockCCConfigurationReport);
-
-	t.expect(cc.lockTimeoutConfiguration).toBeUndefined();
-});
-
-test("the ConfigurationReport command must ignore invalid timeouts (invalid seconds)", async (t) => {
-	const ccData = buildCCBuffer(
-		Uint8Array.from([
-			DoorLockCommand.ConfigurationReport, // CC Command
-			DoorLockOperationType.Constant, // operation type
-			0b1000_0010, // handles mode
-			20, // timeout minutes
-			0xff, // timeout seconds
-		]),
-	);
-	const cc = (await CommandClass.parse(ccData, {
-		sourceNodeId: 1,
-	} as any)) as DoorLockCCConfigurationReport;
-	t.expect(cc.constructor).toBe(DoorLockCCConfigurationReport);
-
-	t.expect(cc.lockTimeoutConfiguration).toBeUndefined();
-});
+test.for([DoorLockOperationType.Constant, DoorLockOperationType.Timed])(
+	"the ConfigurationReport command should reject reserved timeouts (operation type %i)",
+	async (operationType, t) => {
+		for (const [minutes, seconds] of [
+			[0xff, 20], // reserved minutes
+			[20, 60], // lowest reserved seconds
+			[20, 0xfd], // highest reserved seconds below 0xfe
+			[20, 0xff], // reserved seconds
+		]) {
+			const cc = await CommandClass.parse(
+				buildCCBuffer(
+					Uint8Array.from([
+						DoorLockCommand.ConfigurationReport, // CC Command
+						operationType,
+						0b1000_0010, // handles mode
+						minutes,
+						seconds,
+					]),
+				),
+				{ sourceNodeId: 1 } as any,
+			);
+			t.expect(cc).toBeInstanceOf(InvalidCC);
+		}
+	},
+);
 
 test("the ConfigurationReport command (v4) should be deserialized correctly", async (t) => {
 	const ccData = buildCCBuffer(
@@ -312,6 +353,32 @@ test("the CapabilitiesGet command should serialize correctly", async (t) => {
 	);
 	await t.expect(cc.serialize({} as any)).resolves.toStrictEqual(expected);
 });
+
+test.for([
+	0x02, // reserved
+	DoorLockMode.Unknown, // only valid as the current mode
+])(
+	"the CapabilitiesReport command should reject invalid door lock modes (%i)",
+	async (mode, t) => {
+		const cc = await CommandClass.parse(
+			buildCCBuffer(
+				Uint8Array.from([
+					DoorLockCommand.CapabilitiesReport, // CC Command
+					1, // bit mask length
+					0b10, // operation types
+					2, // list length
+					DoorLockMode.Unsecured,
+					mode,
+					0, // handle modes
+					0, // components
+					0, // feature flags
+				]),
+			),
+			{ sourceNodeId: 2 } as any,
+		);
+		t.expect(cc).toBeInstanceOf(InvalidCC);
+	},
+);
 
 test("the CapabilitiesReport command should be deserialized correctly", async (t) => {
 	const ccData = buildCCBuffer(
