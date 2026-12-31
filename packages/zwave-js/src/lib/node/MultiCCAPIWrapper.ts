@@ -1,6 +1,8 @@
 import {
 	type CCAPI,
 	type SetValueImplementation,
+	type SetValueImplementationHooks,
+	type SetValueImplementationHooksFactory,
 	SupervisionCCReport,
 } from "@zwave-js/cc";
 import {
@@ -58,6 +60,18 @@ export function createMultiCCAPIWrapper<T extends CCAPI>(apiInstances: T[]): T {
 			}
 		: undefined;
 
+	// Each instance's hooks act only on that instance's nodes, so all of them must run
+	const setValueHooks: SetValueImplementationHooksFactory | undefined =
+		apiInstances[0].setValueHooks
+			? (...args) => {
+					const hooks = apiInstances
+						.map((a) => a.setValueHooks?.(...args))
+						.filter((h) => h != undefined);
+					if (hooks.length === 0) return;
+					return mergeSetValueHooks(hooks);
+				}
+			: undefined;
+
 	// This wrapper is by definition for multiple nodes, so we cannot return one
 	const getNode = () => undefined;
 	const tryGetNode = () => undefined;
@@ -100,6 +114,8 @@ export function createMultiCCAPIWrapper<T extends CCAPI>(apiInstances: T[]): T {
 					return undefined;
 				case "setValue":
 					return setValue;
+				case "setValueHooks":
+					return setValueHooks;
 
 				default:
 					// Assume everything else is a CC-specific method.
@@ -124,4 +140,40 @@ export function createMultiCCAPIWrapper<T extends CCAPI>(apiInstances: T[]): T {
 			}
 		},
 	});
+}
+
+function mergeSetValueHooks(
+	hooks: SetValueImplementationHooks[],
+): SetValueImplementationHooks {
+	const supervisionHooks = hooks.some((h) => h.supervisionDelayedUpdates)
+		? {
+				supervisionDelayedUpdates: true,
+				supervisionOnSuccess: async () => {
+					await Promise.all(
+						hooks.map(async (h) => h.supervisionOnSuccess?.()),
+					);
+				},
+				supervisionOnFailure: async () => {
+					await Promise.all(
+						hooks.map(async (h) => h.supervisionOnFailure?.()),
+					);
+				},
+			}
+		: {};
+
+	return {
+		...supervisionHooks,
+		isSplitStateTargetValue: hooks.some((h) => h.isSplitStateTargetValue),
+		optimisticallyUpdateRelatedValues: (supervisedAndSuccessful) => {
+			for (const h of hooks) {
+				h.optimisticallyUpdateRelatedValues?.(supervisedAndSuccessful);
+			}
+		},
+		forceVerifyChanges: () => hooks.some((h) => h.forceVerifyChanges?.()),
+		verifyChanges: async (result) => {
+			await Promise.all(
+				hooks.map(async (h) => h.verifyChanges?.(result)),
+			);
+		},
+	};
 }
