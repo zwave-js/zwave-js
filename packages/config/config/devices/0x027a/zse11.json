@@ -227,7 +227,7 @@
 			"$purpose": "reporting_threshold.temperature",
 			"label": "Temperature Reporting Change Threshold",
 			"valueSize": 2,
-			"unit": "°F",
+			"unit": "0.1 °F",
 			"minValue": 0,
 			"maxValue": 144,
 			"defaultValue": 1,
