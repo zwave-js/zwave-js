@@ -208,3 +208,60 @@ integrationTest("UserCodeCCAPI.clear uses legacy Set command on V1 nodes", {
 		);
 	},
 });
+
+integrationTest(
+	"UserCodeCCAPI.set uses User Code Set on V2 nodes with the useUserCodeSet compat flag",
+	{
+		// debug: true,
+
+		nodeCapabilities: {
+			commandClasses: [
+				CommandClasses.Version,
+				ccCaps({
+					ccId: CommandClasses["User Code"],
+					version: 2,
+					numUsers: 10,
+					supportedASCIIChars: "0123456789",
+					supportedUserIDStatuses: [
+						UserIDStatus.Available,
+						UserIDStatus.Enabled,
+						UserIDStatus.Disabled,
+					],
+				}),
+			],
+		},
+
+		testBody: async (t, driver, node, mockController, mockNode) => {
+			// @ts-expect-error
+			node._deviceConfig = {
+				compat: {
+					useUserCodeSet: true,
+				},
+			};
+
+			const api = node.commandClasses["User Code"];
+			await api.set(1, UserIDStatus.Disabled, "1234");
+
+			mockNode.assertReceivedControllerFrame(
+				(frame) =>
+					frame.type === MockZWaveFrameType.Request
+					&& frame.payload instanceof UserCodeCCSet
+					&& frame.payload.userIdStatus === UserIDStatus.Disabled,
+				{
+					errorMessage: "Node should have received UserCodeCCSet",
+				},
+			);
+
+			mockNode.assertReceivedControllerFrame(
+				(frame) =>
+					frame.type === MockZWaveFrameType.Request
+					&& frame.payload instanceof UserCodeCCExtendedUserCodeSet,
+				{
+					errorMessage:
+						"Node should NOT have received UserCodeCCExtendedUserCodeSet",
+					noMatch: true,
+				},
+			);
+		},
+	},
+);
