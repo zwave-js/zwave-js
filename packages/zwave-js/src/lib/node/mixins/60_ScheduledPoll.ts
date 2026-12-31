@@ -43,7 +43,11 @@ export interface NodeSchedulePoll {
 	 * @param actualValue If given, this indicates the value that was received by a node, which triggered the poll to be canceled.
 	 * If the scheduled poll expects a certain value and this matches the expected value for the scheduled poll, the poll will be canceled.
 	 */
-	cancelScheduledPoll(valueId: ValueID, actualValue?: unknown): boolean;
+	cancelScheduledPoll(
+		valueId: ValueID,
+		actualValue?: unknown,
+		options?: { requireExpectedValue: boolean },
+	): boolean;
 
 	/**
 	 * @internal
@@ -158,12 +162,19 @@ export abstract class SchedulePollMixin
 	public cancelScheduledPoll(
 		valueId: ValueID,
 		actualValue?: unknown,
+		options?: { requireExpectedValue: boolean },
 	): boolean {
 		// Avoid false positives or false negatives due to a mis-formatted value ID
 		valueId = normalizeValueID(valueId);
 
 		const poll = this._scheduledPolls.get(valueId);
 		if (!poll) return false;
+		if (
+			options?.requireExpectedValue
+			&& (actualValue === undefined || poll.expectedValue === undefined)
+		) {
+			return false;
+		}
 
 		if (
 			actualValue !== undefined
