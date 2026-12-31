@@ -2640,7 +2640,7 @@ export class GetPriorityRouteRequest extends Message_2 {
     // (undocumented)
     destinationNodeId: number;
     // (undocumented)
-    static from(_raw: MessageRaw_2, _ctx: MessageParsingContext_2): GetPriorityRouteRequest;
+    static from(raw: MessageRaw_2, ctx: MessageParsingContext_2): GetPriorityRouteRequest;
     // (undocumented)
     serialize(ctx: MessageEncodingContext_2): Promise<Bytes>;
     // (undocumented)
@@ -2670,6 +2670,8 @@ export class GetPriorityRouteResponse extends Message_2 {
     readonly routeKind: RouteKind;
     // (undocumented)
     readonly routeSpeed?: ZWaveDataRate;
+    // (undocumented)
+    serialize(ctx: MessageEncodingContext_2): Promise<Bytes>;
     // (undocumented)
     toLogEntry(): MessageOrCCLogEntry;
 }
@@ -5680,7 +5682,7 @@ export class SetPriorityRouteRequest extends Message_2 {
     // (undocumented)
     destinationNodeId: number;
     // (undocumented)
-    static from(_raw: MessageRaw_2, _ctx: MessageParsingContext_2): SetPriorityRouteRequest;
+    static from(raw: MessageRaw_2, ctx: MessageParsingContext_2): SetPriorityRouteRequest;
     // (undocumented)
     repeaters: number[] | undefined;
     // (undocumented)
@@ -5707,9 +5709,13 @@ export type SetPriorityRouteRequestOptions = {
 export class SetPriorityRouteResponse extends Message_2 implements SuccessIndicator_2 {
     constructor(options: SetPriorityRouteResponseOptions & MessageBaseOptions_2);
     // (undocumented)
+    readonly destinationNodeId?: number;
+    // (undocumented)
     static from(raw: MessageRaw_2, ctx: MessageParsingContext_2): SetPriorityRouteResponse;
     // (undocumented)
     isOK(): boolean;
+    // (undocumented)
+    serialize(ctx: MessageEncodingContext_2): Promise<Bytes>;
     // (undocumented)
     readonly success: boolean;
     // (undocumented)
@@ -5720,6 +5726,8 @@ export class SetPriorityRouteResponse extends Message_2 implements SuccessIndica
 //
 // @public (undocumented)
 export interface SetPriorityRouteResponseOptions {
+    // (undocumented)
+    destinationNodeId?: number;
     // (undocumented)
     success: boolean;
 }
