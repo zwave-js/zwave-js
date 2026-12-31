@@ -240,9 +240,10 @@ export abstract class FirmwareUpdateMixin
 	// Allows detecting whether resuming is supported and where to continue in a multi-file transfer.
 	private _previousFirmwareCRC: number | undefined;
 
-	/** Is used to remember fragment requests that came in before they were able to be handled */
-	private _firmwareUpdatePrematureRequest:
+	/** Is used to remember fragment requests and status reports that came in before they were able to be handled */
+	private _firmwareUpdatePrematureCommand:
 		| FirmwareUpdateMetaDataCCGet
+		| FirmwareUpdateMetaDataCCStatusReport
 		| undefined;
 
 	public async updateFirmware(
@@ -785,7 +786,7 @@ export abstract class FirmwareUpdateMixin
 				return result;
 			},
 			async cleanup() {
-				self._firmwareUpdatePrematureRequest = undefined;
+				self._firmwareUpdatePrematureCommand = undefined;
 
 				// Make sure that the keepAwake flag gets reset at the end
 				self.keepAwake = keepAwake;
@@ -1041,7 +1042,7 @@ export abstract class FirmwareUpdateMixin
 		// This method will only be called under two circumstances:
 		// 1. The node is currently busy responding to a firmware update request -> remember the request
 		if (this.isFirmwareUpdateInProgress()) {
-			this._firmwareUpdatePrematureRequest = command;
+			this._firmwareUpdatePrematureCommand = command;
 			return;
 		}
 
@@ -1071,6 +1072,21 @@ export abstract class FirmwareUpdateMixin
 		} catch {
 			// ignore
 		}
+	}
+
+	protected handleUnexpectedFirmwareUpdateStatusReport(
+		command: FirmwareUpdateMetaDataCCStatusReport,
+	): void {
+		// The node may end the update while we are still busy sending it fragments
+		if (this.isFirmwareUpdateInProgress()) {
+			this._firmwareUpdatePrematureCommand = command;
+		}
+	}
+
+	private takePrematureFirmwareUpdateCommand() {
+		const command = this._firmwareUpdatePrematureCommand;
+		this._firmwareUpdatePrematureCommand = undefined;
+		return command;
 	}
 
 	/** Waits for a command from this node. Resolves with `undefined` when the node falls asleep first. */
@@ -1310,8 +1326,10 @@ export abstract class FirmwareUpdateMixin
 	): AsyncGenerator<any, PartialFirmwareUpdateResult, any> {
 		const numFragments = Math.ceil(data.length / fragmentSize);
 
-		// Make sure we're not responding to an outdated request immediately
-		this._firmwareUpdatePrematureRequest = undefined;
+		// Make sure we're not responding to an outdated command immediately
+		this.takePrematureFirmwareUpdateCommand();
+
+		let statusReport: FirmwareUpdateMetaDataCCStatusReport | undefined;
 
 		// ================================
 		// STEP 4:
@@ -1321,26 +1339,28 @@ export abstract class FirmwareUpdateMixin
 
 			// During ongoing firmware updates, it can happen that the next request is received before the callback for the previous response
 			// is back. In that case we can immediately handle the premature request. Otherwise wait for the next request.
-			let fragmentRequest: FirmwareUpdateMetaDataCCGet;
-			if (this._firmwareUpdatePrematureRequest) {
-				fragmentRequest = this._firmwareUpdatePrematureRequest;
-				this._firmwareUpdatePrematureRequest = undefined;
-			} else {
+			let command = this.takePrematureFirmwareUpdateCommand();
+			if (!command) {
 				try {
-					const received = yield* waitFor(
+					command = yield* waitFor(
 						this.waitForCommandUntilAsleep(
-							(cc): cc is FirmwareUpdateMetaDataCCGet =>
+							(
+								cc,
+							): cc is
+								| FirmwareUpdateMetaDataCCGet
+								| FirmwareUpdateMetaDataCCStatusReport =>
 								cc.nodeId === this.id
-								&& cc instanceof FirmwareUpdateMetaDataCCGet,
+								&& (cc instanceof FirmwareUpdateMetaDataCCGet
+									|| cc
+										instanceof FirmwareUpdateMetaDataCCStatusReport),
 							// Wait up to 2 minutes for each fragment request.
 							// Some users try to update devices with unstable connections, where 30s can be too short.
 							timespan.minutes(2),
 						),
 					);
-					if (!received) {
+					if (!command) {
 						return NODE_ASLEEP_RESULT;
 					}
-					fragmentRequest = received;
 				} catch {
 					// In some cases it can happen that the device stops requesting update frames
 					// We need to timeout the update in this case so it can be restarted
@@ -1356,6 +1376,14 @@ export abstract class FirmwareUpdateMixin
 					};
 				}
 			}
+
+			// CC:007A.01.07.11.001: The node must send a status report when it aborts the update.
+			// CC:007A.01.07.11.002: It must not request any more fragments afterwards.
+			if (command instanceof FirmwareUpdateMetaDataCCStatusReport) {
+				statusReport = command;
+				break update;
+			}
+			const fragmentRequest = command;
 
 			// When a node requests a firmware update fragment, it must be awake
 			this.markAsAwake();
@@ -1438,6 +1466,13 @@ export abstract class FirmwareUpdateMixin
 							break update;
 						}
 					} catch {
+						// The node may have ended the update before it fell asleep
+						if (
+							this._firmwareUpdatePrematureCommand
+							instanceof FirmwareUpdateMetaDataCCStatusReport
+						) {
+							break update;
+						}
 						if (this.status === NodeStatus.Asleep) {
 							return NODE_ASLEEP_RESULT;
 						}
@@ -1460,20 +1495,23 @@ export abstract class FirmwareUpdateMixin
 		// STEP 5:
 		// Finalize the update process
 
-		const statusReport: FirmwareUpdateMetaDataCCStatusReport | undefined =
-			yield* waitFor(
-				this.driver
-					.waitForCommand(
-						(cc): cc is FirmwareUpdateMetaDataCCStatusReport =>
-							cc.nodeId === this.id
-							&& cc
-								instanceof FirmwareUpdateMetaDataCCStatusReport,
-						// Wait up to 5 minutes. It should never take that long, but the specs
-						// don't say anything specific
-						5 * 60000,
-					)
-					.catch(() => undefined),
-			);
+		const premature = this.takePrematureFirmwareUpdateCommand();
+		if (premature instanceof FirmwareUpdateMetaDataCCStatusReport) {
+			statusReport = premature;
+		}
+
+		statusReport ??= yield* waitFor(
+			this.driver
+				.waitForCommand(
+					(cc): cc is FirmwareUpdateMetaDataCCStatusReport =>
+						cc.nodeId === this.id
+						&& cc instanceof FirmwareUpdateMetaDataCCStatusReport,
+					// Wait up to 5 minutes. It should never take that long, but the specs
+					// don't say anything specific
+					5 * 60000,
+				)
+				.catch(() => undefined),
+		);
 
 		if (abortContext.abort) {
 			abortContext.abortPromise.resolve(

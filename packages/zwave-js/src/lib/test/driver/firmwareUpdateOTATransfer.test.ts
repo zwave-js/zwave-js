@@ -24,9 +24,13 @@ const firmware = [{ data: new Uint8Array(100), firmwareTarget: 0 }];
 
 /**
  * Creates a mock firmware update behavior, which logs what each node receives, e.g. `2:meta`, `2:request`, `2:1`.
- * A node in `paused` stops requesting fragments.
+ * A node in `paused` stops requesting fragments. Nodes request `numReports` fragments at a time and end the update
+ * when they have received fragment number `rejectAfter`. A node that is not always listening falls asleep then.
  */
-function createFirmwareUpdateMock() {
+function createFirmwareUpdateMock({
+	numReports = 1,
+	rejectAfter = Infinity,
+} = {}) {
 	const log: string[] = [];
 	const paused = new Set<number>();
 
@@ -39,7 +43,7 @@ function createFirmwareUpdateMock() {
 						createMockZWaveRequestFrame(
 							new FirmwareUpdateMetaDataCCGet({
 								nodeId: controller.ownNodeId,
-								numReports: 1,
+								numReports,
 								reportNumber,
 							}),
 							{ ackRequested: false },
@@ -70,6 +74,18 @@ function createFirmwareUpdateMock() {
 				return { action: "sendCC", cc };
 			} else if (receivedCC instanceof FirmwareUpdateMetaDataCCReport) {
 				log.push(`${self.id}:${receivedCC.reportNumber}`);
+				if (receivedCC.reportNumber > rejectAfter) {
+					return { action: "stop" };
+				}
+				if (receivedCC.reportNumber === rejectAfter) {
+					self.autoAckControllerFrames =
+						self.capabilities.isListening;
+					const cc = new FirmwareUpdateMetaDataCCStatusReport({
+						nodeId: controller.ownNodeId,
+						status: FirmwareUpdateStatus.Error_InvalidFirmwareTarget,
+					});
+					return { action: "sendCC", cc };
+				}
 				if (receivedCC.isLast) {
 					const cc = new FirmwareUpdateMetaDataCCStatusReport({
 						nodeId: controller.ownNodeId,
@@ -77,7 +93,9 @@ function createFirmwareUpdateMock() {
 					});
 					return { action: "sendCC", cc };
 				}
-				requestFragment(receivedCC.reportNumber + 1);
+				if (receivedCC.reportNumber % numReports === 0) {
+					requestFragment(receivedCC.reportNumber + 1);
+				}
 				return { action: "stop" };
 			}
 		},
@@ -277,6 +295,43 @@ async function waitForLogEntry(log: string[], entry: string, count = 1) {
 					"2:request",
 					...fragmentsOf(2),
 				]);
+			},
+		},
+	);
+}
+
+for (const [when, numReports, isListening] of [
+	["instead of requesting the next fragment", 2, true],
+	["while it is still being sent fragments", 3, true],
+	["while it is being sent the last fragments", 5, true],
+	["and falls asleep", 3, false],
+] as const) {
+	const mock = createFirmwareUpdateMock({ numReports, rejectAfter: 2 });
+	integrationTest.sequential(
+		`A node that ends the update ${when} fails it with the reported status`,
+		{
+			nodeCapabilities: [nodeCapabilities(2, isListening)],
+			additionalDriverOptions: {
+				testingHooks: { skipNodeInterview: true },
+			},
+			customSetup: async (driver, mockController, mockNodes) => {
+				for (const mockNode of mockNodes) {
+					mockNode.defineBehavior(mock.behavior);
+				}
+			},
+
+			testBody: async (t, driver, nodes) => {
+				const [node] = nodes;
+				setupNode(node, isListening);
+
+				const update = node.updateFirmware(firmware);
+				if (!isListening) node.markAsAwake();
+
+				const result = await update;
+				t.expect(result.success).toBe(false);
+				t.expect(result.status).toBe(
+					FirmwareUpdateStatus.Error_InvalidFirmwareTarget,
+				);
 			},
 		},
 	);
