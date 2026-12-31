@@ -5,11 +5,14 @@ import {
 	type MaybeNotKnown,
 	type MaybeUnknown,
 	type MeterScale,
+	type RateType,
 	type Scale,
 	type ValueMetadata,
 	ZWaveDataRate,
 } from "@zwave-js/core";
 import type { BytesView } from "@zwave-js/shared";
+
+export { RateType } from "@zwave-js/core";
 
 export enum AlarmSensorCommand {
 	Get = 0x01,
@@ -1045,12 +1048,6 @@ export enum MeterCommand {
 	SupportedGet = 0x03,
 	SupportedReport = 0x04,
 	Reset = 0x05,
-}
-
-export enum RateType {
-	Unspecified = 0x00,
-	Consumed = 0x01,
-	Produced = 0x02,
 }
 
 export type MeterMetadata = ValueMetadata & {

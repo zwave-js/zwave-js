@@ -405,6 +405,13 @@ Compatibility flags require domain knowledge about Z-Wave protocol issues and de
 - Ensure comments explain why the flag is needed (device behavior, firmware bugs, etc.)
 - Confirm flags are applied to the correct devices (not overly broad)
 
+### `allowedReports`
+
+- Only add this flag when the device manual or driver logs show every type, scale and rate type the device can report. Missing entries cause valid reports to be dropped.
+- Include all scales that can be selected using configuration parameters, e.g. both `Celsius` and `Fahrenheit`.
+- Check that the evidence covers the whole firmware range of the file. Otherwise, limit the flag using `$if`.
+- Prefer names over numbers for `type`, `scales` and `rateTypes`.
+
 ### When to Question Compat Flags
 
 - If no explanation comment is provided

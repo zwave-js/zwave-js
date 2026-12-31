@@ -434,6 +434,48 @@ One use case for this is to use the `alarmLevel` as the `userId` in the `eventPa
 
 Single alarm mappings may be `$import`ed from templates.
 
+### `allowedReports`
+
+CCs, commands and endpoints that are not listed here are **not** blocked by this flag. Their reports are handled as if the flag was not set.
+
+Older devices cannot be asked which sensor types, scales, etc. they support. `zwave-js` then has to accept corrupted reports as long as they contain a known type and scale, which creates values the device does not have. For the CCs and commands listed in `allowedReports`, only the given reports are accepted, and all others are dropped. Example:
+
+```js
+"allowedReports": {
+	// Also accepts the decimal or hexadecimal CC ID.
+	"Multilevel Sensor": {
+		// The name of the CC command to filter
+		"Report": [
+			// Without an endpoint, the entry applies to the root endpoint 0
+			{ "type": "Power", "scales": ["Watt"] },
+			// A command can have multiple entries, including for the same endpoint
+			{ "endpoint": 1, "type": "Air temperature", "scales": ["Celsius", "Fahrenheit"] },
+			{ "endpoint": 1, "type": "Humidity", "scales": ["Percentage value"] }
+		]
+	},
+	"Meter": {
+		"Report": [
+			{ "type": "Electric", "scales": ["kWh", "W"], "rateTypes": ["Consumed"] }
+		]
+	}
+}
+```
+
+| Property    | Required | Description                                                                                                                                                   |
+| ----------- | :------: | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `endpoint`  |    no    | The endpoint the entry applies to. Default: `0`                                                                                                               |
+| `type`      |   yes    | The sensor or meter type                                                                                                                                      |
+| `scales`    |    no    | The allowed scales. If omitted, all known scales of the type are allowed.                                                                                     |
+| `rateTypes` |    no    | Only for `Meter`: The allowed rate types `Unspecified`, `Consumed` and `Produced`. If omitted, all of them are allowed. Ignored for devices with Meter CC V1. |
+
+Types, scales and rate types can be given by name or by number. Names must exactly match the labels defined for [sensors](https://github.com/zwave-js/zwave-js/blob/master/packages/core/src/registries/Sensors.ts), [scales shared by multiple sensors](https://github.com/zwave-js/zwave-js/blob/master/packages/core/src/registries/Scales.ts) and [meters](https://github.com/zwave-js/zwave-js/blob/master/packages/core/src/registries/Meters.ts). Only the `Report` commands of `Multilevel Sensor` and `Meter` are supported at the moment.
+
+The entries replace the support information reported by the device. They take effect for new reports without a re-interview. Values that were created by corrupted reports before the flag was added are only removed by re-interviewing the device.
+
+> [!WARNING] Incomplete definitions cause valid reports to be dropped. Only use this flag when the manual or driver logs show everything the device can report, including scales that can be changed using configuration parameters.
+
+`allowedReports` cannot be combined with `disableStrictMeasurementValidation`.
+
 ### `commandClasses.add`
 
 If a device does not report some CCs in its NIF, this can be used to add them. This property has the following shape:
@@ -506,7 +548,7 @@ The specifications mandate strict rules for the data and sequence numbers in `En
 
 Without the additional integrity checks that encapsulation CCs like `CRC-16`, `Security S0` or `Security S2` provide, multilevel sensors and meters are prone to report and accumulate nonsensical measurements over time due to partially corrupted radio frames. For devices which report their supported meter or sensor types and scales, Z-Wave JS checks that the reported measurements belong to a supported meter or sensor type and/or scale. Invalid measurements are dropped.
 
-Some devices incorrectly encode this support information though, making the checks discard otherwise correct data. To disable the checks, set `disableStrictMeasurementValidation` to `true`.
+Some devices incorrectly encode this support information though, making the checks discard otherwise correct data. To disable the checks, set `disableStrictMeasurementValidation` to `true`. If all measurements of the device are known, prefer [`allowedReports`](#allowedReports) instead.
 
 ### `encodeCCsUsingTargetVersion`
 

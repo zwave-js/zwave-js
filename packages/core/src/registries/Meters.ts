@@ -20,6 +20,12 @@ export interface Meter extends MeterDefinition {
 	readonly key: number;
 }
 
+export enum RateType {
+	Unspecified = 0x00,
+	Consumed = 0x01,
+	Produced = 0x02,
+}
+
 export const meters = Object.freeze({
 	[0x01]: {
 		name: "Electric",

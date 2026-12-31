@@ -1,7 +1,10 @@
 import {
 	type CommandClassInfo,
-	type CommandClasses,
+	CommandClasses,
+	RateType,
 	type ValueID,
+	getAllMeters,
+	getAllSensors,
 	getCCName,
 	stripUndefined,
 } from "@zwave-js/core";
@@ -606,6 +609,27 @@ compat option remapNotifications must be an array where all items are objects!`,
 			).map((m, i) => new CompatRemapNotification(filename, m, i + 1));
 		}
 
+		if (definition.allowedReports != undefined) {
+			if (!isObject(definition.allowedReports)) {
+				throwInvalidConfig(
+					"devices",
+					`config/devices/${filename}:
+compat option allowedReports must be an object!`,
+				);
+			}
+			if (this.disableStrictMeasurementValidation) {
+				throwInvalidConfig(
+					"devices",
+					`config/devices/${filename}:
+compat option allowedReports cannot be used together with disableStrictMeasurementValidation!`,
+				);
+			}
+			this.allowedReports = parseAllowedReports(
+				filename,
+				definition.allowedReports,
+			);
+		}
+
 		if (definition.overrideQueries != undefined) {
 			if (!isObject(definition.overrideQueries)) {
 				throwInvalidConfig(
@@ -622,6 +646,7 @@ compat option overrideQueries must be an object!`,
 	}
 
 	public readonly alarmMapping?: readonly CompatMapAlarm[];
+	public readonly allowedReports?: readonly CompatAllowedReport[];
 	public readonly remapNotifications?: readonly CompatRemapNotification[];
 	public readonly addCCs?: ReadonlyMap<CommandClasses, CompatAddCC>;
 	public readonly removeCCs?: ReadonlyMap<
@@ -671,6 +696,7 @@ compat option overrideQueries must be an object!`,
 		if (!conditionApplies(this, deviceId)) return;
 		const ret = pick(this, [
 			"alarmMapping",
+			"allowedReports",
 			"remapNotifications",
 			"addCCs",
 			"removeCCs",
@@ -1012,6 +1038,211 @@ error in compat option remapNotifications, mapping #${index}: exactly one of "to
 
 	public readonly from: CompatRemapNotificationFrom;
 	public readonly action: CompatRemapNotificationAction;
+}
+
+export interface CompatAllowedMultilevelSensorReport {
+	ccId: (typeof CommandClasses)["Multilevel Sensor"];
+	command: "Report";
+	endpoint: number;
+	sensorType: number;
+	/** The allowed scales. If omitted, all known scales are allowed */
+	scales?: readonly number[];
+}
+
+export interface CompatAllowedMeterReport {
+	ccId: typeof CommandClasses.Meter;
+	command: "Report";
+	endpoint: number;
+	meterType: number;
+	/** The allowed scales. If omitted, all known scales are allowed */
+	scales?: readonly number[];
+	/** The allowed rate types. If omitted, all rate types are allowed */
+	rateTypes?: readonly RateType[];
+}
+
+export type CompatAllowedReport =
+	| CompatAllowedMultilevelSensorReport
+	| CompatAllowedMeterReport;
+
+type FailFn = (reason: string) => never;
+
+function parseAllowedReports(
+	filename: string,
+	definition: JSONObject,
+): CompatAllowedReport[] {
+	const ret: CompatAllowedReport[] = [];
+
+	for (const [key, commands] of Object.entries(definition)) {
+		const ccId = tryParseCCIdFromString(key);
+		if (ccId == undefined) {
+			throwInvalidConfig(
+				"devices",
+				`config/devices/${filename}:
+Invalid Command Class "${key}" specified in compat option allowedReports!`,
+			);
+		}
+
+		const failCC: FailFn = (reason) =>
+			throwInvalidConfig(
+				"devices",
+				`config/devices/${filename}:
+Error in compat option allowedReports, CC ${getCCName(ccId)}: ${reason}`,
+			);
+
+		if (!isObject(commands) || !Object.keys(commands).length) {
+			failCC("The definition must be an object with at least 1 command!");
+		}
+
+		for (const [command, entries] of Object.entries(commands)) {
+			const fail: FailFn = (reason) =>
+				failCC(`Command "${command}": ${reason}`);
+
+			const parseEntry = getAllowedReportParser(ccId, command);
+			if (!parseEntry) return fail("This command is not supported!");
+			if (!isArray(entries) || !entries.length) {
+				return fail("The definition must be a non-empty array!");
+			}
+
+			for (const entry of entries) {
+				if (!isObject(entry)) {
+					return fail("Each entry must be an object!");
+				}
+				ret.push(parseEntry(entry, fail));
+			}
+		}
+	}
+
+	return ret;
+}
+
+function getAllowedReportParser(
+	ccId: CommandClasses,
+	command: string,
+): ((entry: JSONObject, fail: FailFn) => CompatAllowedReport) | undefined {
+	switch (ccId) {
+		case CommandClasses["Multilevel Sensor"]:
+			if (command === "Report") return parseAllowedMultilevelSensorReport;
+			break;
+		case CommandClasses.Meter:
+			if (command === "Report") return parseAllowedMeterReport;
+			break;
+	}
+}
+
+function parseAllowedMultilevelSensorReport(
+	entry: JSONObject,
+	fail: FailFn,
+): CompatAllowedMultilevelSensorReport {
+	const { endpoint, type, scales, ...rest } = entry;
+	rejectUnknownProperties(rest, fail);
+
+	const sensor =
+		getAllSensors().find((s) => s.key === type || s.label === type)
+		?? fail(`Unknown sensor type ${JSON.stringify(type)}!`);
+
+	return {
+		ccId: CommandClasses["Multilevel Sensor"],
+		command: "Report",
+		endpoint: parseReportEndpoint(endpoint, fail),
+		sensorType: sensor.key,
+		...(scales != undefined && {
+			scales: parseNamedValues(
+				"scales",
+				scales,
+				getNamedScales(sensor.scales),
+				fail,
+			),
+		}),
+	};
+}
+
+function parseAllowedMeterReport(
+	entry: JSONObject,
+	fail: FailFn,
+): CompatAllowedMeterReport {
+	const { endpoint, type, scales, rateTypes, ...rest } = entry;
+	rejectUnknownProperties(rest, fail);
+
+	const meter =
+		getAllMeters().find((m) => m.key === type || m.name === type)
+		?? fail(`Unknown meter type ${JSON.stringify(type)}!`);
+
+	return {
+		ccId: CommandClasses.Meter,
+		command: "Report",
+		endpoint: parseReportEndpoint(endpoint, fail),
+		meterType: meter.key,
+		...(scales != undefined && {
+			scales: parseNamedValues(
+				"scales",
+				scales,
+				getNamedScales(meter.scales),
+				fail,
+			),
+		}),
+		...(rateTypes != undefined && {
+			rateTypes: parseNamedValues(
+				"rateTypes",
+				rateTypes,
+				new Map([
+					["Unspecified", RateType.Unspecified],
+					["Consumed", RateType.Consumed],
+					["Produced", RateType.Produced],
+				]),
+				fail,
+			),
+		}),
+	};
+}
+
+// Ignoring a typo in an optional property would silently allow more reports than intended
+function rejectUnknownProperties(rest: JSONObject, fail: FailFn): void {
+	const unknownProperties = Object.keys(rest);
+	if (unknownProperties.length) {
+		fail(`Unknown property "${unknownProperties[0]}"!`);
+	}
+}
+
+function parseReportEndpoint(endpoint: unknown, fail: FailFn): number {
+	if (endpoint == undefined) return 0;
+	if (
+		typeof endpoint !== "number"
+		|| !Number.isInteger(endpoint)
+		|| endpoint < 0
+	) {
+		return fail(`"endpoint" must be a non-negative integer!`);
+	}
+	return endpoint;
+}
+
+function getNamedScales(
+	scales: Record<number, { label: string }>,
+): Map<string, number> {
+	return new Map(
+		Object.entries(scales).map(([key, { label }]) => [
+			label,
+			parseInt(key, 10),
+		]),
+	);
+}
+
+/** Resolves a list of names or numbers to the corresponding numbers */
+function parseNamedValues<T extends number>(
+	property: string,
+	values: unknown,
+	known: ReadonlyMap<string, T>,
+	fail: FailFn,
+): T[] {
+	if (!isArray(values) || !values.length) {
+		return fail(`"${property}" must be a non-empty array!`);
+	}
+	return values.map(
+		(value: unknown) =>
+			[...known].find(
+				([name, number]) => name === value || number === value,
+			)?.[1]
+			?? fail(`Unknown value ${JSON.stringify(value)} in "${property}"!`),
+	);
 }
 
 export class CompatOverrideQueries {

@@ -1,4 +1,8 @@
-import type { GetDeviceConfig } from "@zwave-js/config";
+import type {
+	CompatAllowedMultilevelSensorReport,
+	CompatConfig,
+	GetDeviceConfig,
+} from "@zwave-js/config";
 import {
 	CommandClasses,
 	type ControlsCC,
@@ -163,6 +167,30 @@ function getPreferredSensorScale(
 	} else {
 		return preferred;
 	}
+}
+
+/**
+ * Tests if a report is allowed by the `allowedReports` compat flag.
+ * Returns `undefined` if the flag does not limit the reports of the given endpoint.
+ */
+function isReportAllowed(
+	allowedReports: CompatConfig["allowedReports"],
+	endpointIndex: number,
+	sensorType: number,
+	scale: number,
+): boolean | undefined {
+	const candidates = allowedReports?.filter(
+		(r): r is CompatAllowedMultilevelSensorReport =>
+			r.ccId === CommandClasses["Multilevel Sensor"]
+			&& r.command === "Report"
+			&& r.endpoint === endpointIndex,
+	);
+	if (!candidates?.length) return undefined;
+
+	return candidates.some(
+		(r) =>
+			r.sensorType === sensorType && (r.scales?.includes(scale) ?? true),
+	);
 }
 
 // @noSetValueAPI This CC is read-only
@@ -650,8 +678,24 @@ export class MultilevelSensorCCReport extends MultilevelSensorCC {
 		const ccVersion = getEffectiveCCVersion(ctx, this);
 
 		if (measurementValidation) {
-			// Filter out unsupported sensor types and scales if possible
-			if (ccVersion >= 5) {
+			const isAllowed = isReportAllowed(
+				ctx.getDeviceConfig?.(this.nodeId as number)?.compat
+					?.allowedReports,
+				this.endpointIndex,
+				this.type,
+				this.scale,
+			);
+			if (isAllowed != undefined) {
+				validatePayload.withReason(
+					`Sensor type ${getSensorName(this.type)} with scale ${
+						scale.label
+					} is not allowed by the device config, or corrupted data`,
+				)(isAllowed);
+			}
+
+			// Filter out unsupported sensor types and scales if possible.
+			// The device config takes precedence over what the device reports to support.
+			if (ccVersion >= 5 && isAllowed == undefined) {
 				const supportedSensorTypes = this.getValue<number[]>(
 					ctx,
 					MultilevelSensorCCValues.supportedSensorTypes,

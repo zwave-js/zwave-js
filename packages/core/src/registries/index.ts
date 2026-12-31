@@ -24,6 +24,7 @@ export type {
 	Meters,
 } from "./Meters.js";
 export {
+	RateType,
 	getAllMeterScales,
 	getAllMeters,
 	getMeter,

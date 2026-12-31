@@ -1,4 +1,8 @@
-import type { GetDeviceConfig } from "@zwave-js/config";
+import type {
+	CompatAllowedMeterReport,
+	CompatConfig,
+	GetDeviceConfig,
+} from "@zwave-js/config";
 import {
 	CommandClasses,
 	type ControlsCC,
@@ -269,6 +273,35 @@ export function isAccumulatedValue(meterType: number, scale: number): boolean {
 			return scale === 0x00; // kWh
 	}
 	return false;
+}
+
+/**
+ * Tests if a report is allowed by the `allowedReports` compat flag.
+ * Returns `undefined` if the flag does not limit the reports of the given endpoint.
+ */
+function isReportAllowed(
+	allowedReports: CompatConfig["allowedReports"],
+	endpointIndex: number,
+	meterType: number,
+	scale: number,
+	/** V1 reports have no rate type */
+	rateType: RateType | undefined,
+): boolean | undefined {
+	const candidates = allowedReports?.filter(
+		(r): r is CompatAllowedMeterReport =>
+			r.ccId === CommandClasses.Meter
+			&& r.command === "Report"
+			&& r.endpoint === endpointIndex,
+	);
+	if (!candidates?.length) return undefined;
+
+	return candidates.some(
+		(r) =>
+			r.meterType === meterType
+			&& (r.scales?.includes(scale) ?? true)
+			&& (rateType == undefined
+				|| (r.rateTypes?.includes(rateType) ?? true)),
+	);
 }
 
 @API(CommandClasses.Meter)
@@ -943,8 +976,28 @@ export class MeterCCReport extends MeterCC {
 				`Unknown rate type ${num2hex(rateType)} or corrupted data`,
 			)(isEnumMember(RateType, rateType));
 
-			// Filter out unsupported meter types, scales and rate types if possible
-			if (ccVersion >= 2) {
+			const isAllowed = isReportAllowed(
+				ctx.getDeviceConfig?.(this.nodeId as number)?.compat
+					?.allowedReports,
+				this.endpointIndex,
+				this.type,
+				scaleNumber,
+				ccVersion >= 2 ? rateType : undefined,
+			);
+			if (isAllowed != undefined) {
+				validatePayload.withReason(
+					`Meter type ${getMeterName(this.type)} with scale ${
+						scale.label
+					} and rate type ${getEnumMemberName(
+						RateType,
+						rateType,
+					)} is not allowed by the device config, or corrupted data`,
+				)(isAllowed);
+			}
+
+			// Filter out unsupported meter types, scales and rate types if possible.
+			// The device config takes precedence over what the device reports to support.
+			if (ccVersion >= 2 && isAllowed == undefined) {
 				const expectedType = this.getValue<number>(
 					ctx,
 					MeterCCValues.type,

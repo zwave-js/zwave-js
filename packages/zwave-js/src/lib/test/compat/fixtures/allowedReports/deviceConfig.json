@@ -1,0 +1,43 @@
+{
+	"manufacturer": "Test Manufacturer",
+	"manufacturerId": "0xdead",
+	"label": "Test Device",
+	"description": "With Allowed Reports",
+	"devices": [
+		{
+			"productType": "0xbeef",
+			"productId": "0xcafe"
+		}
+	],
+	"firmwareVersion": {
+		"min": "0.0",
+		"max": "255.255"
+	},
+	"compat": {
+		"preserveEndpoints": "*",
+		"preserveRootApplicationCCValueIDs": true,
+		"allowedReports": {
+			"Multilevel Sensor": {
+				"Report": [
+					{
+						"type": "Power",
+						"scales": ["Watt"]
+					},
+					{
+						"endpoint": 1,
+						"type": "Air temperature"
+					}
+				]
+			},
+			"Meter": {
+				"Report": [
+					{
+						"type": "Electric",
+						"scales": ["kWh", "W"],
+						"rateTypes": ["Consumed"]
+					}
+				]
+			}
+		}
+	}
+}
