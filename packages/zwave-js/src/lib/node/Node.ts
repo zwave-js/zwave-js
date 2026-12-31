@@ -56,6 +56,7 @@ import {
 	FirmwareUpdateMetaDataCCMetaDataGet,
 	FirmwareUpdateMetaDataCCPrepareGet,
 	FirmwareUpdateMetaDataCCRequestGet,
+	FirmwareUpdateMetaDataCCStatusReport,
 } from "@zwave-js/cc/FirmwareUpdateMetaDataCC";
 import { HailCC } from "@zwave-js/cc/HailCC";
 import {
@@ -2809,6 +2810,8 @@ protocol version:      ${this.protocolVersion}`;
 			);
 		} else if (command instanceof FirmwareUpdateMetaDataCCGet) {
 			return this.handleUnexpectedFirmwareUpdateGet(command);
+		} else if (command instanceof FirmwareUpdateMetaDataCCStatusReport) {
+			return this.handleUnexpectedFirmwareUpdateStatusReport(command);
 		} else if (command instanceof FirmwareUpdateMetaDataCCMetaDataGet) {
 			return this.handleFirmwareUpdateMetaDataGet(command);
 		} else if (command instanceof FirmwareUpdateMetaDataCCRequestGet) {
