@@ -10,6 +10,9 @@ import { createEmptyMockDriver } from "../../test/mocks.js";
 import { DeviceClass } from "../DeviceClass.js";
 import { ZWaveNode } from "../Node.js";
 
+const basic = BasicCCValues.currentValue.endpoint(0);
+const level = MultilevelSwitchCCValues.currentValue.endpoint(0);
+
 function createDimmer(cached?: number): ZWaveNode {
 	const driver = { ...createEmptyMockDriver(), logNode: vi.fn() };
 	const node = new ZWaveNode(
@@ -44,9 +47,6 @@ function parseReport(
 		} as CCParsingContext,
 	);
 }
-
-const basic = BasicCCValues.currentValue.endpoint(0);
-const level = MultilevelSwitchCCValues.currentValue.endpoint(0);
 
 test.each([0, 1, 42, 99])(
 	"a mapped Basic Report confirms level %i",
