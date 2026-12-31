@@ -43,6 +43,10 @@
 			"$import": "~/templates/master_template.json#maximum_dim_level_0-100"
 		},
 		{
+			"#": "5",
+			"$import": "templates/leviton_template.json#preset_level"
+		},
+		{
 			"#": "7",
 			"$import": "templates/leviton_template.json#locator_led"
 		},
