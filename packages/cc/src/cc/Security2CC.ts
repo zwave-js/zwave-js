@@ -88,6 +88,7 @@ import { CRC16CC } from "./CRC16CC.js";
 import { MultiChannelCC } from "./MultiChannelCC.js";
 import { SecurityCC } from "./SecurityCC.js";
 import { TransportServiceCC } from "./TransportServiceCC.js";
+import { MultiChannelCCValues } from "./_CCValues.generated.js";
 
 function securityClassToBitMask(key: SecurityClass): Bytes {
 	return encodeBitMask(
@@ -979,6 +980,13 @@ export class Security2CC extends CommandClass {
 		const secClass = node.getHighestSecurityClass();
 		let hasReceivedSecureCommands = false;
 
+		// S2 is added to all endpoints of S2 nodes before this interview,
+		// so only the reported CCs tell if the endpoint lists S2 itself
+		const endpointListsS2 = !!this.getValue<CommandClasses[]>(
+			ctx,
+			MultiChannelCCValues.endpointCCs,
+		)?.includes(CommandClasses["Security 2"]);
+
 		let possibleSecurityClasses: S2SecurityClass[];
 		if (securityClassIsS2(secClass)) {
 			// The highest security class is known to be S2, only query that one
@@ -1036,8 +1044,11 @@ export class Security2CC extends CommandClass {
 
 			// Query the supported commands but avoid remembering the wrong security class in case of a failure
 			let supportedCCs: CommandClasses[] | undefined;
-			// Try up to 3 times on the root device. We REALLY don't want a spurious timeout or collision to cause us to discard a known good security class
-			const MAX_ATTEMPTS = this.endpointIndex === 0 ? 3 : 1;
+			// Try up to 3 times on the root device. We REALLY don't want a spurious timeout or collision to cause us to discard a known good security class.
+			// The same goes for endpoints that list S2 themselves, because we would miss the CCs they only support securely.
+			// Other endpoints might never respond, so only try once.
+			const MAX_ATTEMPTS =
+				this.endpointIndex === 0 || endpointListsS2 ? 3 : 1;
 			for (let attempts = 1; attempts <= MAX_ATTEMPTS; attempts++) {
 				try {
 					supportedCCs = await api.getSupportedCommands(secClass);
@@ -1076,7 +1087,7 @@ export class Security2CC extends CommandClass {
 							message: `Querying securely supported commands (${getEnumMemberName(
 								SecurityClass,
 								secClass,
-							)}) failed. Assuming the endpoint supports all its mandatory CCs securely...`,
+							)}) failed. Assuming the endpoint supports all its known CCs securely...`,
 							level: "warn",
 						});
 
