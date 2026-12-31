@@ -387,7 +387,7 @@ async sendUserCredentialAssociationReport(options: {
 	credentialType: UserCredentialType;
 	credentialSlot: number;
 	destinationUserId: number;
-	status: number;
+	status: UserCredentialAssociationStatus;
 }): Promise<SupervisionResult | undefined>;
 ```
 
@@ -453,6 +453,19 @@ enum UserCredentialAdminCodeOperationResult {
 }
 ```
 
+### `UserCredentialAssociationStatus`
+
+```ts
+enum UserCredentialAssociationStatus {
+	Success = 0x00,
+	CredentialTypeInvalid = 0x01,
+	CredentialSlotInvalid = 0x02,
+	CredentialSlotEmpty = 0x03,
+	DestinationUserIdInvalid = 0x04,
+	DestinationUserIdNonexistent = 0x05,
+}
+```
+
 ### `UserCredentialCapability`
 
 ```ts
@@ -482,7 +495,7 @@ interface UserCredentialCCAssociationReport {
 	readonly credentialType: UserCredentialType;
 	readonly credentialSlot: number;
 	readonly destinationUserId: number;
-	readonly status: number;
+	readonly status: UserCredentialAssociationStatus;
 }
 ```
 

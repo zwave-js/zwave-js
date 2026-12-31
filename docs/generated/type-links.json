@@ -163,7 +163,7 @@
 	},
 	"HumidityControlSetpointType": {
 		"href": "#/api/CCs/HumidityControlSetpoint?id=humiditycontrolsetpointtype",
-		"definition": "enum HumidityControlSetpointType {\n\t\"N/A\" = 0x00,\n\tHumidifier = 0x01, // CC v1\n\t\"De-humidifier\" = 0x02, // CC v1\n\tAuto = 0x03, // CC v2\n}"
+		"definition": "enum HumidityControlSetpointType {\n\tHumidifier = 0x01, // CC v1\n\t\"De-humidifier\" = 0x02, // CC v1\n\tAuto = 0x03, // CC v2\n}"
 	},
 	"HumidityControlSetpointValue": {
 		"href": "#/api/CCs/HumidityControlSetpoint?id=humiditycontrolsetpointvalue",
@@ -379,13 +379,17 @@
 		"href": "#/api/CCs/UserCredential?id=usercredentialadmincodeoperationresult",
 		"definition": "enum UserCredentialAdminCodeOperationResult {\n\tModified = 0x01,\n\tUnmodified = 0x03,\n\tResponseToGet = 0x04,\n\tFailDuplicateCredential = 0x07,\n\tFailManufacturerSecurityRule = 0x08,\n\tErrorNotSupported = 0x0d,\n\tErrorDisablingNotSupported = 0x0e,\n\tUnspecifiedNodeError = 0x0f,\n}"
 	},
+	"UserCredentialAssociationStatus": {
+		"href": "#/api/CCs/UserCredential?id=usercredentialassociationstatus",
+		"definition": "enum UserCredentialAssociationStatus {\n\tSuccess = 0x00,\n\tCredentialTypeInvalid = 0x01,\n\tCredentialSlotInvalid = 0x02,\n\tCredentialSlotEmpty = 0x03,\n\tDestinationUserIdInvalid = 0x04,\n\tDestinationUserIdNonexistent = 0x05,\n}"
+	},
 	"UserCredentialCapability": {
 		"href": "#/api/CCs/UserCredential?id=usercredentialcapability",
 		"definition": "type UserCredentialCapability = {\n\tnumberOfCredentialSlots: number;\n\tminCredentialLength: number;\n\tmaxCredentialLength: number;\n\tmaxCredentialHashLength: number;\n} & (\n\t| {\n\t\t\tsupportsCredentialLearn: true;\n\t\t\tcredentialLearnRecommendedTimeout: number;\n\t\t\tcredentialLearnNumberOfSteps: number;\n\t  }\n\t| {\n\t\t\tsupportsCredentialLearn: false;\n\t\t\tcredentialLearnRecommendedTimeout?: undefined;\n\t\t\tcredentialLearnNumberOfSteps?: undefined;\n\t  }\n);"
 	},
 	"UserCredentialCCAssociationReport": {
 		"href": "#/api/CCs/UserCredential?id=usercredentialccassociationreport",
-		"definition": "interface UserCredentialCCAssociationReport {\n\treadonly credentialType: UserCredentialType;\n\treadonly credentialSlot: number;\n\treadonly destinationUserId: number;\n\treadonly status: number;\n}"
+		"definition": "interface UserCredentialCCAssociationReport {\n\treadonly credentialType: UserCredentialType;\n\treadonly credentialSlot: number;\n\treadonly destinationUserId: number;\n\treadonly status: UserCredentialAssociationStatus;\n}"
 	},
 	"UserCredentialCCCredentialReport": {
 		"href": "#/api/CCs/UserCredential?id=usercredentialcccredentialreport",

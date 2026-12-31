@@ -441,6 +441,8 @@ export class ApplicationUpdateRequestSUCIdChanged extends ApplicationUpdateReque
     // (undocumented)
     static from(raw: MessageRaw_2, ctx: MessageParsingContext_2): ApplicationUpdateRequestSUCIdChanged;
     // (undocumented)
+    serialize(ctx: MessageEncodingContext_2): Promise<Bytes>;
+    // (undocumented)
     sucNodeID: number;
     // (undocumented)
     toLogEntry(): MessageOrCCLogEntry;
@@ -3747,7 +3749,6 @@ export enum RCPSerialFrameType {
 // @public
 export class RCPSerialStream implements ReadableWritablePair<RCPSerialFrame, BytesView> {
     constructor(source: UnderlyingSource<BytesView>, sink: UnderlyingSink<BytesView>, logger: SerialLogger);
-    // (undocumented)
     close(): Promise<void>;
     // (undocumented)
     get isOpen(): boolean;
@@ -5536,9 +5537,11 @@ export class SetLearnModeCallback extends SetLearnModeRequestBase implements Suc
     // (undocumented)
     readonly assignedNodeId: number;
     // (undocumented)
-    static from(raw: MessageRaw_2, _ctx: MessageParsingContext_2): SetLearnModeCallback;
+    static from(raw: MessageRaw_2, ctx: MessageParsingContext_2): SetLearnModeCallback;
     // (undocumented)
     isOK(): boolean;
+    // (undocumented)
+    serialize(ctx: MessageEncodingContext_2): Promise<Bytes>;
     // (undocumented)
     readonly status: LearnModeStatus;
     // (undocumented)
@@ -5565,7 +5568,7 @@ export interface SetLearnModeCallbackOptions {
 export class SetLearnModeRequest extends SetLearnModeRequestBase {
     constructor(options: SetLearnModeRequestOptions & MessageBaseOptions_2);
     // (undocumented)
-    static from(_raw: MessageRaw_2, _ctx: MessageParsingContext_2): SetLearnModeRequest;
+    static from(raw: MessageRaw_2, _ctx: MessageParsingContext_2): SetLearnModeRequest;
     // (undocumented)
     intent: LearnModeIntent;
     // (undocumented)
@@ -5599,6 +5602,8 @@ export class SetLearnModeResponse extends Message_2 implements SuccessIndicator_
     static from(raw: MessageRaw_2, _ctx: MessageParsingContext_2): SetLearnModeResponse;
     // (undocumented)
     isOK(): boolean;
+    // (undocumented)
+    serialize(ctx: MessageEncodingContext_2): Promise<Bytes>;
     // (undocumented)
     readonly success: boolean;
     // (undocumented)
@@ -6867,7 +6872,6 @@ export enum ZnifferSerialFrameType {
 // @public
 export class ZnifferSerialStream implements ReadableWritablePair<ZnifferSerialFrame, BytesView> {
     constructor(source: UnderlyingSource<BytesView>, sink: UnderlyingSink<BytesView>, logger: SerialLogger);
-    // (undocumented)
     close(): Promise<void>;
     // (undocumented)
     get isOpen(): boolean;
@@ -7073,7 +7077,6 @@ export interface ZWaveSerialPortImplementation {
 // @public
 export class ZWaveSerialStream implements ReadableWritablePair<ZWaveSerialFrame, BytesView> {
     constructor(source: UnderlyingSource<BytesView>, sink: UnderlyingSink<BytesView>, logger: SerialLogger);
-    // (undocumented)
     close(): Promise<void>;
     // (undocumented)
     ignoreAckHighNibbleOnce(): void;
