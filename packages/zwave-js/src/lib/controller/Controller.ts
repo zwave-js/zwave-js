@@ -5119,17 +5119,25 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 		return true;
 	}
 
-	private rebuildRoutesInternal(
+	private async rebuildRoutesInternal(
 		options: RebuildRoutesOptions,
 	): Promise<void> {
-		return this.driver.scheduler.queueTask(
-			this.getRebuildRoutesTask(options),
-		);
+		const { task, onNodeRemoved } = this.getRebuildRoutesTask(options);
+
+		// Nodes can also be removed before the task gets its first turn,
+		// so the listener must not depend on the task being started
+		this.on("node removed", onNodeRemoved);
+		try {
+			await this.driver.scheduler.queueTask(task);
+		} finally {
+			this.off("node removed", onNodeRemoved);
+		}
 	}
 
-	private getRebuildRoutesTask(
-		options: RebuildRoutesOptions,
-	): TaskBuilder<void> {
+	private getRebuildRoutesTask(options: RebuildRoutesOptions): {
+		task: TaskBuilder<void>;
+		onNodeRemoved: (node: ZWaveNode) => void;
+	} {
 		const pendingNodes = new Set(
 			[...this._rebuildRoutesProgress]
 				.filter(([, status]) => status === "pending")
@@ -5138,6 +5146,28 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 
 		const todoListening: number[] = [];
 		const todoSleeping: number[] = [];
+		const wakeupPromises = new Map<number, Promise<ZWaveNode>>();
+		let nodeRemoved = createDeferredPromise<void>();
+
+		// The progress only contains nodes that are part of this process. After a node
+		// was replaced, its ID exists again, but belongs to a different device.
+		const isParticipating = (nodeId: number) =>
+			this._rebuildRoutesProgress.has(nodeId);
+
+		const onNodeRemoved = (node: ZWaveNode) => {
+			if (!this._rebuildRoutesProgress.delete(node.id)) return;
+			pendingNodes.delete(node.id);
+
+			// A removed node never wakes up, so the task must stop waiting for it
+			wakeupPromises.delete(node.id);
+			nodeRemoved.resolve();
+			nodeRemoved = createDeferredPromise();
+
+			this.emit(
+				"rebuild routes progress",
+				new Map(this._rebuildRoutesProgress),
+			);
+		};
 
 		const addTodo = (nodeId: number) => {
 			// Z-Wave Long Range does not route
@@ -5166,7 +5196,7 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 
 		const self = this;
 
-		return {
+		const task: TaskBuilder<void> = {
 			priority: TaskPriority.Lower,
 			tag: { id: "rebuild-routes" },
 			task: async function* rebuildRoutesTask() {
@@ -5183,6 +5213,8 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 				yield; // Give the task scheduler time to do something else
 
 				async function* doRebuildRoutes(nodeId: number) {
+					if (!isParticipating(nodeId)) return;
+
 					// Await the process for each node and convert errors to a non-successful result
 					let result: boolean;
 					try {
@@ -5193,6 +5225,9 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 					} catch {
 						result = false;
 					}
+
+					// The node may have been removed in the meantime
+					if (!isParticipating(nodeId)) return;
 
 					// Track the success in a map
 					self._rebuildRoutesProgress.set(
@@ -5238,26 +5273,32 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 					);
 
 					const sleepingNodes = todoSleeping
+						.filter((nodeId) => isParticipating(nodeId))
 						.map((nodeId) => self.nodes.get(nodeId))
 						.filter((node) => node != undefined);
 
-					const wakeupPromises = new Map(
-						sleepingNodes.map(
-							(node) =>
-								[
-									node.id,
-									node.waitForWakeup().then(() => node),
-								] as const,
-						),
-					);
+					for (const node of sleepingNodes) {
+						wakeupPromises.set(
+							node.id,
+							node.waitForWakeup().then(() => node),
+						);
+					}
 
 					// As long as there are sleeping nodes that haven't had their routes rebuilt yet,
 					// wait for any of them to wake up
 					while (wakeupPromises.size > 0) {
-						const wakeUpPromise = Promise.race(
-							wakeupPromises.values(),
-						);
+						const wakeUpPromise = Promise.race([
+							...wakeupPromises.values(),
+							nodeRemoved,
+						]);
 						const wokenUpNode = yield* waitFor(wakeUpPromise);
+						// Skip nodes that were removed right after waking up
+						if (
+							!wokenUpNode
+							|| !wakeupPromises.has(wokenUpNode.id)
+						) {
+							continue;
+						}
 						if (wokenUpNode.status === NodeStatus.Asleep) {
 							// The node has gone to sleep again since the promise was resolved. Wait again
 							wakeupPromises.set(
@@ -5285,6 +5326,8 @@ export class ZWaveController extends TypedEventTarget<ControllerEventCallbacks> 
 				self._rebuildRoutesProgress.clear();
 			},
 		};
+
+		return { task, onNodeRemoved };
 	}
 
 	/**

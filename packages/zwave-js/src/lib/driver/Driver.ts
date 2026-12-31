@@ -3113,6 +3113,14 @@ export class Driver
 				ZWaveErrorCodes.Controller_NodeRemoved,
 			),
 		);
+		void this._scheduler.removeTasks(
+			(t) =>
+				t.tag?.id === "rebuild-node-routes" && t.tag.nodeId === node.id,
+			new ZWaveError(
+				"The node was removed",
+				ZWaveErrorCodes.Controller_NodeRemoved,
+			),
+		);
 		if (this.requeueTimers.has(node.id)) {
 			this.clearDeferredTransactions(
 				node.id,
