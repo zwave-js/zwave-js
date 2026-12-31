@@ -138,10 +138,15 @@ export function handleBasicCommand(
 				&& command.endpointIndex === sourceEndpoint.index
 				&& isFinalLevelReport(command)
 			) {
-				// Mapping updates the dimmer value only. A final report can also
-				// confirm an explicit Basic Set level, but not a restore (0xff).
+				const basicLevel = BasicCCValues.currentValue.endpoint(
+					command.endpointIndex,
+				);
+				// A Basic Get also refreshes the Basic cache. Keep it when the
+				// level is missing or stale, e.g. with optimistic updates disabled.
+				if (node.getValue(basicLevel) !== command.currentValue) return;
+
 				const canceled = node.cancelScheduledPoll(
-					BasicCCValues.currentValue.endpoint(command.endpointIndex),
+					basicLevel,
 					command.currentValue,
 					{ requireExpectedValue: true },
 				);

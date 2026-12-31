@@ -10,7 +10,7 @@ import { createEmptyMockDriver } from "../../test/mocks.js";
 import { DeviceClass } from "../DeviceClass.js";
 import { ZWaveNode } from "../Node.js";
 
-function createDimmer(): ZWaveNode {
+function createDimmer(cached?: number): ZWaveNode {
 	const driver = { ...createEmptyMockDriver(), logNode: vi.fn() };
 	const node = new ZWaveNode(
 		2,
@@ -26,6 +26,9 @@ function createDimmer(): ZWaveNode {
 		version: 1,
 	});
 	driver.controller.nodes.set(node.id, node);
+	if (cached !== undefined) {
+		node.valueDB.setValue(basic, cached, { source: "driver" });
+	}
 	return node;
 }
 
@@ -48,7 +51,7 @@ const level = MultilevelSwitchCCValues.currentValue.endpoint(0);
 test.each([0, 1, 42, 99])(
 	"a mapped Basic Report confirms level %i",
 	async (value) => {
-		const node = createDimmer();
+		const node = createDimmer(value);
 		try {
 			expect(
 				node.schedulePoll(basic, {
@@ -58,7 +61,7 @@ test.each([0, 1, 42, 99])(
 			).toBe(true);
 			await node.handleCommand(await parseReport([value]));
 			expect(node.getValue(level)).toBe(value);
-			expect(node.getValue(basic)).toBeUndefined();
+			expect(node.getValue(basic)).toBe(value);
 			expect(node.hasScheduledPolls()).toBe(false);
 		} finally {
 			node.destroy();
@@ -75,7 +78,7 @@ test.each([
 	{ name: "a broadcast", payload: [0], frame: "broadcast" as const },
 	{ name: "a multicast", payload: [0], frame: "multicast" as const },
 ])("keep the Basic poll for $name", async ({ payload, frame }) => {
-	const node = createDimmer();
+	const node = createDimmer(0);
 	try {
 		expect(
 			node.schedulePoll(basic, { expectedValue: 0, timeoutMs: 60000 }),
@@ -88,7 +91,7 @@ test.each([
 });
 
 test("a mapped Basic Report keeps a poll with no known target", async () => {
-	const node = createDimmer();
+	const node = createDimmer(42);
 	try {
 		expect(node.schedulePoll(basic, { timeoutMs: 60000 })).toBe(true);
 		await node.handleCommand(await parseReport([42]));
@@ -99,7 +102,7 @@ test("a mapped Basic Report keeps a poll with no known target", async () => {
 });
 
 test("a completed Basic Report cancels only its matching poll", async () => {
-	const node = createDimmer();
+	const node = createDimmer(0);
 	try {
 		expect(
 			node.schedulePoll(basic, { expectedValue: 0, timeoutMs: 60000 }),
@@ -116,9 +119,10 @@ test("a completed Basic Report cancels only its matching poll", async () => {
 });
 
 test("a delayed report for an older target keeps the replacement poll", async () => {
-	const node = createDimmer();
+	const node = createDimmer(0);
 	try {
 		node.schedulePoll(basic, { expectedValue: 0, timeoutMs: 60000 });
+		node.valueDB.setValue(basic, 42, { source: "driver" });
 		node.schedulePoll(basic, { expectedValue: 42, timeoutMs: 60000 });
 		await node.handleCommand(await parseReport([0]));
 		expect(node.hasScheduledPolls()).toBe(true);
@@ -130,7 +134,7 @@ test("a delayed report for an older target keeps the replacement poll", async ()
 });
 
 test("a mapped report only confirms a Basic poll on its own endpoint", async () => {
-	const node = createDimmer();
+	const node = createDimmer(0);
 	try {
 		node.valueDB.setValue(
 			{
@@ -156,6 +160,7 @@ test("a mapped report only confirms a Basic poll on its own endpoint", async () 
 			isSupported: true,
 		});
 		const child = BasicCCValues.currentValue.endpoint(1);
+		node.valueDB.setValue(child, 0, { source: "driver" });
 		expect(
 			node.schedulePoll(basic, { expectedValue: 0, timeoutMs: 60000 }),
 		).toBe(true);
@@ -171,3 +176,24 @@ test("a mapped report only confirms a Basic poll on its own endpoint", async () 
 		node.destroy();
 	}
 });
+
+test.each([undefined, 13])(
+	"keep verification when the cached Basic level is %s instead of 0",
+	async (cached) => {
+		const node = createDimmer(cached);
+		try {
+			expect(
+				node.schedulePoll(basic, {
+					expectedValue: 0,
+					timeoutMs: 60000,
+				}),
+			).toBe(true);
+			await node.handleCommand(await parseReport([0]));
+			expect(node.getValue(level)).toBe(0);
+			expect(node.getValue(basic)).toBe(cached);
+			expect(node.hasScheduledPolls()).toBe(true);
+		} finally {
+			node.destroy();
+		}
+	},
+);
