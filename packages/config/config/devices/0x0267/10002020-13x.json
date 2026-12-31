@@ -163,7 +163,7 @@
 			"#": "6",
 			"$purpose": "minimum_brightness",
 			"label": "Minimum Brightness",
-			"description": "Minimum internal dimming value",
+			"description": "Must be lower than parameter 7 (Maximum Brightness).",
 			"valueSize": 1,
 			"unit": "%",
 			"minValue": 1,
@@ -174,12 +174,40 @@
 			"#": "7",
 			"$purpose": "maximum_brightness",
 			"label": "Maximum Brightness",
-			"description": "Maximum internal dimming value",
+			"description": "Must be higher than parameter 6 (Minimum Brightness).",
 			"valueSize": 1,
 			"unit": "%",
+			"minValue": 2,
+			"maxValue": 99,
+			"defaultValue": 99
+		},
+		{
+			"#": "9",
+			"$if": "firmwareVersion === 4.24",
+			"label": "Calibrate",
+			"valueSize": 1,
 			"minValue": 0,
-			"maxValue": 100,
-			"defaultValue": 100
+			"maxValue": 255,
+			"defaultValue": 0,
+			"unsigned": true,
+			"options": [
+				{
+					"label": "Automatic calibration",
+					"value": 1
+				},
+				{
+					"label": "Trailing-Edge calibration",
+					"value": 2
+				},
+				{
+					"label": "Leading-Edge calibration",
+					"value": 3
+				},
+				{
+					"label": "Perform calibration",
+					"value": 255
+				}
+			]
 		},
 		{
 			"#": "9",
@@ -191,6 +219,18 @@
 			"unsigned": true,
 			"writeOnly": true,
 			"options": [
+				{
+					"label": "Automatic calibration",
+					"value": 1
+				},
+				{
+					"label": "Trailing-Edge calibration",
+					"value": 2
+				},
+				{
+					"label": "Leading-Edge calibration",
+					"value": 3
+				},
 				{
 					"label": "Perform calibration",
 					"value": 255
@@ -250,8 +290,13 @@
 			"defaultValue": 0,
 			"unsigned": true,
 			"writeOnly": true,
+			"destructive": true,
 			"allowManualEntry": false,
 			"options": [
+				{
+					"label": "No reset",
+					"value": 0
+				},
 				{
 					"label": "Configuration values are restored",
 					"value": 17170
@@ -318,6 +363,10 @@
 			"allowManualEntry": false,
 			"options": [
 				{
+					"label": "Idle",
+					"value": 0
+				},
+				{
 					"label": "Identify",
 					"value": 255
 				}
@@ -326,12 +375,10 @@
 		{
 			"#": "21",
 			"label": "Load State",
-			"description": "Read only 2 byte configuration parameter used to read the dimmer state.  byte 0 is used to know the load state on or off.  0 dimmer is off.  1 dimmer is on. byte 1 is used to know the last active dimming percentage",
+			"description": "The high byte reports the load state (0 = off, 1 = on). The low byte reports the last active dimming level.",
 			"valueSize": 2,
-			"unit": "%",
 			"minValue": 0,
 			"maxValue": 355,
-			"defaultValue": 0,
 			"readOnly": true
 		},
 		{
