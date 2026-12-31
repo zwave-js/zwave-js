@@ -95,6 +95,10 @@
 			"label": "Serial Number: Part 3"
 		}
 	],
+	"compat": {
+		// In detached mode, the switch input sends Basic Set to the controller instead of switching the output
+		"mapBasicSet": "event"
+	},
 	"metadata": {
 		"$import": "templates/wave_template.json#default_metadata"
 	}
