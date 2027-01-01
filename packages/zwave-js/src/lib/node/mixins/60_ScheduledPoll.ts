@@ -1,6 +1,11 @@
-import type { CCAPI, SchedulePollOptions } from "@zwave-js/cc";
 import {
-	type CommandClasses,
+	BasicCCValues,
+	type CCAPI,
+	MultilevelSwitchCCValues,
+	type SchedulePollOptions,
+} from "@zwave-js/cc";
+import {
+	CommandClasses,
 	MessagePriority,
 	type ValueDB,
 	type ValueID,
@@ -13,12 +18,14 @@ import { ObjectKeyMap, type Timer, setTimer } from "@zwave-js/shared";
 
 import type { Driver } from "../../driver/Driver.js";
 import type { DeviceClass } from "../DeviceClass.js";
+import type { Endpoint } from "../Endpoint.js";
 
 import { EndpointsMixin } from "./50_Endpoints.js";
 
 export interface ScheduledPoll {
 	timeout: Timer;
 	expectedValue?: unknown;
+	mappedBasic?: "waiting" | "confirmed" | "invalidated";
 }
 
 /** Defines functionality of Z-Wave nodes for scheduling polls for a later time and canceling scheduled polls */
@@ -29,12 +36,18 @@ export interface NodeSchedulePoll {
 	 */
 	hasScheduledPolls(): boolean;
 
+	/** @internal Record a mapped level or invalidate it for this poll. */
+	updateBasicPoll(endpoint: number, level?: number): void;
+
 	/**
 	 * @internal
 	 * Schedules a value to be polled after a given time. Only one schedule can be active for a given value ID.
 	 * @returns `true` if the poll was scheduled, `false` otherwise
 	 */
-	schedulePoll(valueId: ValueID, options: SchedulePollOptions): boolean;
+	schedulePoll(
+		valueId: ValueID,
+		options: SchedulePollOptions & { fromCC?: boolean },
+	): boolean;
 
 	/**
 	 * @internal
@@ -43,11 +56,7 @@ export interface NodeSchedulePoll {
 	 * @param actualValue If given, this indicates the value that was received by a node, which triggered the poll to be canceled.
 	 * If the scheduled poll expects a certain value and this matches the expected value for the scheduled poll, the poll will be canceled.
 	 */
-	cancelScheduledPoll(
-		valueId: ValueID,
-		actualValue?: unknown,
-		options?: { requireExpectedValue: boolean },
-	): boolean;
+	cancelScheduledPoll(valueId: ValueID, actualValue?: unknown): boolean;
 
 	/**
 	 * @internal
@@ -111,9 +120,42 @@ export abstract class SchedulePollMixin
 		return this._scheduledPolls.size > 0;
 	}
 
+	private canUseMappedBasicReport(endpoint: Endpoint): boolean {
+		// Basic V1 cannot confirm target and duration on a V4 dimmer.
+		const version = endpoint.getCCVersion(
+			CommandClasses["Multilevel Switch"],
+		);
+		return (
+			!!this.driver.options.features?.skipConfirmedBasicPolls
+			&& !this.driver.options.disableOptimisticValueUpdate
+			&& this.isListening === true
+			&& this.getEndpoint(endpoint.index) === endpoint
+			&& !endpoint.supportsCC(CommandClasses.Basic)
+			&& !endpoint.controlsCC(CommandClasses.Basic)
+			&& endpoint.getCCVersion(CommandClasses.Basic) === 1
+			&& version >= 1
+			&& version <= 3
+			&& endpoint.supportsCC(CommandClasses["Multilevel Switch"])
+		);
+	}
+
+	public updateBasicPoll(endpoint: number, level?: number): void {
+		if (!this.hasScheduledPolls()) return;
+		const id = BasicCCValues.currentValue.endpoint(endpoint);
+		const poll = this._scheduledPolls.get(normalizeValueID(id));
+		if (!poll?.mappedBasic || poll.mappedBasic === "invalidated") return;
+		// A delayed report must not re-arm a poll after another write.
+		poll.mappedBasic =
+			level !== undefined
+			&& level === poll.expectedValue
+			&& this.getValue(id) === level
+				? "confirmed"
+				: "invalidated";
+	}
+
 	public schedulePoll(
 		valueId: ValueID,
-		options: SchedulePollOptions = {},
+		options: SchedulePollOptions & { fromCC?: boolean } = {},
 	): boolean {
 		const {
 			timeoutMs = this.driver.options.timeouts.refreshValue,
@@ -146,15 +188,49 @@ export abstract class SchedulePollMixin
 		// make sure there is only one timeout instance per poll
 		this.cancelScheduledPoll(valueId);
 		const timeout = setTimer(async () => {
+			// Keep the original deadline so a later command or report can revoke
+			// a match, even when no optimistic update is emitted.
+			const pending = this._scheduledPolls.get(valueId);
+			if (pending?.timeout !== timeout) return;
 			// clean up after the timeout
 			this.cancelScheduledPoll(valueId);
+			if (
+				pending.mappedBasic === "confirmed"
+				&& this.canUseMappedBasicReport(endpointInstance)
+				&& this.getValue(valueId) === expectedValue
+				&& this.getValue(
+					MultilevelSwitchCCValues.currentValue.endpoint(
+						endpointInstance.index,
+					),
+				) === expectedValue
+			) {
+				this.driver.controllerLog.logNode(
+					this.id,
+					"Skipping Basic poll after a matching mapped report",
+					"verbose",
+				);
+				return;
+			}
 			try {
 				await api.pollValue!.call(api, valueId);
 			} catch {
 				/* ignore */
 			}
 		}, timeoutMs).unref();
-		this._scheduledPolls.set(valueId, { timeout, expectedValue });
+		const poll: ScheduledPoll = { timeout, expectedValue };
+		if (
+			options.fromCC
+			&& this.driver.options.features?.skipConfirmedBasicPolls
+			&& BasicCCValues.currentValue.is(valueId)
+			&& typeof expectedValue === "number"
+			&& Number.isInteger(expectedValue)
+			&& expectedValue >= 0
+			&& expectedValue <= 99
+			&& this.canUseMappedBasicReport(endpointInstance)
+		) {
+			poll.mappedBasic = "waiting";
+		}
+		this._scheduledPolls.set(valueId, poll);
 
 		return true;
 	}
@@ -162,19 +238,12 @@ export abstract class SchedulePollMixin
 	public cancelScheduledPoll(
 		valueId: ValueID,
 		actualValue?: unknown,
-		options?: { requireExpectedValue: boolean },
 	): boolean {
 		// Avoid false positives or false negatives due to a mis-formatted value ID
 		valueId = normalizeValueID(valueId);
 
 		const poll = this._scheduledPolls.get(valueId);
 		if (!poll) return false;
-		if (
-			options?.requireExpectedValue
-			&& (actualValue === undefined || poll.expectedValue === undefined)
-		) {
-			return false;
-		}
 
 		if (
 			actualValue !== undefined

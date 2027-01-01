@@ -42,22 +42,6 @@ export function getBasicMappingTarget(
 	}
 }
 
-function isFinalLevelReport(report: BasicCCReport): boolean {
-	const { currentValue, targetValue, duration } = report;
-	if (
-		typeof currentValue !== "number"
-		|| currentValue < 0
-		|| currentValue > 99
-	) {
-		return false;
-	}
-
-	// V1 reports carry only the current level. For V2, wait until the
-	// device confirms the target and reports no remaining transition.
-	if (targetValue === undefined && duration === undefined) return true;
-	return targetValue === currentValue && duration?.toMilliseconds() === 0;
-}
-
 /** Handles the receipt of a BasicCC Set or Report */
 export function handleBasicCommand(
 	ctx: PersistValuesContext & LogNode,
@@ -130,34 +114,18 @@ export function handleBasicCommand(
 			if (!didSetMappedValue) {
 				// Store the value in the value DB now
 				command.persistValues(ctx);
-			} else if (
-				mappedTargetCCId === CommandClasses["Multilevel Switch"]
-				&& node.hasScheduledPolls()
-				&& command.frameType === "singlecast"
-				&& command.nodeId === node.id
-				&& command.endpointIndex === sourceEndpoint.index
-				&& isFinalLevelReport(command)
-			) {
-				const basicLevel = BasicCCValues.currentValue.endpoint(
+			}
+			if (node.hasScheduledPolls() && command.nodeId === node.id) {
+				const mapped =
+					didSetMappedValue
+					&& mappedTargetCCId === CommandClasses["Multilevel Switch"]
+					&& command.frameType === "singlecast"
+					&& command.endpointIndex === sourceEndpoint.index
+					&& command.isExplicitV1Level;
+				node.updateBasicPoll(
 					command.endpointIndex,
+					mapped ? (command.currentValue ?? undefined) : undefined,
 				);
-				// A Basic Get also refreshes the Basic cache. Keep it when the
-				// level is missing or stale, e.g. with optimistic updates disabled.
-				if (node.getValue(basicLevel) !== command.currentValue) return;
-
-				const canceled = node.cancelScheduledPoll(
-					basicLevel,
-					command.currentValue,
-					{ requireExpectedValue: true },
-				);
-				if (canceled) {
-					ctx.logNode(node.id, {
-						endpoint: command.endpointIndex,
-						message:
-							"Scheduled Basic poll canceled by a matching mapped report",
-						level: "verbose",
-					});
-				}
 			}
 		}
 	} else if (command instanceof BasicCCSet) {

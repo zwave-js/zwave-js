@@ -3316,6 +3316,7 @@ export interface ZWaveOptions {
     emitValueUpdateAfterSetValue?: boolean;
     // (undocumented)
     features: {
+        skipConfirmedBasicPolls?: boolean;
         softReset?: boolean;
         unresponsiveControllerRecovery?: boolean;
         watchdog?: boolean;

@@ -453,12 +453,22 @@ export class BasicCCReport extends BasicCC {
 			duration = Duration.parseReport(raw.payload[2]);
 		}
 
-		return new this({
+		const report = new this({
 			nodeId: ctx.sourceNodeId,
 			currentValue,
 			targetValue,
 			duration,
 		});
+		report.#explicitV1Level =
+			raw.payload.length === 1 && raw.payload[0] <= 99;
+		return report;
+	}
+
+	#explicitV1Level = false;
+
+	/** True only for a single explicit level on the wire, before normalizing 0xff. */
+	public get isExplicitV1Level(): boolean {
+		return this.#explicitV1Level;
 	}
 
 	public currentValue: MaybeUnknown<number> | undefined;
