@@ -4,8 +4,8 @@
 //     -> (3.60 = 4.0) -> 4.10
 
 // Conditionals:
-// 10.0 and later: firmwareVersion >= 10.0
-// 10.20 and later: firmwareVersion >= 10.20 || firmwareVersion >= 2.20 && firmwareVersion < 3.0 || firmwareVersion >= 3.10
+// 10.0 and later: firmwareVersion >= 2.0
+// 10.20 and later: firmwareVersion >= 10.20 || firmwareVersion >= 2.20 && firmwareVersion < 10.0
 // 10.30 and later: firmwareVersion >= 10.30 || firmwareVersion >= 2.30 && firmwareVersion < 3.0 || firmwareVersion >= 3.30
 // 800LR 3.60 and later: firmwareVersion >= 3.60 && firmwareVersion < 10.0
 
@@ -103,12 +103,12 @@
 		},
 		{
 			"#": "17",
-			"$if": "firmwareVersion >= 10.0",
+			"$if": "firmwareVersion >= 2.0",
 			"$import": "templates/zooz_template.json#local_programming"
 		},
 		{
 			"#": "18",
-			"$if": "firmwareVersion >= 10.20 || firmwareVersion >= 2.20 && firmwareVersion < 3.0 || firmwareVersion >= 3.10",
+			"$if": "firmwareVersion >= 10.20 || firmwareVersion >= 2.20 && firmwareVersion < 10.0",
 			"$import": "templates/zooz_template.json#led_confirm_config_change"
 		},
 		{
