@@ -2700,10 +2700,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@types/globrex@npm:^0.1.4":
-  version: 0.1.4
-  resolution: "@types/globrex@npm:0.1.4"
-  checksum: 10/0df2c8597a350895485446a9006810b03af5805356e81d0b9e1cbfed1f9758bd60c52c3a0f13f19e6abffd2ce6cf55900f91ca175fde4d246519b9ecb7a73a1e
+"@types/globrex@npm:^0.1.5":
+  version: 0.1.5
+  resolution: "@types/globrex@npm:0.1.5"
+  checksum: 10/f59031982d793474b116bce83597a75fce23f96f3f921ebbbce1143595cfe321ab3f189699e9285fc74a3764bc6ec62d3c93f9f446173b9826d3fb0f4cca1966
   languageName: node
   linkType: hard
 
@@ -3464,7 +3464,7 @@ __metadata:
   resolution: "@zwave-js/maintenance@workspace:packages/maintenance"
   dependencies:
     "@alcalzone/esm2cjs": "npm:^1.4.2"
-    "@types/globrex": "npm:^0.1.4"
+    "@types/globrex": "npm:^0.1.5"
     "@types/node": "npm:^20.19.35"
     "@types/yargs": "npm:^17.0.35"
     "@typescript/native": "npm:typescript@7.0.2"
