@@ -1096,6 +1096,16 @@ interface ZWaveOptions {
 
 	features: {
 		/**
+		 * Skip an automatic Basic Get at its deadline if a mapped singlecast
+		 * report still matches both cached levels. Requires hidden Basic V1,
+		 * Multilevel Switch V1–V3, a listening node and optimistic updates.
+		 * An old report or an unreported change can leave the Basic value
+		 * stale. Skipped reads also omit their value update events.
+		 * Default: `false`
+		 */
+		skipConfirmedBasicPolls?: boolean;
+
+		/**
 		 * Soft Reset is required after some commands like changing the RF region or restoring an NVM backup.
 		 * Because it may be problematic in certain environments, we provide the user with an option to opt out.
 		 * Default: `true,` except when ZWAVEJS_DISABLE_SOFT_RESET env variable is set.

@@ -2,6 +2,12 @@ import type { JsonlDBOptions } from "@alcalzone/jsonl-db";
 import {
 	type ApplicationStatusCCBusy,
 	ApplicationStatusCCRejectedRequest,
+	BasicCCSet,
+	BinarySwitchCCSet,
+	MultilevelSwitchCCSet,
+	MultilevelSwitchCCStartLevelChange,
+	MultilevelSwitchCCStopLevelChange,
+	MultilevelSwitchCCReport,
 	type CCAPIHost,
 	type CCEncodingContext,
 	type CCParsingContext,
@@ -3522,7 +3528,13 @@ export class Driver
 		options: SchedulePollOptions,
 	): boolean {
 		const node = this.controller.nodes.getOrThrow(nodeId);
-		return node.schedulePoll(valueId, options);
+		return node.schedulePoll(
+			valueId,
+			this.options.features?.skipConfirmedBasicPolls
+				&& valueId.commandClass === CommandClasses.Basic
+				? { ...options, fromCC: true }
+				: options,
+		);
 	}
 
 	private isSoftResetting: boolean = false;
@@ -6799,8 +6811,51 @@ ${handlers.length} left`,
 		return true;
 	}
 
+	private invalidateBasicPolls(cc: CommandClass): void {
+		if (isMultiEncapsulatingCommandClass(cc)) {
+			for (const inner of cc.encapsulated) {
+				this.invalidateBasicPolls(inner);
+			}
+			return;
+		}
+		if (isEncapsulatingCommandClass(cc)) {
+			this.invalidateBasicPolls(cc.encapsulated);
+			return;
+		}
+		if (
+			!(
+				cc instanceof BasicCCSet
+				|| cc instanceof BinarySwitchCCSet
+				|| cc instanceof MultilevelSwitchCCSet
+				|| cc instanceof MultilevelSwitchCCStartLevelChange
+				|| cc instanceof MultilevelSwitchCCStopLevelChange
+				|| cc instanceof MultilevelSwitchCCReport
+			)
+		) {
+			return;
+		}
+		if (cc.isBroadcast()) {
+			for (const node of this.controller.nodes.values()) {
+				node.updateBasicPoll(cc.endpointIndex);
+			}
+		} else if (typeof cc.nodeId === "number") {
+			this.getNode(cc.nodeId)?.updateBasicPoll(cc.endpointIndex);
+		} else {
+			for (const nodeId of cc.nodeId) {
+				this.getNode(nodeId)?.updateBasicPoll(cc.endpointIndex);
+			}
+		}
+	}
+
 	/** Persists the values contained in a Command Class in the corresponding nodes's value DB */
 	private persistCCValues(cc: CommandClass) {
+		if (
+			this.options.features?.skipConfirmedBasicPolls
+			&& !isEncapsulatingCommandClass(cc)
+			&& !isMultiEncapsulatingCommandClass(cc)
+		) {
+			this.invalidateBasicPolls(cc);
+		}
 		if (this.shouldPersistCCValues(cc)) {
 			cc.persistValues(this);
 		}
@@ -7061,6 +7116,13 @@ ${handlers.length} left`,
 		let prevResult: Message | undefined;
 		let msg: Message | undefined;
 
+		// This transaction may have been queued before the Basic poll was scheduled.
+		if (
+			this.options.features?.skipConfirmedBasicPolls
+			&& containsCC(transaction.message)
+		) {
+			this.invalidateBasicPolls(transaction.message.command);
+		}
 		transaction.start();
 		transaction.setProgress({ state: TransactionState.Active });
 
@@ -7934,6 +7996,9 @@ ${handlers.length} left`,
 		// Notify callers that the command was queued. If enqueueTransaction() ands up
 		// attaching the command to an active transaction, the callers will immediately
 		// receive the `Active` progress update.
+		if (this.options.features?.skipConfirmedBasicPolls && containsCC(msg)) {
+			this.invalidateBasicPolls(msg.command);
+		}
 		transaction.setProgress({ state: TransactionState.Queued });
 		this.enqueueTransaction(transaction);
 

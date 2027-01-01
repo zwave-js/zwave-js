@@ -1921,6 +1921,7 @@ export class BasicCCReport extends BasicCC {
     readonly duration: Duration | undefined;
     // (undocumented)
     static from(raw: CCRaw, ctx: CCParsingContext): BasicCCReport;
+    get isExplicitV1Level(): boolean;
     // (undocumented)
     persistValues(ctx: PersistValuesContext): boolean;
     // (undocumented)

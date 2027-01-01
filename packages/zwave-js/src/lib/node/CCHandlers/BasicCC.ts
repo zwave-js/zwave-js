@@ -115,6 +115,18 @@ export function handleBasicCommand(
 				// Store the value in the value DB now
 				command.persistValues(ctx);
 			}
+			if (node.hasScheduledPolls() && command.nodeId === node.id) {
+				const mapped =
+					didSetMappedValue
+					&& mappedTargetCCId === CommandClasses["Multilevel Switch"]
+					&& command.frameType === "singlecast"
+					&& command.endpointIndex === sourceEndpoint.index
+					&& command.isExplicitV1Level;
+				node.updateBasicPoll(
+					command.endpointIndex,
+					mapped ? (command.currentValue ?? undefined) : undefined,
+				);
+			}
 		}
 	} else if (command instanceof BasicCCSet) {
 		// By default, map Basic CC Set to Basic CC Report, unless stated otherwise in a config file
